@@ -20,7 +20,7 @@ https://github.com/user-attachments/assets/c1869368-19e8-4e4a-8ed3-7eeb2c798256
 
 Your music keeps playing exactly as before; EverSignal just shows you what's going on.
 
-**It only reads. It never writes.** No settings changed, no files touched, nothing in your library edited. The only things it ever asks the player to do are the buttons you tap: play/pause, next, previous, and the VU screen.
+**It only reads your music. It never changes it.** No settings changed, nothing in your library edited, no file in your music folders touched. The only things it ever asks the player to do are the buttons you tap: play/pause, next, previous, and the VU screen.
 
 [![Downloads to date](https://img.shields.io/github/downloads/malbers/eversignal/total?label=downloads%20to%20date&color=2ea043)](https://github.com/malbers/eversignal/releases)
 
@@ -166,6 +166,8 @@ Tap the cover to see every picture for the album, booklet scans included, full s
 
 **Lyrics:** if a track has an `.lrc` file with the same name next to it, a **LYRICS** button appears in Full-Screen Album Mode and shows the words big, in time with the music. Thanks to Pierre C.
 
+**No .lrc file? Fetch them.** Tap **LYRICS**, then **Fetch lyrics**, and EverSignal looks the song up on [LRCLIB](https://lrclib.net), a free, open lyrics library, with synced lyrics when they exist. It works for streams too. Fetched lyrics stay in EverSignal's own storage, so next time they're just there. Only your tap sends anything: the song's artist, title, album and length.
+
 ![Lyrics in Full-Screen Album Mode](docs/screenshots/4-fullscreen-lyrics.jpg)
 
 ### Settings & about: the gear
@@ -247,12 +249,12 @@ If one of these is not true, the badge says which one (Resampled, EQ active, Vol
 
 ## What it never does
 
-- **Never writes.** No settings changed, no files written, moved or deleted, no library or tag edits.
+- **Never touches your music.** No settings changed, no library or tag edits, nothing in your music folders written, moved or deleted. The only files it writes are its own, in **Download › EverSignal**: the DR logs you save and a backup of your DR results.
 - **Reads only what the music needs (from 1.0.12):** with your OK, it reads the image files and lyrics files in the playing track's album folder (and one folder up for multi-disc sets), plus the art inside the playing file. Nothing else on your drive, and it never changes or deletes anything. Say no and EverSignal works as before.
 - **Only does what you tap:** play/pause, next, previous, VU meters, and opening the EQ app. Switching EQ on or off is yours to do, in the Eversolo's own screen.
 - **Measures DR only when you tap Measure:** it reads the music files in the playing album's folder, nothing else, and never changes them.
-- **Stores almost nothing:** today's listening totals, your settings, the last update check, and the DR results you measured. All in its own app storage.
-- **Talks only to your Eversolo.** Two exceptions: album covers load from the streaming service, and once a day it asks GitHub if there's a new version. That check sends nothing about you.
+- **Stores almost nothing:** today's listening totals, your settings, the last update check, the DR results you measured, and lyrics you fetched. All in its own app storage.
+- **Talks only to your Eversolo.** Three exceptions: album covers load from the streaming service; once a day it asks GitHub if there's a new version (that check sends nothing about you); and when you tap **Fetch lyrics**, it asks [LRCLIB](https://lrclib.net) for that one song, sending only its artist, title, album and length. Nothing is sent unless you tap.
 - **Never installs by itself:** tap the **Update** pill and it saves the new APK to **Download**. That's it.
 - **Feedback goes through your phone:** the QR code opens the form on your phone, filled in with model, firmware, version and screen size. Never your network address, MAC or device ID.
 - **No accounts, no analytics, no Google services.**

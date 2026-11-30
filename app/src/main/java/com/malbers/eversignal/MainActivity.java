@@ -589,7 +589,15 @@ public class MainActivity extends Activity implements ScreenView.Actions {
     private void restoreDrOnce() {
         if (drRestoreTried || !canReadFiles()) return;
         drRestoreTried = true;
-        drExec.execute(() -> DrScan.restoreIfFresh(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "EverSignal")));
+        drExec.execute(() -> {
+            File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "EverSignal");
+            DrScan.restoreIfFresh(dir);
+            // 1.0.16-beta.7 (Michael, I2): saved DR logs fill in what the cache doesn't know (also from another Eversolo)
+            int imported = DrScan.importLogs(dir, new File("/storage").listFiles(File::isDirectory));
+            // 1.0.16-beta.7 (Michael, I1): results that never had a backup get one now, not after the next measure
+            if (DrScan.needBackupNow(dir) || imported > 0) backupDr();
+            if (imported > 0) ui.post(() -> { drFor = null; followDr(); view.toast(imported + " DR result" + (imported == 1 ? "" : "s") + " taken from saved DR logs", 4000); });
+        });
     }
 
     /** fix11: one MediaStore write into Download/<rel>; on any failure the half-made entry is removed. */
@@ -630,7 +638,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             String name = "DR " + new File(a.folder).getName().replaceAll("[\\\\/:*?\"<>|]", "_") + " "
                 + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".txt";
             String text = DrScan.log(a, "EverSignal " + BuildConfig.VERSION_NAME);
-            String msg;
+            String msg, where = null;
             if (android.os.Build.VERSION.SDK_INT < 29) msg = "Saving needs Android 10 or newer";
             else {
                 // fix8: the file stays PENDING until written; a failed try is deleted; the toast says why.
@@ -646,6 +654,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                         if (attempt > 0) Thread.sleep(600);
                         saveText(name, text, rel);
                         msg = "Saved: " + (attempt < 2 ? "Download › EverSignal › " : "Download › ") + name;
+                        where = (attempt < 2 ? "Files › Storage › Download › EverSignal" : "Files › Storage › Download");
                     } catch (Exception e) { last = e; }
                 }
                 if (msg == null) {
@@ -653,8 +662,10 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                     msg = "Couldn't save the DR log: " + (why.length() > 80 ? why.substring(0, 80) + "…" : why);
                 }
             }
-            final String m = msg;
-            ui.post(() -> view.toast(m, 5000));   // 1.0.15-beta.3 (Pierre C., Michael): 1.6 s was too fast to read the path
+            final String m = msg, folder = where;
+            // 1.0.16-beta.6 (Pierre C.): the 5 s toast was still too short for long album names; a panel stays until tapped
+            if (folder != null) ui.post(() -> view.showMessage("DR log saved", "In " + folder + ":", name));
+            else ui.post(() -> view.showMessage(m));
         });
     }
 
@@ -678,13 +689,45 @@ public class MainActivity extends Activity implements ScreenView.Actions {
     /** 1.0.12: the playing track's .lrc (Pierre C.), looked up once per track while the full-screen view is open. */
     private String lyricsFor;
     private void loadLyrics(String path) {
-        String key = path == null ? "" : path;
+        Track t = last == null ? null : last.track;
+        String key = (path == null ? "" : path) + "|" + (t == null ? "" : t.key);
         if (key.equals(lyricsFor)) return;
         lyricsFor = key;
-        if (!canReadFiles() || !ArtLoader.isLocal(path)) { view.setLyrics(null); return; }
+        // 1.0.16-beta.7 (Michael, I4): any track with an artist and title can ask LRCLIB, local files and streams alike
+        final String artist = t == null ? null : t.artist, title = t == null ? null : t.title;
+        boolean canFetch = artist != null && !artist.trim().isEmpty() && title != null && !title.trim().isEmpty();
+        view.setLyricsFetch(canFetch ? ScreenView.FETCH_READY : ScreenView.FETCH_NONE);
+        boolean local = canReadFiles() && ArtLoader.isLocal(path);
+        if (!local && !canFetch) { view.setLyrics(null); return; }
         artExec.execute(() -> {
-            Lrc l = ArtLoader.lyrics(path);
-            ui.post(() -> { if (key.equals(lyricsFor)) view.setLyrics(l); });
+            Lrc l = local ? ArtLoader.lyrics(path) : null;            // the .lrc next to the track wins
+            if (l == null && canFetch) l = LrcLib.cached(getFilesDir(), artist, title);   // fetched before
+            final Lrc found = l;
+            ui.post(() -> { if (key.equals(lyricsFor)) view.setLyrics(found); });
+        });
+    }
+
+    /** 1.0.16-beta.7 (Michael, I4): the "Fetch lyrics" tap. Asks LRCLIB once, keeps the answer in app storage. */
+    @Override public void fetchLyrics() {
+        Poller.Snapshot s = last;
+        Track t = s == null ? null : s.track;
+        if (t == null || t.artist == null || t.title == null) return;
+        final String key = lyricsFor, artist = t.artist, title = t.title, album = t.album;
+        final long dur = t.durationMs;
+        view.setLyricsFetch(ScreenView.FETCH_BUSY);
+        artExec.execute(() -> {
+            String text = null;
+            boolean failed = false;
+            try { text = LrcLib.fetch(new UpdateCheck.UrlHttp(USER_AGENT), artist, title, album, dur); }
+            catch (Exception e) { failed = true; }
+            Lrc l = text == null ? null : Lrc.parse(text);
+            if (l != null) LrcLib.store(getFilesDir(), artist, title, text);
+            final boolean fail = failed;
+            ui.post(() -> {
+                if (key == null || !key.equals(lyricsFor)) return;   // the track changed meanwhile
+                if (l != null) { view.setLyrics(l); view.toast("Lyrics from LRCLIB", 2500); }
+                else view.setLyricsFetch(fail ? ScreenView.FETCH_FAILED : ScreenView.FETCH_NOT_FOUND);
+            });
         });
     }
 

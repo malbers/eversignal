@@ -151,7 +151,7 @@ public class BadgeInfoTest {
         assertTrue(app("OPT", 48000).eosOn());
         assertFalse(app("OPT", 44100).eosOn());
         assertFalse(app("HDMI", 48000).eosOn());      // not measured: check
-        assertEquals("192kHz out · EOS off?", app("USB", 192000).badgeNote);   // EOS off, unless a real 192k track
+        assertEquals("192kHz out · check EOS", app("USB", 192000).badgeNote);   // EOS off, unless a real 192k track
         assertTrue(all(BadgeInfo.lines(app("USB", 192000))).contains("Quick check: Apple Music shows the track's format"));
         assertFalse(all(BadgeInfo.lines(app("USB", 48000))).contains("Settings › Playback"));   // EOS proven on: no instruction
         assertEquals("44.1kHz out", app("OPT", 44100).badgeNote);              // optical: most music is 44.1, stay quiet

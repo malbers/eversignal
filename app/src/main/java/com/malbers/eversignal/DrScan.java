@@ -205,6 +205,64 @@ final class DrScan {
         } catch (Exception e) { return 0; }
     }
 
+    /**
+     * 1.0.16-beta.7 (Michael, I1): results measured before 1.0.15 never got a backup, because a backup was only
+     * written after the NEXT measure. If the cache has results and Download/EverSignal has no backup, ask for one now.
+     */
+    static synchronized boolean needBackupNow(File dir) {
+        if (cache == null || cache.isEmpty() || newestBackup(dir) != null) return false;
+        dirty = true;
+        return true;
+    }
+
+    private static final java.util.regex.Pattern LOG_ROW =
+        java.util.regex.Pattern.compile("^DR(\\d+)\\s+(-?\\d+(?:\\.\\d+)?) dB\\s+(-?\\d+(?:\\.\\d+)?) dB\\s{4}(.+)$");
+
+    /**
+     * 1.0.16-beta.7 (Michael, I2): take results back from saved "DR … .txt" logs in dir (the Save to Download files),
+     * for tracks the cache doesn't know. A track counts when its file is still there: the result is keyed on the file
+     * as it is now. A log saved on another Eversolo names that unit's drive (/storage/FEFD-FF57/…); when that folder
+     * doesn't exist here, the same path is tried on each drive under storageRoots, so results carry over between units
+     * that hold the same library. The log keeps the rounded DR only, which is what album values use anyway.
+     * Returns how many results came in.
+     */
+    static synchronized int importLogs(File dir, File[] storageRoots) {
+        if (cache == null || dir == null) return 0;
+        File[] logs = dir.listFiles(x -> x.isFile() && x.getName().startsWith("DR ") && x.getName().endsWith(".txt") && x.canRead());
+        if (logs == null) return 0;
+        int n = 0;
+        for (File log : logs) {
+            List<String> lines;
+            try { lines = Files.readAllLines(log.toPath(), StandardCharsets.UTF_8); } catch (Exception e) { continue; }
+            File folder = null;
+            for (String l : lines) {
+                if (l.startsWith("Folder: ")) { folder = resolveFolder(l.substring(8).trim(), storageRoots); continue; }
+                if (folder == null) continue;
+                java.util.regex.Matcher m = LOG_ROW.matcher(l);
+                if (!m.matches()) continue;
+                File f = new File(folder, m.group(4));
+                if (!f.isFile() || cache.containsKey(key(f))) continue;
+                cache.put(key(f), new double[]{Double.parseDouble(m.group(1)), Double.parseDouble(m.group(2)), Double.parseDouble(m.group(3))});
+                n++;
+            }
+        }
+        if (n > 0) { dirty = true; writeCache(); }
+        return n;
+    }
+
+    /** The log's folder as it is, or the same path on another drive ("/storage/<drive>/rest"). Null if neither exists. */
+    static File resolveFolder(String path, File[] storageRoots) {
+        File f = new File(path);
+        if (f.isDirectory()) return f;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^/storage/[^/]+/(.+)$").matcher(path);
+        if (!m.matches() || storageRoots == null) return null;
+        for (File root : storageRoots) {
+            File g = new File(root, m.group(1));
+            if (g.isDirectory()) return g;
+        }
+        return null;
+    }
+
     private static String key(File f) { return f.getAbsolutePath() + "|" + f.length() + "|" + f.lastModified(); }
 
     /** 1.0.12.14: an unreadable file is remembered too (DR = -999), so a complete album stays complete after a restart. */

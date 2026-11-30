@@ -63,6 +63,7 @@ public final class ScreenView extends View {
         void measureDrAlbum();
         void cancelDr();
         void exportDr();
+        void fetchLyrics();   // 1.0.16-beta.7: ask LRCLIB for the playing track's lyrics (only on tap)
     }
 
     // 1.0.12: full-screen album art viewer. Flips on its own every SLIDE_MS; a swipe steps; a tap or Back closes.
@@ -100,14 +101,19 @@ public final class ScreenView extends View {
     /** Lyrics shown over the art; stays on from track to track until switched off (session only). */
     private boolean lyricsOn;
     public void setLyrics(Lrc l) { lyrics = l; invalidate(); }
+    /** 1.0.16-beta.7 (Michael, I4): "Fetch lyrics" under "No lyrics". 0 = can't (no title/artist), else the state. */
+    static final int FETCH_NONE = 0, FETCH_READY = 1, FETCH_BUSY = 2, FETCH_NOT_FOUND = 3, FETCH_FAILED = 4;
+    private int lyricsFetch;
+    public void setLyricsFetch(int state) { lyricsFetch = state; invalidate(); }
 
     /** 1.0.12: pictures the playing album has (0 = unknown); more than one puts a "+N" hint on the Simple cover. */
     private int artCount;
     public void setArtCount(int n) { artCount = n; invalidate(); }
 
     /** The QUALITY tile's word, shared with the full-screen stats line. */
-    private static String quality(Track t) {
-        if (t.externalApp) return t.appTier != null ? t.appTier : "Format not reported";   // 1.0.14: the app's own tier
+    static String quality(Track t) {
+        // 1.0.14: the app's own tier. 1.0.16-beta.8 (F1): else what the player gets from it, "PCM 44.1 kHz", never "Format not reported"
+        if (t.externalApp) return t.appTier != null ? t.appTier : t.appFormat() != null ? t.appFormat() : t.appName;
         // 1.0.13.1: never the service's streamQuality here. TIDAL reports its quality SETTING ("highres") for
         // every track, so a 44.1/16 track read "highres" (Michael 2026-11-22). The word follows the track's format;
         // the raw value stays on Detail page 1's Quality row.
@@ -437,11 +443,17 @@ public final class ScreenView extends View {
     }
 
     /** "44.1 kHz · 16-bit · 2 ch" / "2.82 MHz · 1-bit · 5 ch"; empty when the player reports no rate. */
-    private static String qualityLine(Track t) {
+    static String qualityLine(Track t) {
         if (t.externalApp) {
-            // 1.0.14: "96 kHz · per Apple Music" (rate only when EOS is on, so it is the track's and not Android's)
-            String r = t.eosOn() && t.appRateHz != null ? Track.rateText(t.appRateHz, false) + " · " : "";
-            return t.appTier == null && r.isEmpty() ? "by the app" : r + "per " + (t.service == null ? "the app" : t.service);
+            if (t.eosOffMaybe()) return Track.EOS_192_HINT;   // 1.0.16-beta.8 (Q7)
+            if (t.appTier != null) {
+                // 1.0.14: "96 kHz · per Apple Music" (rate only when EOS is on, so it is the track's and not Android's)
+                String r = t.eosOn() && t.appRateHz != null ? Track.rateText(t.appRateHz, false) + " · " : "";
+                return r + "per " + (t.service == null ? "the app" : t.service);
+            }
+            // 1.0.16-beta.8 (Q6): "decoded by TIDAL app · 44.1 kHz out" ("MQA 44.1 kHz out" only while flagged)
+            String out = t.appOutText();
+            return "decoded by " + t.appName + (out == null ? "" : " · " + out);
         }
         if (t.rateHz == null) return "";
         String dc = t.depthChannels();
@@ -566,10 +578,10 @@ public final class ScreenView extends View {
             String chs = t.chText();
             s2 = chs == null ? "1-bit" : "1-bit · " + chs;
         } else {
-            src = t.container != null ? t.container : t.codec != null ? t.codec : sourceChip(t);
-            s1 = t.externalApp ? (t.appTier != null ? t.appTier : "not reported") : t.rateHz == null ? "" : Track.rateText(t.rateHz, false);
+            src = t.container != null ? t.container : t.codec != null ? t.codec : t.appCodec != null ? t.appCodec : sourceChip(t);
+            s1 = t.externalApp ? appSourceLine1(t) : t.rateHz == null ? "" : Track.rateText(t.rateHz, false);
             s2 = t.bits == null ? (t.lossy && t.bitrate != null ? t.bitrate : "") : Math.round(t.bits) + "-bit";
-            if (t.externalApp) s2 = t.eosOn() && t.appRateHz != null ? Track.rateText(t.appRateHz, false) : "";
+            if (t.externalApp) s2 = appSourceLine2(t);
         }
         String out, o1;
         if (t.outCodec == null) { out = "…"; o1 = ""; }
@@ -577,11 +589,22 @@ public final class ScreenView extends View {
         else { out = t.outCodec; o1 = t.outRateHz == null ? "" : Track.rateText(t.outRateHz, false); }
         return new String[][]{
             {"SOURCE", src, s1, s2},
-            t.externalApp ? new String[]{"PROCESSING", "Android", t.eosOn() ? "EOS on" : t.eosOffMaybe() ? "EOS off?" : "", ""}
+            t.externalApp ? new String[]{"PROCESSING", "Android", t.eosOn() ? "EOS on" : t.eosOffMaybe() ? Track.EOS_192_SHORT : "", ""}
                 : processing(t),
             {"OUTPUT", out, o1, ""},
             {"PORT", t.iface == null ? "…" : t.iface, t.iface != null && t.analogPort() ? "analog out" : "", ""},
         };
+    }
+
+    /** 1.0.16-beta.8 (F1): SOURCE node for an app: PCM / 44.1 kHz / TIDAL app. Apple Music keeps tier / rate (1.0.14). */
+    static String appSourceLine1(Track t) {
+        String r = t.eosOn() && t.appRateHz != null ? Track.rateText(t.appRateHz, false) : "";
+        return t.appTier != null ? t.appTier : r;
+    }
+
+    static String appSourceLine2(Track t) {
+        String r = t.eosOn() && t.appRateHz != null ? Track.rateText(t.appRateHz, false) : "";
+        return t.appTier != null ? r : t.appName == null ? "" : t.appName;
     }
 
     /** BITRATE (file average) · FILE SIZE · INPUT, left-aligned; any the player doesn't report is left out. */
@@ -773,10 +796,10 @@ public final class ScreenView extends View {
         if (t.dsd) { src = t.container == null ? "DSD" : t.container; s1 = Track.dsdName(t.rateHz); s2 = "1-bit"; }
         else {
             // never N/A on Simple: no format reported -> the source's own name, e.g. "Apple Music"
-            src = t.container != null ? t.container : t.codec != null ? t.codec : sourceChip(t);
-            s1 = t.externalApp ? (t.appTier != null ? t.appTier : "not reported") : t.rateHz == null ? "" : Track.rateText(t.rateHz, false);
+            src = t.container != null ? t.container : t.codec != null ? t.codec : t.appCodec != null ? t.appCodec : sourceChip(t);
+            s1 = t.externalApp ? appSourceLine1(t) : t.rateHz == null ? "" : Track.rateText(t.rateHz, false);
             s2 = t.bits == null ? (t.lossy && t.bitrate != null ? t.bitrate : "") : Math.round(t.bits) + "-bit";
-            if (t.externalApp) s2 = t.eosOn() && t.appRateHz != null ? Track.rateText(t.appRateHz, false) : "";
+            if (t.externalApp) s2 = appSourceLine2(t);
         }
         String out, o1;
         if (t.outCodec == null) { out = "…"; o1 = ""; }
@@ -784,7 +807,7 @@ public final class ScreenView extends View {
         else { out = t.outCodec; o1 = t.outRateHz == null ? "" : Track.rateText(t.outRateHz, false); }
         return new String[][]{
             {"SOURCE", src, s1, s2},
-            t.externalApp ? new String[]{"PROCESSING", "Android", t.eosOn() ? "EOS on" : t.eosOffMaybe() ? "EOS off?" : "", ""}
+            t.externalApp ? new String[]{"PROCESSING", "Android", t.eosOn() ? "EOS on" : t.eosOffMaybe() ? Track.EOS_192_SHORT : "", ""}
                 : new String[]{"PROCESSING", t.eq ? (t.eqApplied() ? "EQ on" : "EQ skipped") : "EQ off", t.dsp ? "DSP on" : "DSP off", t.sub ? "Sub on" : "Sub off"},
             {"OUTPUT", out, o1, ""},
             {"PORT", t.iface == null ? "…" : t.iface, t.iface == null ? "" : (t.analogPort() ? "analog out" : "digital out"), ""},
@@ -864,8 +887,9 @@ public final class ScreenView extends View {
         // 1.0.13: Simple v4 dropped the on-screen "44.1kHz in = 44.1kHz out" line; it now leads the explanation
         java.util.List<String> lines = new java.util.ArrayList<>(BadgeInfo.lines(t));
         if (t.badgeNote != null && !t.badgeNote.isEmpty() && !lines.isEmpty() && !lines.contains(t.badgeNote)) lines.add(1, t.badgeNote);
+        lines.add(TAP_TO_CLOSE);
         info = lines.toArray(new String[0]);
-        infoUntil = System.currentTimeMillis() + 15000;
+        infoUntil = Long.MAX_VALUE;     // 1.0.16-beta.6 (Pierre C.): stays until tapped, no timer
         invalidate();
     }
 
@@ -1219,9 +1243,11 @@ public final class ScreenView extends View {
 
     private void drawSignal(Canvas c, Track t, float x, float y, float w, float h) {
         float ry = panel(c, "Signal path", x, y, w, h), ix = x + 11, iw = w - 22;
-        ry = row1(c, "Container", t.container, ix, ry, iw);
-        ry = row1(c, "Codec", t.codec != null ? t.codec : (t.dsd ? Track.dsdName(t.rateHz) : t.container), ix, ry, iw);
-        ry = row1(c, "Sample rate", t.rateHz == null ? null : Track.rateText(t.rateHz, t.dsd), ix, ry, iw);
+        // 1.0.16-beta.8 (F1): an app's stream as the player gets it (decoded by the app), rate only when EOS is proven on
+        String appRate = t.eosOn() && t.appRateHz != null ? Track.rateText(t.appRateHz, false) : null;
+        ry = row1(c, "Container", t.externalApp ? (t.appCodec == null ? null : "Decoded by the app") : t.container, ix, ry, iw);
+        ry = row1(c, "Codec", t.externalApp ? t.appCodec : t.codec != null ? t.codec : (t.dsd ? Track.dsdName(t.rateHz) : t.container), ix, ry, iw);
+        ry = row1(c, "Sample rate", t.externalApp ? appRate : t.rateHz == null ? null : Track.rateText(t.rateHz, t.dsd), ix, ry, iw);
         ry = row1(c, "Bit depth", t.bits == null ? null : Math.round(t.bits) + "-bit", ix, ry, iw);
         ry = row1(c, "Channels", t.chText() == null ? null : t.chText().replace(" ch", ""), ix, ry, iw);
         ry = row1(c, "Bitrate", t.bitrate, ix, ry, iw);
@@ -1230,10 +1256,12 @@ public final class ScreenView extends View {
         ry = row1(c, "Out rate", t.outRateHz == null ? null : Track.rateText(t.outRateHz, false), ix, ry, iw);
         ry = row1(c, "Out bit depth", null, ix, ry, iw);
         ry = row1(c, "Interface", t.iface, ix, ry, iw);
-        ry = row1(c, "MQA", t.mqaOut ? "Yes" : (t.outCodec == null ? null : "No"), ix, ry, iw);
+        // 1.0.16-beta.8: never "No" for an app; the player's MQA flag drops out mid-track there (2026-11-29)
+        ry = row1(c, "MQA", t.externalApp ? (t.mqaOut ? "Flagged by the player" : t.outCodec == null ? null : "Not reported")
+            : t.mqaOut ? "Yes" : (t.outCodec == null ? null : "No"), ix, ry, iw);
         ry = row1(c, "DSD", t.dsd ? (t.outCodec == null ? null : Track.isDsdCodec(t.outCodec) ? "Native" : "Converted") : null, ix, ry, iw);
         ry = row1(c, "SACD area", t.sacdArea, ix, ry, iw);
-        ry = row1(c, "EOS", !t.externalApp ? "Not in this path" : t.eosOn() ? "On (from the output rate)" : t.eosOffMaybe() ? "Off? (192 kHz out)" : "Can't be read", ix, ry, iw);
+        ry = row1(c, "EOS", !t.externalApp ? "Not in this path" : t.eosOn() ? "On (from the output rate)" : t.eosOffMaybe() ? Track.EOS_192_SHORT : "Can't be read", ix, ry, iw);
         ry = divider(c, ix, ry, iw);
         ry = row1(c, "EQ", t.eq ? (t.eqApplied() ? "On" : "On, bypassed") : "Off", ix, ry, iw);
         ry = row1(c, "DSP", t.dsp ? "On" : "Off", ix, ry, iw);
@@ -1686,10 +1714,8 @@ public final class ScreenView extends View {
             d.wrap(null, "Needs File access (Settings), to read the music file.");
             return d;
         }
-        String tv = drTrackRunning ? "measuring…" : drTrack == null ? (drWhy != null ? "can't measure: " + drWhy : "not measured")
-            : String.format(Locale.US, "DR%d   peak %.1f dB · rms %.1f dB", drTrack.rounded(), drTrack.peakDb, drTrack.rmsDb);
-        d.row("This track", tv);
         DrScan.Album a = drAlbum;
+        d.row("This track", trackDrLabel(drTrackRunning, drTrack, drWhy, a));
         String av;
         if (a == null) av = "not measured";
         else if (a.running) av = "measuring " + Math.min(a.done + 1, a.total) + " of " + a.total + "…";
@@ -1741,11 +1767,31 @@ public final class ScreenView extends View {
         "Save to Download writes a foobar-style .txt to Files › Storage › Download › EverSignal.",
     };
 
+    /**
+     * The "This track" DR row. 1.0.16-beta.6 (Pierre C.'s screenshot: "not measured" while the album run was at 3 of 7
+     * and tracks 1-2 already had results): while an album run is going and hasn't reached this track, say so.
+     */
+    static String trackDrLabel(boolean running, DrScan.Item t, String why, DrScan.Album a) {
+        if (running) return "measuring…";
+        if (t != null) return String.format(Locale.US, "DR%d   peak %.1f dB · rms %.1f dB", t.rounded(), t.peakDb, t.rmsDb);
+        if (why != null) return "can't measure: " + why;
+        if (a != null && a.running) return "waiting, album at " + Math.min(a.done + 1, a.total) + " of " + a.total + "…";
+        return "not measured";
+    }
+
+    static final String TAP_TO_CLOSE = "Tap anywhere to close.";
+
     private void showInfoLines(String[] lines) {
-        info = lines.clone();
-        infoUntil = System.currentTimeMillis() + 30000;
+        // 1.0.16-beta.6 (Pierre C.): no timer, the panel stays until tapped (or Back); the dim last line says so
+        String[] l = java.util.Arrays.copyOf(lines, lines.length + 1);
+        l[lines.length] = TAP_TO_CLOSE;
+        info = l;
+        infoUntil = Long.MAX_VALUE;
         invalidate();
     }
+
+    /** 1.0.16-beta.6 (Pierre C.): a message that stays until tapped, e.g. where the DR log was saved (a 5 s toast was too short for long paths). */
+    public void showMessage(String... lines) { showInfoLines(lines); }
 
     // ---- page 2: Track & file
     private List<Section> trackPage(Poller.Snapshot sn) {
@@ -2082,7 +2128,7 @@ public final class ScreenView extends View {
         }
 
         // 1.0.12: lyrics over the dimmed art, and the LYRICS button (top left) when the track has an .lrc
-        if (lyrics != null || lyricsOn) {
+        if (lyrics != null || lyricsOn || lyricsFetch != FETCH_NONE) {
             if (lyricsShown) {
                 // 1.0.14 (Pierre C. / Michael): lyrics sit on one calm colour taken from the album, not on pictures with
                 // changing contrast. The hue is picked once per viewer and never changes behind the text.
@@ -2097,7 +2143,11 @@ public final class ScreenView extends View {
                 c.drawRect(area, p);
                 p.setShader(null);
                 if (lyrics != null) { drawLyrics(c, sn, top + 40, bottom - 24); drawLyricsBar(c, sn, bottom - 12, now); }
-                else drawCentered(c, "No lyrics", 0, (top + bottom) / 2 - 20, vw, 40, 28, hanken500, 0x99FFFFFF);
+                else {
+                    float mid = (top + bottom) / 2;
+                    drawCentered(c, "No lyrics", 0, mid - 44, vw, 40, 28, hanken500, 0x99FFFFFF);
+                    drawFetchLyrics(c, mid + 12);
+                }
             }
         }
 
@@ -2112,9 +2162,28 @@ public final class ScreenView extends View {
         }
     }
 
+    /**
+     * 1.0.16-beta.7 (Michael, I4): under "No lyrics", a pill that asks LRCLIB. Only a tap sends anything; the state
+     * says what happened (looking, not found, no connection: tap again to retry).
+     */
+    private void drawFetchLyrics(Canvas c, float y) {
+        if (lyricsFetch == FETCH_NONE) return;
+        String label = lyricsFetch == FETCH_BUSY ? "Looking up lyrics…"
+            : lyricsFetch == FETCH_NOT_FOUND ? "Not found on LRCLIB"
+            : lyricsFetch == FETCH_FAILED ? "Couldn't reach LRCLIB, tap to retry" : "Fetch lyrics";
+        boolean tappable = lyricsFetch == FETCH_READY || lyricsFetch == FETCH_FAILED;
+        float w = measure(label, 16, hanken600) + 40, x = (vw - w) / 2;
+        roundRect(c, x, y, w, 40, 20, tappable ? 0x33FFFFFF : 0x14FFFFFF);
+        strokeRect(c, x, y, w, 40, 20, tappable ? 0x80FFFFFF : 0x33FFFFFF, 1);
+        drawCentered(c, label, x, y, w, 40, 16, hanken600, tappable ? LIGHT : 0x99FFFFFF);
+        if (tappable) hit(x, y, w, 40, actions::fetchLyrics);
+        if (lyricsFetch != FETCH_BUSY)
+            drawCentered(c, "Looks the track up on lrclib.net", 0, y + 48, vw, 24, 13, hanken400, 0x66FFFFFF);
+    }
+
     private void drawViewerChrome(Canvas c, Poller.Snapshot sn, long now, int n, boolean lyricsShown, float ca) {
         boolean live = ca > 0.5f;   // half faded: taps go to the picture (close), not to a button you can barely see
-        if (lyrics != null || lyricsOn) {
+        if (lyrics != null || lyricsOn || lyricsFetch != FETCH_NONE) {
             // 1.0.14 (Pierre C. #843): the button names where a tap TAKES you. With lyrics up it reads COVER, so
             // "No lyrics" never sits next to a "LYRICS" button and the way back to the art is obvious.
             String btn = lyricsOn ? "COVER" : "LYRICS";
