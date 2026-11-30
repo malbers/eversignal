@@ -142,6 +142,8 @@ New in 1.0.13. On Detail page 2 (Track & file), tap **Measure track** or **Measu
 - **Peak** is the loudest moment. A master that stops at exactly the same peak on every track (often -1.0 dB) has a limiter on it.
 - **RMS** is the average loudness. The closer to 0, the louder and more squashed.
 
+**Checked, track by track.** On the same file it matches foobar's DR Meter. And a download of Agnes Obel's *Aventine (Deluxe Edition)* matched the CD in the [dr.loudness-war.info](https://dr.loudness-war.info/album/view/75205) database on all 22 tracks, DR6 to DR13, measured by someone else on their own copy with a different meter. That database is also a good place to look up which edition of an album is the least squashed.
+
 Measured once, remembered: the next time you play that album, its DR is just there, and the track's DR shows on the Simple screen too. It only reads your own files (not streams or apps), only when you tap Measure, and your music keeps playing while it works. Thanks to Pierre C. for the idea.
 
 | One album, from DR6 to DR13: every track stops at -1.0 dB | The track's DR on the Simple screen |
