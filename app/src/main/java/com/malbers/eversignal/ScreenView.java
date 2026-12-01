@@ -188,13 +188,20 @@ public final class ScreenView extends View {
      */
     private float vw = 900;
 
-    static final String[] PAGES = {"Overview", "Track & file", "Queue & playback", "Device", "Inputs, outputs & volume", "Settings & about"};
+    static final String[] PAGES = {"Overview", "Track & file", "Queue & playback", "Device", "Inputs, outputs & volume", "Level", "Settings & about"};
     /** 1.0.3: the last Detail page is a QR code to the feedback form (the A6 has no browser; a phone does). */
-    static final int FEEDBACK_PAGE = 5;
+    static final int FEEDBACK_PAGE = 6;
     /** 1.0.10: the swipe carousel is pages 0-4; Settings & about (page 5) is reached only with the gear. */
-    static final int CAROUSEL = 5;
-    /** 1.0.17: the Detail "Level" page (level meter, fw 1.6.40+). */
+    /** 1.0.17: the Detail "Level" page (level meter, fw 1.6.40+); in the swipe carousel only when the player has it. */
     static final int LEVEL_PAGE = 5;
+    static int carousel(boolean meter) { return meter ? 6 : 5; }
+    private int carousel() { return carousel(meterSupported); }
+    /** The swipe target from page, dir +1 = next, -1 = back; from Settings, next goes to the first page, back to the last. */
+    static int nextPage(int page, boolean meter, int dir) {
+        int n = carousel(meter);
+        if (page == FEEDBACK_PAGE || page >= n) return dir > 0 ? 0 : n - 1;
+        return (page + (dir > 0 ? 1 : n - 1)) % n;
+    }
     /** Where the gear came from, so a second tap goes back there. */
     private int pageBeforeSettings = 0;
     private String qrFor;
@@ -235,7 +242,11 @@ public final class ScreenView extends View {
     private MeterState meter;            // null until the player has reported a real level
     private boolean meterSupported = true;
     /** m: the meter to draw, or null while no level has been seen; supported false hides it for good. */
-    public void setMeter(MeterState m, boolean supported) { meter = m; meterSupported = supported; invalidate(); }
+    public void setMeter(MeterState m, boolean supported) {
+        meter = m; meterSupported = supported;
+        if (!supported && page == LEVEL_PAGE) page = 0;   // older firmware: the page goes away
+        invalidate();
+    }
     private boolean showMeter() { return meterSupported && meter != null; }
     /** Whether the meter would be on screen now, so MeterPoller asks the player only then. */
     public boolean meterVisible(boolean foreground) {
@@ -514,6 +525,110 @@ public final class ScreenView extends View {
         text(c, m.peak() == 0 ? "—" : MeterScale.peakText(m.peak()), RX + lw, 382, 15, mono500, LIGHT, RW - lw - 52);
         drawHotLamp(c, RX + RW - 44, 368, 44, 18, 13, m.hot());
         hit(RX, 330, RW, 58, actions::openLevel);
+    }
+
+    private static final double[] SCALE_MARKS = {-20, -15, -10, -6, -3, -1};
+    private static final String[] SCALE_TEXT = {"−20", "−15", "−10", "−6", "−3", "−1 dB"};
+
+    /** 1.0.17: Detail's Level page (handoff Meter v1 §2, without CONTENT UP TO). */
+    private void drawLevelPage(Canvas c, Poller.Snapshot sn) {
+        Track t = sn.track;
+        MeterState m = meter;
+        boolean paused = t.badge == Track.Badge.PAUSED;
+        labelV4(c, "LEVEL", 16, 80, 0.1f);
+        String right = paused ? "Paused · meters resume on play"
+                : (t.title == null ? "" : t.title) + (t.artist == null ? "" : " · " + t.artist);
+        float rw = Math.min(vw - 140, measure(right, 14, hanken400));
+        text(c, right, vw - 16 - rw, 80, 14, hanken400, 0x99F4F1EC, rw + 2);
+        if (m == null) {
+            text(c, "Waiting for the player's level…", 48, 120, 15, hanken400, 0x99F4F1EC, vw - 96);
+            return;
+        }
+
+        // L / R bars, HOT lamps, scale
+        final int n = 48;
+        float bw = vw - 140;
+        text(c, "L", 16, 112, 18, mono500, 0xBFF4F1EC, 24);
+        text(c, "R", 16, 148, 18, mono500, 0xBFF4F1EC, 24);
+        drawLed(c, 48, 92, bw, 28, n, 3, MeterScale.barLit(m.barL(), n), holdSeg(m.holdL(), m.barL(), n));
+        drawLed(c, 48, 128, bw, 28, n, 3, MeterScale.barLit(m.barR(), n), holdSeg(m.holdR(), m.barR(), n));
+        drawHotLamp(c, vw - 16 - 64, 92, 64, 28, 14, m.hotL());
+        drawHotLamp(c, vw - 16 - 64, 128, 64, 28, 14, m.hotR());
+        float scaleW = bw * (n - 1) / n;   // the HOT segment sits past the last mark
+        for (int i = 0; i < SCALE_MARKS.length; i++) {
+            float x = 48 + (float) ((SCALE_MARKS[i] - MeterScale.MIN_DB) / (MeterScale.TOP_DB - MeterScale.MIN_DB)) * scaleW;
+            roundRect(c, x, 162, 1, 6, 0, 0x66F4F1EC);
+            float tw = measure(SCALE_TEXT[i], 13, mono400);
+            float tx = i == 0 ? x : i == SCALE_MARKS.length - 1 ? x - tw : x - tw / 2;
+            text(c, SCALE_TEXT[i], tx, 183, 13, mono400, 0x99F4F1EC, tw + 2);
+        }
+
+        // spectrum (left channel)
+        labelV4(c, "SPECTRUM", 16, 219, 0.1f);
+        text(c, "left channel", 16 + measure("SPECTRUM", 13, hanken600) + 18, 219, 13, hanken400, 0x99F4F1EC, 120);
+        float sx = 16, sy = 230, sw = vw - 348, sh = 192, colGap = 6, segGap = 3;
+        float cw = (sw - colGap * 19) / 20, segH = (sh - segGap * 15) / 16;
+        int[] sp = m.spec(), hold = m.specHold();
+        for (int b = 0; b < 20; b++) {
+            float x = sx + b * (cw + colGap);
+            int lit = MeterScale.specLit(sp[b]), h = MeterScale.specLit(hold[b]) - 1;
+            for (int k = 0; k < 16; k++) {
+                float y = sy + sh - (k + 1) * segH - k * segGap;
+                int zone = k >= 14 ? 2 : k >= 11 ? 1 : 0;
+                ledSegment(c, x, y, cw, segH, zone, k < lit || (k == h && h >= lit));
+            }
+            String lab = MeterScale.BANDS[b];
+            float tw = measure(lab, 13, mono400);
+            text(c, lab, x + cw / 2 - tw / 2, (b % 2 == 0 ? 428 : 444) + 12, 13, mono400, 0x99F4F1EC, tw + 2);
+        }
+
+        // readouts
+        float rx = vw - 16 - 288, c1 = (288 - 20) * 1.4f / 2.4f, c2x = rx + c1 + 20;
+        labelV4(c, "PEAK", rx, 219, 0.1f);
+        labelV4(c, "HOT COUNT", c2x, 219, 0.1f);
+        int pk = m.peak();
+        if (pk == 0) text(c, "—", rx, 251, 28, mono500, 0x80F4F1EC, c1);
+        else if (MeterScale.hot(pk)) {
+            text(c, "−1 dB", rx, 251, 28, mono500, LIGHT, c1);
+            text(c, "or above", rx + measure("−1 dB", 28, mono500) + 6, 251, 16, hanken500, 0xBFF4F1EC, 80);
+        } else if (pk < MeterScale.RAW[0]) {
+            text(c, "below", rx, 251, 16, hanken500, 0xBFF4F1EC, 50);
+            text(c, "−20 dB", rx + measure("below", 16, hanken500) + 6, 251, 28, mono500, LIGHT, c1 - 56);
+        } else text(c, MeterScale.peakText(pk), rx, 251, 28, mono500, LIGHT, c1);
+        text(c, "L " + shortDb(m.peakL()) + " · R " + shortDb(m.peakR()), rx, 271, 13, mono400, 0x99F4F1EC, c1);
+        int hc = m.hotCountL() + m.hotCountR();
+        text(c, String.valueOf(hc), c2x, 251, 28, mono500, hc > 0 ? 0xFFE5604E : LIGHT, 112);
+        text(c, "L " + m.hotCountL() + " · R " + m.hotCountR(), c2x, 271, 13, mono400, 0x99F4F1EC, 112);
+
+        labelV4(c, "BALANCE · THIS TRACK", rx, 305, 0.1f);
+        boolean warn = m.balanceWarn();
+        text(c, "L", rx, 327, 13, mono500, 0x99F4F1EC, 12);
+        float segW = (288 - 40 - 12 * 3) / 13f, bx0 = rx + 18;
+        int bs = m.balanceSegments();
+        for (int i = 0; i < 13; i++) {
+            int off = i - 6;
+            boolean on = off == 0 ? bs == 0 : (bs > 0 ? off > 0 && off <= bs : bs < 0 && off < 0 && off >= bs);
+            roundRect(c, bx0 + i * (segW + 3), 315, segW, 14, 2, on ? (warn ? AMBER : LIGHT) : 0xFF232120);
+        }
+        text(c, "R", rx + 288 - 12, 327, 13, mono500, 0x99F4F1EC, 12);
+        String bt = m.balanceText();
+        text(c, bt, rx, 353, 15, mono500, warn ? AMBER : LIGHT, 288);
+        if (warn && bt.endsWith("lower")) {
+            String side = bt.substring(0, 1);
+            float y = 375;
+            for (String line : wrap(side + " is lower for the whole track. Check the " + side + " cable or amp channel.", 14, hanken400, 288)) {
+                text(c, line, rx, y, 14, hanken400, AMBER, 288);
+                y += 18;
+            }
+        }
+    }
+
+    /** Compact per-channel peak for the PEAK note: "−3.6", ">−1", "<−20". */
+    private static String shortDb(int raw) {
+        if (MeterScale.hot(raw)) return ">−1";
+        double d = MeterScale.db(raw);
+        if (Double.isInfinite(d)) return "<−20";
+        return "−" + String.format(Locale.US, "%.1f", Math.abs(d));
     }
 
     private void drawHotLamp(Canvas c, float x, float y, float w, float h, float size, boolean on) {
@@ -1204,6 +1319,7 @@ public final class ScreenView extends View {
         text(c, time, bx, by + 15.5f, 14, mono400, 0xB3FFFFFF, Math.max(0, px - 4 - bx));
 
         drawDots(c);
+        if (page == LEVEL_PAGE) { drawLevelPage(c, sn); return; }
         if (page > 0) { drawStatsPage(c, sn); return; }
 
         // Two columns, zoomed, scrolling. What you check at the rack comes first: Music + Source | Signal path;
@@ -1520,17 +1636,18 @@ public final class ScreenView extends View {
     }
 
     private void drawDots(Canvas c) {
-        float d = 7, gap = 10, total = CAROUSEL * d + (CAROUSEL - 1) * gap;
+        int n = carousel();
+        float d = 7, gap = 10, total = n * d + (n - 1) * gap;
         float x = (vw - total) / 2f, y = 469;
         if (page == FEEDBACK_PAGE) { text(c, PAGES[page], 16, y + 8, 13, hanken500, 0x99FFFFFF, 330); return; }
-        for (int i = 0; i < CAROUSEL; i++) {
+        for (int i = 0; i < n; i++) {
             p.reset(); p.setAntiAlias(true); p.setColor(i == page ? LIGHT : 0x40FFFFFF);
             c.drawCircle(X(x + d / 2), Y(y + d / 2), d / 2 * s, p);
             final int target = i;
             hit(x - 4, y - 6, d + 8, d + 12, () -> { page = target; invalidate(); });
             x += d + gap;
         }
-        text(c, (page + 1) + " / " + CAROUSEL + "  " + PAGES[page], 16, y + 8, 13, hanken500, 0x99FFFFFF, 330);
+        text(c, (page + 1) + " / " + n + "  " + PAGES[page], 16, y + 8, 13, hanken500, 0x99FFFFFF, 330);
         if (page == 0) text(c, "swipe for more →", vw - 16 - measure("swipe for more →", 13, hanken500), y + 8, 13, hanken500, 0x73FFFFFF, 220);
     }
 
@@ -3338,7 +3455,7 @@ public final class ScreenView extends View {
                 }
                 if (dragging) return true;
                 if (notes == null && info == null && detail && !feedbackOpen() && Math.abs(dx) > 60 * s && Math.abs(dx) > Math.abs(dy) * 1.5f) {
-                    page = page == FEEDBACK_PAGE ? (dx < 0 ? 0 : CAROUSEL - 1) : (page + (dx < 0 ? 1 : CAROUSEL - 1)) % CAROUSEL;
+                    page = nextPage(page, meterSupported, dx < 0 ? 1 : -1);
                     invalidate();
                     return true;
                 }
@@ -3379,7 +3496,7 @@ public final class ScreenView extends View {
         if (e.getAction() == MotionEvent.ACTION_SCROLL && detail && info == null) {
             float v = e.getAxisValue(MotionEvent.AXIS_VSCROLL), h = e.getAxisValue(MotionEvent.AXIS_HSCROLL);
             if (h != 0 && !feedbackOpen()) {
-                page = page == FEEDBACK_PAGE ? (h > 0 ? 0 : CAROUSEL - 1) : (page + (h > 0 ? 1 : CAROUSEL - 1)) % CAROUSEL;
+                page = nextPage(page, meterSupported, h > 0 ? 1 : -1);
                 invalidate();
                 return true;
             }
