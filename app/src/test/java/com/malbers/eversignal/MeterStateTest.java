@@ -89,6 +89,27 @@ public class MeterStateTest {
         assertEquals("—", m.balanceText());
     }
 
+    @Test public void silentClearsWhenTheChannelReturns() {   // review I2: a hard-panned intro is not a dead channel
+        MeterState m = new MeterState();
+        int i = 0;
+        for (; i <= 31; i++) m.update(i * 100L, "a", false, 79, 25, SPEC);
+        assertEquals("R silent", m.balanceText());
+        for (int k = 0; k < 40; k++, i++) m.update(i * 100L, "a", false, 79, 79, SPEC);
+        assertNotEquals("R silent", m.balanceText());
+    }
+
+    @Test public void weakNoteNamesThePlayerNotTheCable() {   // review I2: the meter reads the player's output
+        MeterState m = new MeterState();
+        for (int i = 0; i < 200; i++) m.update(i * 100L, "a", false, 79, 57, SPEC);
+        String note = m.balanceNote();
+        assertNotNull(note);
+        assertFalse(note, note.toLowerCase().contains("cable"));
+        assertTrue(note, note.contains("player"));
+        MeterState c = new MeterState();
+        for (int i = 0; i < 200; i++) c.update(i * 100L, "a", false, 79, 79, SPEC);
+        assertNull(c.balanceNote());
+    }
+
     @Test public void balanceRightSilent() {
         MeterState m = new MeterState();
         for (int i = 0; i <= 31; i++) m.update(i * 100L, "a", false, 79, 25, SPEC);

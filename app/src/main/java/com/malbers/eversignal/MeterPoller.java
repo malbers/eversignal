@@ -18,6 +18,7 @@ final class MeterPoller implements Runnable {
         Integer l, r;          // null = no reading (not available yet, or an error): draw the bars off
         int[] spectrum;        // 20 bands, or null
         boolean supported = true;
+        boolean valid;         // a well-formed meter answer (even "not available yet")
     }
 
     interface Listener { void onMeter(Reading r); }
@@ -45,6 +46,7 @@ final class MeterPoller implements Runnable {
             JSONObject vu = new JSONObject(vuJson);
             JSONObject d = vu.optJSONObject("data");
             if (vu.optInt("status") != 200 || d == null || !d.has("available")) { r.supported = false; return r; }
+            r.valid = true;
             if (d.optBoolean("available")) { r.l = d.optInt("leftVoltage"); r.r = d.optInt("rightVoltage"); }
         } catch (Exception e) {
             return r;   // unreadable: dark, still supported
@@ -61,7 +63,7 @@ final class MeterPoller implements Runnable {
     }
 
     @Override public void run() {
-        int errors = 0, unsupported = 0;
+        MeterProbe probe = new MeterProbe();
         while (running) {
             if (!active || !supported) {
                 synchronized (lock) { try { lock.wait(1000); } catch (InterruptedException e) { return; } }
@@ -69,20 +71,20 @@ final class MeterPoller implements Runnable {
             }
             long t0 = System.currentTimeMillis();
             Reading r;
+            MeterProbe.Outcome o;
             try {
                 r = parse(api.text(Api.VU_DATA), api.text(Api.SPECTRUM_DATA));
-                errors = 0;
+                o = !r.supported ? MeterProbe.Outcome.NOT_THERE : r.valid ? MeterProbe.Outcome.VALID : MeterProbe.Outcome.UNREADABLE;
             } catch (FileNotFoundException e) {   // HTTP 404: the call isn't there
-                r = new Reading(); r.supported = false;
+                r = new Reading(); o = MeterProbe.Outcome.NOT_THERE;
             } catch (Exception e) {
-                r = new Reading(); errors++;
+                r = new Reading(); o = MeterProbe.Outcome.ERROR;
             }
-            if (!r.supported) {
-                if (++unsupported >= UNSUPPORTED_AFTER) supported = false;
-                else r.supported = true;
-            } else unsupported = 0;
+            probe.cycle(o);
+            supported = probe.supported();
+            r.supported = supported;
             if (running && active) listener.onMeter(r);
-            long wait = (errors >= SLOW_AFTER_ERRORS ? SLOW_MS : PERIOD_MS) - (System.currentTimeMillis() - t0);
+            long wait = (probe.slow() ? SLOW_MS : PERIOD_MS) - (System.currentTimeMillis() - t0);
             if (wait > 0) try { Thread.sleep(wait); } catch (InterruptedException e) { return; }
         }
     }

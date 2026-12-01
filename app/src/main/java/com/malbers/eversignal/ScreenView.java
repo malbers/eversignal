@@ -195,7 +195,8 @@ public final class ScreenView extends View {
     /** 1.0.17: the Detail "Level" page (level meter, fw 1.6.40+); in the swipe carousel only when the player has it. */
     static final int LEVEL_PAGE = 5;
     static int carousel(boolean meter) { return meter ? 6 : 5; }
-    private int carousel() { return carousel(meterSupported); }
+    /** review I1: the Level page joins the carousel only once the player has reported a real level. */
+    private int carousel() { return carousel(showMeter()); }
     /** The swipe target from page, dir +1 = next, -1 = back; from Settings, next goes to the first page, back to the last. */
     static int nextPage(int page, boolean meter, int dir) {
         int n = carousel(meter);
@@ -617,10 +618,10 @@ public final class ScreenView extends View {
         text(c, "R", rx + 288 - 12, 327, 13, mono500, 0x99F4F1EC, 12);
         String bt = m.balanceText();
         text(c, bt, rx, 353, 15, mono500, warn ? AMBER : LIGHT, 288);
-        if (warn && bt.endsWith("lower")) {
-            String side = bt.substring(0, 1);
+        String note = m.balanceNote();
+        if (note != null) {
             float y = 375;
-            for (String line : wrap(side + " is lower for the whole track. Check the " + side + " cable or amp channel.", 14, hanken400, 288)) {
+            for (String line : wrap(note, 14, hanken400, 288)) {
                 text(c, line, rx, y, 14, hanken400, AMBER, 288);
                 y += 18;
             }
@@ -3460,7 +3461,7 @@ public final class ScreenView extends View {
                 }
                 if (dragging) return true;
                 if (notes == null && info == null && detail && !feedbackOpen() && Math.abs(dx) > 60 * s && Math.abs(dx) > Math.abs(dy) * 1.5f) {
-                    page = nextPage(page, meterSupported, dx < 0 ? 1 : -1);
+                    page = nextPage(page, showMeter(), dx < 0 ? 1 : -1);
                     invalidate();
                     return true;
                 }
@@ -3501,7 +3502,7 @@ public final class ScreenView extends View {
         if (e.getAction() == MotionEvent.ACTION_SCROLL && detail && info == null) {
             float v = e.getAxisValue(MotionEvent.AXIS_VSCROLL), h = e.getAxisValue(MotionEvent.AXIS_HSCROLL);
             if (h != 0 && !feedbackOpen()) {
-                page = nextPage(page, meterSupported, h > 0 ? 1 : -1);
+                page = nextPage(page, showMeter(), h > 0 ? 1 : -1);
                 invalidate();
                 return true;
             }

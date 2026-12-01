@@ -70,10 +70,11 @@ final class MeterState {
     private void balance(long now, int l, int r) {
         boolean lIn = l >= MeterScale.RAW[0] && !MeterScale.hot(l), rIn = r >= MeterScale.RAW[0] && !MeterScale.hot(r);
         if (lIn && rIn) { sumL += MeterScale.db(l); sumR += MeterScale.db(r); balanceN++; }
-        if (r < MeterScale.RAW[0] && l >= 45) { if (silentRSince < 0) silentRSince = now; if (now - silentRSince >= SILENT_MS) silentR = true; }
-        else silentRSince = -1;
-        if (l < MeterScale.RAW[0] && r >= 45) { if (silentLSince < 0) silentLSince = now; if (now - silentLSince >= SILENT_MS) silentL = true; }
-        else silentLSince = -1;
+        // review I2: "silent" holds only while it lasts; a hard-panned passage is not a dead channel
+        if (r < MeterScale.RAW[0] && l >= 45) { if (silentRSince < 0) silentRSince = now; silentR = now - silentRSince >= SILENT_MS; }
+        else if (r >= MeterScale.RAW[0]) { silentRSince = -1; silentR = false; }
+        if (l < MeterScale.RAW[0] && r >= 45) { if (silentLSince < 0) silentLSince = now; silentL = now - silentLSince >= SILENT_MS; }
+        else if (l >= MeterScale.RAW[0]) { silentLSince = -1; silentL = false; }
     }
 
     private void reset() {
@@ -120,6 +121,20 @@ final class MeterState {
         if (silentL || silentR) return true;
         double d = diff();
         return !Double.isNaN(d) && Math.abs(d) >= 3;
+    }
+
+    /**
+     * The plain-words note under a balance warning, or null. The meter reads what the PLAYER sends (before any
+     * cable or amp), so it points at the recording or the player's settings, never at a cable (review I2).
+     */
+    String balanceNote() {
+        if (!balanceWarn()) return null;
+        if (silentR || silentL) {
+            String s = silentR ? "R" : "L";
+            return "No signal on " + s + " in what the player is sending right now. If it lasts, check the recording or the player's balance settings.";
+        }
+        String side = balanceText().substring(0, 1);
+        return side + " is lower for the whole track in what the player is sending: the recording itself, or a balance or EQ setting.";
     }
 
     /** -6..+6, positive = R louder; one segment per dB, 0 when centred or unknown. */
