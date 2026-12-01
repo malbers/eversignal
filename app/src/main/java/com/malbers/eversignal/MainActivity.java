@@ -48,11 +48,16 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         DrScan.init(getFilesDir());
         setContentView(view);
         session = new Session(this);
-        poller = new Poller(api, session, snap -> ui.post(() -> { last = snap; view.setSnapshot(snap); followAlbum(); }));
+        poller = new Poller(api, session, snap -> ui.post(() -> { last = snap; view.setSnapshot(snap); followAlbum(); meterActive(); }));
         poller.setFilesOn(filesOn());
         Thread t = new Thread(poller, "poller");
         t.setDaemon(true);
         t.start();
+        // 1.0.17: level meter, its own thread and Api; asks the player only while the meter is on screen
+        meterPoller = new MeterPoller(new Api(host()), r -> ui.post(() -> onMeter(r)));
+        Thread mt = new Thread(meterPoller, "meter");
+        mt.setDaemon(true);
+        mt.start();
         showUpdate();
         checkForUpdate();
         whatsNewAfterUpdate();
@@ -305,9 +310,38 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         }
         if (stayOn() && Settings.canDrawOverlays(this)) startForegroundService(new Intent(this, KeepOnTopService.class));
         view.setStayOn(stayOn());
+        resumed = true;
+        meterActive();
+    }
+
+    // ---- 1.0.17: level meter
+    private MeterPoller meterPoller;
+    private final MeterState meterState = new MeterState();
+    private boolean meterSeen, resumed;
+
+    /** Polls the meter only while it is on screen (checked on every snapshot, ~2x a second, and on resume/pause). */
+    private void meterActive() {
+        if (meterPoller != null) meterPoller.setActive(view.meterVisible(resumed));
+    }
+
+    private void onMeter(MeterPoller.Reading r) {
+        if (!r.supported) { view.setMeter(null, false); meterActive(); return; }
+        Track t = last == null ? null : last.track;
+        if (t == null) return;
+        if (r.l != null) meterSeen = true;
+        meterState.update(System.currentTimeMillis(), MeterState.keyFor(t), t.badge == Track.Badge.PAUSED, r.l, r.r, r.spectrum);
+        view.setMeter(meterSeen ? meterState : null, true);
+    }
+
+    @Override public void openLevel() {
+        if (!prefs().getBoolean("detail", false)) toggleMode();
+        view.showPage(ScreenView.LEVEL_PAGE);
+        meterActive();
     }
 
     @Override protected void onPause() {
+        resumed = false;
+        meterActive();
         super.onPause();
         KeepOnTopService.hiddenAt = System.currentTimeMillis();
         KeepOnTopService.activityVisible = false;
@@ -315,6 +349,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
 
     @Override protected void onDestroy() {
         if (poller != null) poller.stop();
+        if (meterPoller != null) meterPoller.stop();
         commands.shutdown();
         super.onDestroy();
     }

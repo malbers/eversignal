@@ -6,6 +6,7 @@ import android.graphics.BitmapShader;
 import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -58,6 +59,8 @@ public final class ScreenView extends View {
         void allowFiles();
         /** 1.0.12-5: Settings, File access switch (Pierre C.): Off = EverSignal reads no files, permission or not. */
         void toggleFiles();
+        /** 1.0.17: tap the Simple level meter, Detail's Level page. */
+        void openLevel();
         /** 1.0.12.12: Dynamic Range (Pierre C.), Detail › Track & file: measure the playing track / its whole album folder. */
         void measureDrTrack();
         void measureDrAlbum();
@@ -190,6 +193,8 @@ public final class ScreenView extends View {
     static final int FEEDBACK_PAGE = 5;
     /** 1.0.10: the swipe carousel is pages 0-4; Settings & about (page 5) is reached only with the gear. */
     static final int CAROUSEL = 5;
+    /** 1.0.17: the Detail "Level" page (level meter, fw 1.6.40+). */
+    static final int LEVEL_PAGE = 5;
     /** Where the gear came from, so a second tap goes back there. */
     private int pageBeforeSettings = 0;
     private String qrFor;
@@ -225,6 +230,20 @@ public final class ScreenView extends View {
     }
 
     public void setSnapshot(Poller.Snapshot s) { snap = s; invalidate(); }
+
+    // ---- 1.0.17: level meter (getVuData / getSpectrumData, fw 1.6.40+)
+    private MeterState meter;            // null until the player has reported a real level
+    private boolean meterSupported = true;
+    /** m: the meter to draw, or null while no level has been seen; supported false hides it for good. */
+    public void setMeter(MeterState m, boolean supported) { meter = m; meterSupported = supported; invalidate(); }
+    private boolean showMeter() { return meterSupported && meter != null; }
+    /** Whether the meter would be on screen now, so MeterPoller asks the player only then. */
+    public boolean meterVisible(boolean foreground) {
+        return meterVisible(meterSupported, detail, page, viewerOpen(), onSettings(), foreground);
+    }
+    static boolean meterVisible(boolean supported, boolean detail, int page, boolean viewerOpen, boolean onSettings, boolean foreground) {
+        return supported && foreground && !viewerOpen && !onSettings && (!detail || page == LEVEL_PAGE);
+    }
     public void setDetail(boolean d) { detail = d; invalidate(); }
     /** 1.0.10: jump to a Detail page (the gear opens Settings & about). */
     public void showPage(int p) {
@@ -394,9 +413,17 @@ public final class ScreenView extends View {
             if (artCount > 1) drawCountChip(c, RX + RW - 10, 64 + RW - 10, "1/" + artCount);
         } else drawNoCover(c, RX, 64, RW);
         hit(RX, 64, RW, RW, actions::openViewer);
+        boolean meterOn = showMeter();
+        if (meterOn) drawMeterSimple(c, RX, RW);
         if (t.hasQueue && sn.nextTitle != null) {
-            labelV4(c, "UP NEXT", RX, 347, 0.12f);
-            fitText(c, sn.nextTitle, RX, 370, 18, hanken500, LIGHT, RW);
+            if (meterOn) {   // 1.0.17: one line under the meter (handoff Meter v1, y 390)
+                labelV4(c, "UP NEXT", RX, 405, 0.12f);
+                float lw = measure("UP NEXT", 13, hanken600) + 18;
+                fitText(c, sn.nextTitle, RX + lw, 405, 16, hanken500, LIGHT, RW - lw);
+            } else {
+                labelV4(c, "UP NEXT", RX, 347, 0.12f);
+                fitText(c, sn.nextTitle, RX, 370, 18, hanken500, LIGHT, RW);
+            }
         }
         // 1.0.13.1: the update pill gets the whole cover width and the credit steps aside while it shows; with the
         // credit's room reserved the label cut to "Updat..." (Michael 2026-11-22). The credit returns after updating.
@@ -473,6 +500,68 @@ public final class ScreenView extends View {
         sWakeAt = lastWake;
     }
     private long sWakeAt;
+
+    /** 1.0.17: Simple's meter under the cover (handoff Meter v1 §1): L/R bars, PEAK, one HOT lamp. Tap = Level page. */
+    private void drawMeterSimple(Canvas c, float RX, float RW) {
+        MeterState m = meter;
+        final int n = 30;
+        text(c, "L", RX, 344, 13, mono500, 0x99F4F1EC, 16);
+        text(c, "R", RX, 360, 13, mono500, 0x99F4F1EC, 16);
+        drawLed(c, RX + 18, 334, RW - 18, 12, n, 2, MeterScale.barLit(m.barL(), n), holdSeg(m.holdL(), m.barL(), n));
+        drawLed(c, RX + 18, 350, RW - 18, 12, n, 2, MeterScale.barLit(m.barR(), n), holdSeg(m.holdR(), m.barR(), n));
+        labelV4(c, "PEAK", RX, 382, 0.1f);
+        float lw = measure("PEAK", 13, hanken600) + 14;
+        text(c, m.peak() == 0 ? "—" : MeterScale.peakText(m.peak()), RX + lw, 382, 15, mono500, LIGHT, RW - lw - 52);
+        drawHotLamp(c, RX + RW - 44, 368, 44, 18, 13, m.hot());
+        hit(RX, 330, RW, 58, actions::openLevel);
+    }
+
+    private void drawHotLamp(Canvas c, float x, float y, float w, float h, float size, boolean on) {
+        roundRect(c, x, y, w, h, 4, on ? 0xFFE5604E : 0xFF271513);
+        drawCentered(c, "HOT", x, y, w, h, size, mono500, on ? 0xFF0B0A0A : 0xFF6D3129);
+    }
+
+    /** The peak-hold segment, or -1 when it would sit inside the lit bar. */
+    private static int holdSeg(int hold, int bar, int n) {
+        int h = MeterScale.barLit(hold, n) - 1;
+        return h >= MeterScale.barLit(bar, n) ? h : -1;
+    }
+
+    // LED lens (handoff Meter v1): per zone lit edge/core/base, then off edge/core/base
+    private static final int[][] LED = {
+            {0xFF2C7F4E, 0xFFA9F0C2, 0xFF5FD08B, 0xFF0E1711, 0xFF1F3326, 0xFF16241B},
+            {0xFF8F7022, 0xFFFFEBA8, 0xFFE7C15A, 0xFF1A150C, 0xFF383020, 0xFF282214},
+            {0xFF93321F, 0xFFFFB4A4, 0xFFE5604E, 0xFF190D0B, 0xFF371F1C, 0xFF271513}};
+    private final Map<Long, LinearGradient> ledGrad = new java.util.HashMap<>();
+
+    /** A row of n LED segments, `lit` from the left, plus one held segment (or -1). Zones from MeterScale. */
+    private void drawLed(Canvas c, float x, float y, float w, float h, int n, float gap, int lit, int holdSeg) {
+        float sw = (w - gap * (n - 1)) / n;
+        for (int k = 0; k < n; k++) ledSegment(c, x + k * (sw + gap), y, sw, h, MeterScale.zone(k, n), k < lit || k == holdSeg);
+    }
+
+    private void ledSegment(Canvas c, float x, float y, float w, float h, int zone, boolean lit) {
+        float px = X(x), py = Y(y), pw = w * s, ph = h * s, e = Math.max(1, s);
+        int o = lit ? 0 : 3, edge = LED[zone][o], core = LED[zone][o + 1], base = LED[zone][o + 2];
+        long key = ((long) Math.round(ph) << 8) | ((long) zone << 1) | (lit ? 1 : 0);
+        LinearGradient g = ledGrad.get(key);
+        if (g == null) {
+            g = new LinearGradient(0, 0, 0, Math.round(ph), new int[]{edge, core, base, edge}, new float[]{0f, 0.35f, 0.6f, 1f}, Shader.TileMode.CLAMP);
+            ledGrad.put(key, g);
+        }
+        c.save();
+        c.translate(px, py);
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(g);
+        c.drawRect(0, 0, pw, ph, p);
+        p.setShader(null);
+        p.setColor(edge);
+        c.drawRect(0, 0, e, ph, p);
+        c.drawRect(pw - e, 0, pw, ph, p);
+        p.setColor(lit ? 0x59FFFFFF : 0x0DFFFFFF);
+        c.drawRect(e, e, pw - e, e + Math.max(1, ph * 0.18f), p);
+        c.restore();
+    }
 
     private void labelV4(Canvas c, String text, float x, float baseline, float spacing) {
         tp.setTypeface(hanken600); tp.setTextSize(13 * s); tp.setColor(ACCENT); tp.setLetterSpacing(spacing);
