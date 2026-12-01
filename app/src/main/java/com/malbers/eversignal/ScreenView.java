@@ -610,6 +610,10 @@ public final class ScreenView extends View {
             boolean on = off == 0 ? bs == 0 : (bs > 0 ? off > 0 && off <= bs : bs < 0 && off < 0 && off >= bs);
             roundRect(c, bx0 + i * (segW + 3), 315, segW, 14, 2, on ? (warn ? AMBER : LIGHT) : 0xFF232120);
         }
+        // beta.2 (B2, Michael): a notch above and below the centre segment, so the middle is easy to find
+        float mid = bx0 + 6 * (segW + 3) + segW / 2;
+        roundRect(c, mid - 1, 309, 2, 4, 1, 0xB3F4F1EC);
+        roundRect(c, mid - 1, 331, 2, 4, 1, 0xB3F4F1EC);
         text(c, "R", rx + 288 - 12, 327, 13, mono500, 0x99F4F1EC, 12);
         String bt = m.balanceText();
         text(c, bt, rx, 353, 15, mono500, warn ? AMBER : LIGHT, 288);
@@ -667,6 +671,7 @@ public final class ScreenView extends View {
         c.save();
         c.translate(px, py);
         p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFFFFFFF);   // beta.2 (B1): a shader is drawn at the paint's alpha; the last highlight left it faint
         p.setShader(g);
         c.drawRect(0, 0, pw, ph, p);
         p.setShader(null);
