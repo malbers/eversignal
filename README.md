@@ -20,7 +20,7 @@ https://github.com/user-attachments/assets/c1869368-19e8-4e4a-8ed3-7eeb2c798256
 
 Your music keeps playing exactly as before; EverSignal just shows you what's going on.
 
-**It only reads your music. It never changes it.** No settings changed, nothing in your library edited, no file in your music folders touched. The only things it ever asks the player to do are the buttons you tap: play/pause, next, previous, and the VU screen.
+**It only reads your music. It never changes it.** No settings changed, nothing in your library edited, no file in your music folders touched. The only things it ever asks the player to do are the buttons you tap: play/pause, next, previous, and the VU screen. On firmware 1.6.40 or newer, the level meter asks the player to measure levels while the meter is on screen (two read-only calls), and stops asking when it isn't.
 
 [![Downloads to date](https://img.shields.io/github/downloads/malbers/eversignal/total?label=downloads%20to%20date&color=2ea043)](https://github.com/malbers/eversignal/releases)
 
