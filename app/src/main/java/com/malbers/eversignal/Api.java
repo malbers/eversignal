@@ -23,6 +23,13 @@ public final class Api {
     public static final String KNOB = "SystemSettings/displaySettings/getKnobBrightness";
     public static final String VU_STYLES = "SystemSettings/displaySettings/getVUModeList";
     public static final String SPECTRUM_STYLES = "SystemSettings/displaySettings/getSpPlayModeList";
+    /**
+     * 1.0.17: the level meter (fw 1.6.40+), read only while the meter is on screen (the player measures on
+     * demand). Measured on a Gen 1, 2026-11-30: L/R level and a 20-band left-channel spectrum. Older firmware
+     * doesn't have them; MeterPoller stops asking after two "not there" answers.
+     */
+    public static final String VU_DATA = "ZidooMusicControl/v2/getVuData";
+    public static final String SPECTRUM_DATA = "ZidooMusicControl/v2/getSpectrumData";
     public static String queue(int start, int count) {
         return "ZidooMusicControl/v2/getPlayQueue?start=" + Math.max(0, start) + "&count=" + count;
     }
