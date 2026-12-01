@@ -8,7 +8,11 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 1.0.16-beta.7 (Michael, 2026-11-27): "Fetch lyrics" for a track with no .lrc next to it. Asks LRCLIB
@@ -68,9 +72,90 @@ final class LrcLib {
         return best == null ? null : fromRecord(best);
     }
 
-    /** Network lookup (run off the UI thread). Null = nothing found. Throws on a network failure. */
+    private static final Pattern CHANNELS = Pattern.compile("_(?:5\\.1|7\\.1|4\\.0|2\\.0)$");
+    /** "01 ", "01.", "01-", "01 - ", "1-03 ": the Eversolo's CD ripper puts the track number in every file name. */
+    private static final Pattern NUMBER = Pattern.compile("^(?:\\d{1,2}[-.](?=\\d{2}\\b))?\\d{1,3}(?:\\s*[.\\-_]\\s*|\\s+)(?=\\S)");
+    private static final Pattern LEAD_SEP = Pattern.compile("^\\s*-\\s*(?=\\S)");
+    private static final Pattern TRAIL_SEP = Pattern.compile("(?<=\\S)\\s*-\\s*$");
+    /** Folder names that are storage or sorting, never an artist. */
+    private static final Pattern NOT_ARTIST = Pattern.compile("(?i)storage|emulated|0|sdcard|[0-9a-f]{4}-[0-9a-f]{4}|eversolomusic|music|"
+        + "downloads?|iso|sacd|dsd|dsf|flac|hi-?res|compilations?|various( artists)?|unknown( artist)?|soundtracks?|share|usb|ssd|mnt|media");
+
+    /**
+     * 1.0.17-beta.4/5 (Pierre C., Michael): the player often titles a file by its file name, and LRCLIB knows only
+     * the song. Drops a channel tag at the very end, the track number, and the artist at either end when it is the
+     * artist itself. Null = nothing to drop.
+     */
+    static String cleanTitle(String artist, String title) {
+        if (title == null || artist == null) return null;
+        String raw = title.trim(), a = artist.trim();
+        String t = CHANNELS.matcher(raw).replaceFirst("").trim();
+        t = NUMBER.matcher(t).replaceFirst("").trim();
+        if (!a.isEmpty() && t.regionMatches(true, 0, a, 0, a.length())) {
+            Matcher m = LEAD_SEP.matcher(t.substring(a.length()));
+            if (m.find()) t = t.substring(a.length() + m.end());
+        }
+        int cut = t.length() - a.length();
+        if (!a.isEmpty() && cut > 0 && t.regionMatches(true, cut, a, 0, a.length())) {
+            Matcher m = TRAIL_SEP.matcher(t.substring(0, cut));
+            if (m.find()) t = t.substring(0, m.start());
+        }
+        return t.isEmpty() || t.equals(raw) ? null : t;
+    }
+
+    private static boolean blank(String s) { return s == null || s.trim().isEmpty(); }
+
+    /** The player's artist, else (a local file without one) the artist folder: Artist/Album[/Disc 1]/track. Null = unknown. */
+    static String artistFor(String artist, String path) {
+        if (!blank(artist) && !artist.trim().toLowerCase(Locale.ROOT).matches("<?unknown( artist)?>?")) return artist.trim();
+        if (path == null || !path.startsWith("/")) return null;
+        String[] p = path.split("/");
+        int album = p.length - 2;
+        if (album > 0 && ArtFiles.isDiscFolder(p[album])) album--;
+        if (album < 2 || NOT_ARTIST.matcher(p[album].trim()).matches()) return null;
+        String name = p[album - 1].trim();
+        return name.isEmpty() || NOT_ARTIST.matcher(name).matches() ? null : name;
+    }
+
+    /**
+     * What to ask LRCLIB, in order, as {artist, title}. A local file: its own tags, then the player's title without
+     * number and artist, then that title as it is. A stream: its title as it is, then cleaned.
+     */
+    static List<String[]> candidates(String artist, String title, SongTags tags, String path) {
+        List<String[]> out = new ArrayList<>();
+        String a = artistFor(artist, path);
+        boolean local = path != null && path.startsWith("/");
+        if (local && !blank(tags.title)) {
+            String ta = blank(tags.artist) ? a : tags.artist.trim();
+            add(out, ta, tags.title);
+            add(out, ta, cleanTitle(ta, tags.title));
+        }
+        String clean = cleanTitle(a, title);
+        add(out, a, local ? clean : title);
+        add(out, a, local ? title : clean);
+        return out;
+    }
+
+    private static void add(List<String[]> out, String artist, String title) {
+        if (blank(artist) || blank(title)) return;
+        for (String[] c : out) if (c[0].equalsIgnoreCase(artist.trim()) && c[1].equalsIgnoreCase(title.trim())) return;
+        out.add(new String[]{artist.trim(), title.trim()});
+    }
+
+    /** Network lookup (run off the UI thread), first answer wins. Null = nothing found. Throws on a network failure. */
+    static String fetch(UpdateCheck.Http http, List<String[]> candidates, String album, long durationMs) throws Exception {
+        for (String[] c : candidates) {
+            String text = lookUp(http, c[0], c[1], album, durationMs);
+            if (text != null) return text;
+        }
+        return null;
+    }
+
     static String fetch(UpdateCheck.Http http, String artist, String title, String album, long durationMs) throws Exception {
-        if (title == null || title.trim().isEmpty() || artist == null || artist.trim().isEmpty()) return null;
+        return fetch(http, candidates(artist, title, SongTags.NONE, null), album, durationMs);
+    }
+
+    private static String lookUp(UpdateCheck.Http http, String artist, String title, String album, long durationMs) throws Exception {
         Object[] r = http.get(getUrl(artist, title, album, durationMs));
         if ((Integer) r[0] == 200) {
             String t = fromRecord(new JSONObject(new String((byte[]) r[1], StandardCharsets.UTF_8)));

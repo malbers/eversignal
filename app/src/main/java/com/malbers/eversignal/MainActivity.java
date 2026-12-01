@@ -102,11 +102,10 @@ public class MainActivity extends Activity implements ScreenView.Actions {
     private void checkForUpdate() {
         long now = System.currentTimeMillis();
         if (now - prefs().getLong("upd_checked", 0) < DAY_MS) return;
-        prefs().edit().putLong("upd_checked", now).apply();
         Thread t = new Thread(() -> {
             UpdateCheck.Release r = UpdateCheck.newest(new UpdateCheck.UrlHttp(USER_AGENT), prefs().getBoolean("beta", false));
-            if (r == null) return;
-            prefs().edit().putString("upd_version", r.version).putString("upd_url", r.url)
+            if (r == null) return;   // 1.0.17-beta.4: a failed check doesn't use up the day, the next launch asks again
+            prefs().edit().putLong("upd_checked", now).putString("upd_version", r.version).putString("upd_url", r.url)
                 .putString("upd_notes", r.notes).apply();
             ui.post(this::showUpdate);
         }, "update-check");
@@ -729,8 +728,9 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         if (key.equals(lyricsFor)) return;
         lyricsFor = key;
         // 1.0.16-beta.7 (Michael, I4): any track with an artist and title can ask LRCLIB, local files and streams alike
-        final String artist = t == null ? null : t.artist, title = t == null ? null : t.title;
-        boolean canFetch = artist != null && !artist.trim().isEmpty() && title != null && !title.trim().isEmpty();
+        // 1.0.17-beta.5: a local file without an artist tag takes it from the artist folder (Michael's Black Keys)
+        final String artist = t == null ? null : LrcLib.artistFor(t.artist, path), title = t == null ? null : t.title;
+        boolean canFetch = artist != null && title != null && !title.trim().isEmpty();
         view.setLyricsFetch(canFetch ? ScreenView.FETCH_READY : ScreenView.FETCH_NONE);
         boolean local = canReadFiles() && ArtLoader.isLocal(path);
         if (!local && !canFetch) { view.setLyrics(null); return; }
@@ -746,15 +746,20 @@ public class MainActivity extends Activity implements ScreenView.Actions {
     @Override public void fetchLyrics() {
         Poller.Snapshot s = last;
         Track t = s == null ? null : s.track;
-        if (t == null || t.artist == null || t.title == null) return;
-        final String key = lyricsFor, artist = t.artist, title = t.title, album = t.album;
+        if (t == null || t.title == null) return;
+        final String path = s.playingFrom;
+        final String key = lyricsFor, artist = LrcLib.artistFor(t.artist, path), title = t.title, album = t.album;
+        if (artist == null) return;
         final long dur = t.durationMs;
+        final boolean readTags = canReadFiles() && ArtLoader.isLocal(path);
         view.setLyricsFetch(ScreenView.FETCH_BUSY);
         artExec.execute(() -> {
             String text = null;
             boolean failed = false;
-            try { text = LrcLib.fetch(new UpdateCheck.UrlHttp(USER_AGENT), artist, title, album, dur); }
-            catch (Exception e) { failed = true; }
+            try {
+                SongTags tags = readTags ? SongTags.read(new java.io.File(path)) : SongTags.NONE;
+                text = LrcLib.fetch(new UpdateCheck.UrlHttp(USER_AGENT), LrcLib.candidates(artist, title, tags, path), album, dur);
+            } catch (Exception e) { failed = true; }
             Lrc l = text == null ? null : Lrc.parse(text);
             if (l != null) LrcLib.store(getFilesDir(), artist, title, text);
             final boolean fail = failed;
