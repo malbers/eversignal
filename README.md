@@ -1,4 +1,4 @@
-![EverSignal Simple screen: a 24-bit / 192 kHz FLAC from the library, Bit-perfect to the USB DAC, Hi-res, DR13](docs/screenshots/1-simple-v1013.jpg)
+![EverSignal Simple screen: a 24-bit FLAC from the library, Bit-perfect to the analog outputs, Hi-res, DR9, with the new level meter under the cover](docs/screenshots/1-simple-meter-v1017.jpg)
 
 # EverSignal: now-playing stats for the Eversolo DMP-A6
 
@@ -12,7 +12,8 @@ EverSignal is a now-playing screen for the Eversolo DMP-A6 that shows the whole 
 - **Dynamic Range:** DR, peak and loudness per track and per album, measured on the Eversolo itself, with the same numbers as foobar's DR Meter.
 - **Full-Screen Album Mode:** every picture for the album, booklet scans included, plus lyrics in time with the music.
 - **Apps checked too:** Apple Music and other apps on the Eversolo, including whether the EOS setting is letting their sample rate through.
-- **Five pages of stats** for everything else the player reports.
+- **Level meter:** how hot the output runs, whether it hits the top of the scale, left/right balance and a spectrum (firmware 1.6.40 or newer).
+- **Five pages of stats** for everything else the player reports, six with the Level page.
 
 **▶ Watch it in action (1 minute):** *Magical Mystery Tour* played from the library. EverSignal checks the signal path and calls it Bit-perfect at CD quality, then a tap on the cover opens Full-Screen Album Mode with all 7 pictures for the album, disc included.
 
@@ -20,7 +21,7 @@ https://github.com/user-attachments/assets/c1869368-19e8-4e4a-8ed3-7eeb2c798256
 
 Your music keeps playing exactly as before; EverSignal just shows you what's going on.
 
-**It only reads. It never writes.** No settings changed, no files touched, nothing in your library edited. The only things it ever asks the player to do are the buttons you tap: play/pause, next, previous, and the VU screen.
+**It only reads your music. It never changes it.** No settings changed, nothing in your library edited, no file in your music folders touched. The only things it ever asks the player to do are the buttons you tap: play/pause, next, previous, and the VU screen. On firmware 1.6.40 or newer, the level meter asks the player to measure levels while the meter is on screen (two read-only calls), and stops asking when it isn't.
 
 [![Downloads to date](https://img.shields.io/github/downloads/malbers/eversignal/total?label=downloads%20to%20date&color=2ea043)](https://github.com/malbers/eversignal/releases)
 
@@ -106,6 +107,7 @@ Big, readable from across the room:
 - **Stats row:** bitrate, file size and input.
 - **Source:** TIDAL, Apple Music, Amazon Music, AirPlay, or Library for your own files.
 - **Controls:** play/pause, next, previous, up next, **VU** for the Eversolo's own meters, and **EQ** to open the Eversolo's EQ app (lit like the EQ active badge when EQ is on).
+- **Level meter** (firmware 1.6.40 or newer): left and right levels under the cover, the peak, and **HOT** when the output hits the top of the scale. Tap it for the Level page.
 - **made by @malbers:** opens my YouTube channel.
 
 | MQA from the library, sent to the DAC | EQ on: no longer bit-perfect, and it says so |
@@ -118,7 +120,7 @@ Big, readable from across the room:
 
 ### Detail: stats for nerds
 
-Tap **Detail**, then swipe left or right through five pages:
+Tap **Detail**, then swipe left or right through five pages (six on firmware 1.6.40 or newer):
 
 | Page | What's on it |
 |---|---|
@@ -127,6 +129,15 @@ Tap **Detail**, then swipe left or right through five pages:
 | 3. Queue & playback | Queue, up next, playback state |
 | 4. Device | Model, firmware, memory, storage, network |
 | 5. Inputs, outputs & volume | Every input and output, output settings, volume |
+| 6. Level | Level meter, peak, how often it hit the top (HOT count), left/right balance for this track, spectrum (left channel) |
+
+### Level: is it too hot, and are both channels there?
+
+New in 1.0.17, on Eversolo firmware 1.6.40 or newer. The meter under the cover shows the left and right levels as the music plays, the peak, and **HOT** when the output hits the top of the scale. Tap it, or swipe to Detail page 6, for the full Level page: the peak, how many times it hit the top, the left/right balance for this track (with a note when one side is lower), and a spectrum of the left channel.
+
+It's a debugging meter: it shows what the player itself reports, and it only asks while it's on screen. On older firmware the player doesn't report levels, so the meter simply doesn't appear.
+
+![The Level page: levels with HOT, the spectrum, peak, HOT count and balance](docs/screenshots/2-detail-6-level.jpg)
 
 **▶ Watch it (2 minutes):** all five Detail pages while *Magical Mystery Tour* plays, including measuring the track's dynamic range (DR11, which then shows on the Simple screen too), and the Settings screen at the end. MAC addresses are blurred.
 
@@ -167,6 +178,8 @@ Tap the cover to see every picture for the album, booklet scans included, full s
 **No booklet scans?** [AddMyCoverArt](https://github.com/malbers/addmycoverart) can find them. Open an album, tap **Find more art**, and it fetches the back cover, booklet pages, disc and tray from the Cover Art Archive into the album's `Scan` folder. Open Full-Screen Album Mode and they're there.
 
 **Lyrics:** if a track has an `.lrc` file with the same name next to it, a **LYRICS** button appears in Full-Screen Album Mode and shows the words big, in time with the music. Thanks to Pierre C.
+
+**No .lrc file? Fetch them.** Tap **LYRICS**, then **Fetch lyrics**, and EverSignal looks the song up on [LRCLIB](https://lrclib.net), a free, open lyrics library, with synced lyrics when they exist. It works for streams too. For your own files it searches by the title and artist stored in the file, so a file name like "01.Run-Around-Blues Traveler" doesn't get in the way; with no tags it leaves off the track number and uses the artist folder. Synced lyrics win over plain text. Fetched lyrics stay in EverSignal's own storage, so next time they're just there. Only your tap sends anything: the song's artist, title, album and length.
 
 ![Lyrics in Full-Screen Album Mode](docs/screenshots/4-fullscreen-lyrics.jpg)
 
@@ -249,12 +262,12 @@ If one of these is not true, the badge says which one (Resampled, EQ active, Vol
 
 ## What it never does
 
-- **Never writes.** No settings changed, no files written, moved or deleted, no library or tag edits.
+- **Never touches your music.** No settings changed, no library or tag edits, nothing in your music folders written, moved or deleted. The only files it writes are its own, in **Download › EverSignal**: the DR logs you save and a backup of your DR results.
 - **Reads only what the music needs (from 1.0.12):** with your OK, it reads the image files and lyrics files in the playing track's album folder (and one folder up for multi-disc sets), plus the art inside the playing file. Nothing else on your drive, and it never changes or deletes anything. Say no and EverSignal works as before.
-- **Only does what you tap:** play/pause, next, previous, VU meters, and opening the EQ app. Switching EQ on or off is yours to do, in the Eversolo's own screen.
+- **Only does what you tap:** play/pause, next, previous, jumping to a spot in the song (tap the progress bar or a lyric line), VU meters, fetching lyrics, and opening the EQ app. Switching EQ on or off is yours to do, in the Eversolo's own screen. The one thing it asks without a tap is the level meter's reading, and only while the meter is on screen.
 - **Measures DR only when you tap Measure:** it reads the music files in the playing album's folder, nothing else, and never changes them.
-- **Stores almost nothing:** today's listening totals, your settings, the last update check, and the DR results you measured. All in its own app storage.
-- **Talks only to your Eversolo.** Two exceptions: album covers load from the streaming service, and once a day it asks GitHub if there's a new version. That check sends nothing about you.
+- **Stores almost nothing:** today's listening totals, your settings, the last update check, the DR results you measured, and lyrics you fetched. All in its own app storage.
+- **Talks only to your Eversolo.** Three exceptions: album covers load from the streaming service; once a day it asks GitHub if there's a new version (that check sends nothing about you); and when you tap **Fetch lyrics**, it asks [LRCLIB](https://lrclib.net) for that one song, sending only its artist, title, album and length. Nothing is sent unless you tap.
 - **Never installs by itself:** tap the **Update** pill and it saves the new APK to **Download**. That's it.
 - **Feedback goes through your phone:** the QR code opens the form on your phone, filled in with model, firmware, version and screen size. Never your network address, MAC or device ID.
 - **No accounts, no analytics, no Google services.**
@@ -340,6 +353,21 @@ Want new features a few days early? Tap the **gear** and switch on **Beta update
 Betas are real releases, signed with the same key, but newer and less tested. If something looks wrong, the feedback page (gear › Send feedback) is the fastest way to tell me.
 
 ## What's new
+
+**1.0.17** (2 December 2026)
+- **Level meter!** A debugging meter under the cover: see how hot the output is, whether it hit the top of the scale (HOT), and whether both channels are alive. Tap it for the Level page: peak, how often it hit the top, left/right balance with a plain-words note when one side is lower, and the spectrum (left channel). Needs Eversolo firmware 1.6.40 or newer; on older firmware nothing changes.
+- **Fetch lyrics finds more!** For your own files, EverSignal now looks a song up by the title and artist stored in the file, not just the file name, so a rip like "01.Run-Around-Blues Traveler" is found. No tags? It leaves off the track number and the artist. No artist? It uses the artist folder. And if a song has timed lyrics, you now get those, even when the closest match only has plain text. Songs you fetched without timing can be fetched again. Thanks to Pierre C.
+- **Smaller fix:** if the daily update check can't reach GitHub, EverSignal tries again the next time it starts instead of waiting a day.
+
+**1.0.16** (27 November 2026)
+- **Fetch lyrics!** No .lrc file for a song? Tap LYRICS, then Fetch lyrics, and EverSignal looks it up on LRCLIB (lrclib.net), a free lyrics library, with synced lyrics when they exist. Works for streams too. They're kept in EverSignal's own storage, so next time they're just there. Only your tap sends anything: the song's artist, title, album and length.
+- **Your DR results come back from your saved logs!** EverSignal takes results back from the DR logs you saved to Download › EverSignal, even logs saved on another Eversolo with the same music. And results measured before 1.0.15 now get their backup the first time you open the app.
+- **Dynamic range follows along!** While an album is measuring, the screen scrolls with the results so the newest track is always in view. Scroll up to read earlier tracks and it waits; scroll back down and it follows again.
+- **Lyrics you can jump around in!** Drag the lyrics (or use the mouse wheel or the Up and Down arrows) to read ahead or back without the music moving; after a few seconds they glide back to where you are. Tap any line of synced lyrics to jump straight to it, and a thin progress bar under the lyrics lets you tap anywhere in the song. It fades away after a few seconds so full screen stays clean; touch it to bring it back. Thanks to Pierre C.
+- **Apps, read honestly!** Playing the TIDAL app, Apple Music or another app on the Eversolo? Instead of "Format not reported", EverSignal now names the app and shows what the player gets from it ("PCM 44.1 kHz"), its live output rate, and MQA whenever the player flags it. At 192 kHz it no longer guesses "EOS off?": a hi-res track leaves at 192 too, so it asks you to check EOS in Settings.
+- **Tap to skip ahead!** Tap anywhere on the progress bar on the Simple screen to jump to that moment, just like the Eversolo's own player.
+- **Time to read!** Info panels and the "DR log saved" message now stay on screen until you tap, so there's time to note where the file went. Thanks to Pierre C.
+- **Smaller fixes:** while an album is measuring, the track playing now says it's waiting its turn instead of "not measured". An MP2 file now says DR isn't available for MP2, instead of "files on the Eversolo only".
 
 **1.0.15** (27 November 2026)
 - **SACD ISOs, each with its own art!** When several ISOs share a folder, every album now shows only its own cover (`<ISO name>.jpg`) and its own extras from `Scans/<ISO name>/`, the layout AddMyCoverArt 1.1.2 saves. An ISO alone in its folder works as before.
@@ -439,7 +467,7 @@ Betas are real releases, signed with the same key, but newer and less tested. If
 
 ## Tested on
 
-Eversolo DMP-A6 (Gen 1), firmware 1.6.15, Android 11, with the library (FLAC, WAV, DSD, MQA, MP3), TIDAL, Apple Music, Amazon Music, AirPlay and TIDAL Connect, on XLR/RCA and USB DAC outputs. Owners report it working on the DMP-A6 Master Gen 2, DMP-A8, DMP-T8, DMP-T10 and the Play. It does not run on non-Eversolo Android boxes.
+Eversolo DMP-A6 (Gen 1), firmware 1.6.15 and 1.6.40, Android 11, with the library (FLAC, WAV, DSD, MQA, MP3), TIDAL, Apple Music, Amazon Music, AirPlay and TIDAL Connect, on XLR/RCA and USB DAC outputs. Owners report it working on the DMP-A6 Master Gen 2, DMP-A8, DMP-T8, DMP-T10 and the Play. It does not run on non-Eversolo Android boxes.
 
 EverSignal is an independent app. It is not made by or affiliated with Eversolo, and it reads the player's undocumented local interface, which a firmware update could change.
 

@@ -70,6 +70,14 @@ public final class Track {
     /** 1.0.14: an Android app's own quality claim ("Hi-Res Lossless") and its reported rate (trusted only with EOS on). */
     public String appTier;
     public Double appRateHz;
+    /** 1.0.16-beta.8 (Q6): the app by name ("TIDAL app") and the codec it hands the player ("PCM": decoded by the app). */
+    public String appName, appCodec;
+
+    /** 1.0.16-beta.8 (Q7, Michael 2026-11-29): an app at 192 kHz out of USB. A true 192k track with EOS ON leaves at 192 too
+     *  ("O Sole Mio", TIDAL app, Gen 1), so "EOS off?" was a false alarm there: no field separates the two. */
+    static final String EOS_192_HINT = "192 kHz: a hi-res track, or EOS is off. Check EOS in Settings.";
+    /** The same, for the narrow cells (PROCESSING node, Detail EOS row). */
+    static final String EOS_192_SHORT = "192: check EOS";
     /** 1.0.14: an SACD ISO's second (multichannel) area, e.g. 6. The stock screen shows "2&6 ch". About the DISC, not the output. */
     public Double channelsSecond;
     public String volume, sacdArea;
@@ -109,6 +117,7 @@ public final class Track {
 
         String label = Flat.str(s, info + "playTypeSubtitle");
         t.playerLabel = t.ownPlayer ? "Internal player" : pretty(label);
+        if (t.externalApp) t.playerLabel = t.appName = appName(Flat.str(s, info + "playTypePackageName"), label);
 
         if (t.ownPlayer) {
             t.title = Flat.str(s, pm + "title");
@@ -142,8 +151,11 @@ public final class Track {
             if (t.artUrl == null && t.trackId != null && ("1".equals(type) || "2".equals(type))) t.artId = t.trackId;
             if (t.service != null) t.playerLabel = "Internal player";
         } else {
+            // playingMusic is STALE here (TIDAL app 2026-11-29: still the last local track); the live names are audioInfo's
             t.title = Flat.str(s, ain + "songName");
+            if (t.title == null) t.title = Flat.str(s, ain + "title");
             t.artist = Flat.str(s, ain + "artistName");
+            if (t.artist == null) t.artist = Flat.str(s, ain + "artist");
             splitAlbum(t, Flat.str(s, ain + "albumName"));
             t.container = upper(Flat.str(s, ain + "audioDecodec"));
             t.rateHz = Flat.pos(s, ain + "audioSampleRate");
@@ -167,6 +179,8 @@ public final class Track {
             // Android's 192 kHz, so it is only shown when EOS is on.
             t.appTier = tierFromIcon(Flat.str(s, ain + "qualityIcon"));
             t.appRateHz = t.rateHz;
+            // 1.0.16-beta.8 (F1): the codec the app hands over ("PCM", decoded by the app) is shown as the app's, never as the file's
+            if (t.externalApp) t.appCodec = t.container;
             if (t.externalApp) { t.container = null; t.rateHz = null; t.bits = null; t.channels = null; }
         }
         t.canSeek = Flat.yes(s, info + "isCanSeek") || t.ownPlayer;
@@ -302,15 +316,50 @@ public final class Track {
     boolean eosOn() {
         if (!externalApp || outRateHz == null || ifaceRaw == null) return false;
         String p = ifaceRaw.toUpperCase(Locale.US);
-        if (p.equals("USB")) return Math.abs(outRateHz - 192000) > 1;
+        // 1.0.16-beta.9 (B1): the analog outputs pin to 192 like USB (Gen 1, XLR/RCA, TIDAL app: 44.1 out with EOS on,
+        // 192 out with EOS off, measured 2026-11-29, one track). Before this, analog never proved EOS on.
+        if (p.equals("USB") || analogPort()) return Math.abs(outRateHz - 192000) > 1;
         if (p.equals("OPT") || p.equals("SPDIF")) return Math.abs(outRateHz - 44100) > 1;
         return false;
     }
 
+    /**
+     * 1.0.16-beta.8 (F1, Michael 2026-11-29): the app's stream as the player gets it, "PCM 44.1 kHz". The rate only when EOS
+     * is proven on (then it is the track's); otherwise it is Android's 192, so just "PCM". Never a guessed file codec (FLAC).
+     */
+    public String appFormat() {
+        if (!externalApp) return null;
+        String r = eosOn() && appRateHz != null ? rateText(appRateHz, false) : null;
+        if (appCodec == null) return r;
+        return r == null ? appCodec : appCodec + " " + r;
+    }
+
+    /** "44.1 kHz out", or "MQA 44.1 kHz out" while the player flags MQA; null until the output is reported. */
+    public String appOutText() {
+        return outRateHz == null ? null : (mqaOut ? "MQA " : "") + rateText(outRateHz, false) + " out";
+    }
+
+    /** 1.0.16-beta.8 (Q6): "TIDAL app" from the package (measured: com.aspiro.tidal), else the player's label, else "Android app". */
+    static String appName(String pkg, String subtitle) {
+        String n = null;
+        if (pkg != null) switch (pkg.trim()) {
+            case "com.aspiro.tidal": n = "TIDAL"; break;
+            case "com.apple.android.music": n = "Apple Music"; break;
+            case "com.amazon.mp3": n = "Amazon Music"; break;
+            case "com.qobuz.music": n = "Qobuz"; break;
+            case "com.spotify.music": n = "Spotify"; break;
+            default: break;
+        }
+        if (n == null) n = pretty(subtitle);
+        if (n == null || n.trim().isEmpty()) return "Android app";
+        n = n.trim();
+        return n.toLowerCase(Locale.US).endsWith(" app") ? n : n + " app";
+    }
+
     /** 1.0.12.9: an app at exactly 192 kHz out of USB: EOS is off, unless the track itself is 192 kHz. */
     boolean eosOffMaybe() {
-        return externalApp && outRateHz != null && ifaceRaw != null && "USB".equalsIgnoreCase(ifaceRaw)
-            && Math.abs(outRateHz - 192000) <= 1;
+        return externalApp && outRateHz != null && ifaceRaw != null && ("USB".equalsIgnoreCase(ifaceRaw) || analogPort())
+            && Math.abs(outRateHz - 192000) <= 1;   // 1.0.16-beta.9 (B1): analog too
     }
 
     /**
@@ -354,10 +403,12 @@ public final class Track {
             // 1.0.12.7: output only. The "source" rate the player gives for an app is Android's, not the file's
             // (176.4 kHz track: 176400 with EOS on, 192000 with EOS off, measured 2026-11-22).
             badge = Badge.EXTERNAL_APP; badgeText = "Android app";
-            badgeNote = (outRateHz == null ? "output not reported yet" : rateCompact(outRateHz) + " out")
-                // 1.0.12.9 (Michael): EOS off IS the problem the app exists to show. 192 kHz out of USB = EOS off, unless
-                // the track really is 192k: say "EOS off?" and let the panel give the one-glance check.
-                + (eosOn() ? " · EOS on" : eosOffMaybe() ? " · EOS off?" : "");
+            // 1.0.16-beta.8: "MQA" only while the player flags it. Its flag drops out mid-track (MQA + type 1, then PCM + type 0
+            // on one TIDAL-app track while the SU-9 kept lighting MQA, 2026-11-29), so PCM is never read as "not MQA".
+            badgeNote = (outRateHz == null ? "output not reported yet" : (mqaOut ? "MQA " : "") + rateCompact(outRateHz) + " out")
+                // 1.0.12.9 (Michael): EOS off IS the problem the app exists to show. 1.0.16-beta.8 (Q7): 192 out of USB is
+                // EOS off OR a true 192k track, so it says "check EOS", not "EOS off?".
+                + (eosOn() ? " · EOS on" : eosOffMaybe() ? " · check EOS" : "");
         } else if (lossy) {
             badge = Badge.LOSSY; badgeText = "Lossy (" + container + ")";
             String what = atmos ? container + " · Dolby Atmos" : container;

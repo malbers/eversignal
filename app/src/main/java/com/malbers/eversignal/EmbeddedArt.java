@@ -153,7 +153,7 @@ final class EmbeddedArt {
         if (i < f.length) add(out, ptype, mime, java.util.Arrays.copyOfRange(f, i, f.length));
     }
 
-    private static byte[] unsync(byte[] b, int off, int len) {
+    static byte[] unsync(byte[] b, int off, int len) {
         byte[] o = new byte[len];
         int n = 0;
         for (int i = off; i < off + len; i++) {
@@ -234,7 +234,7 @@ final class EmbeddedArt {
         return b;
     }
 
-    private static boolean is(byte[] b, int off, String s) {
+    static boolean is(byte[] b, int off, String s) {
         if (off + s.length() > b.length) return false;
         for (int i = 0; i < s.length(); i++) if (b[off + i] != (byte) s.charAt(i)) return false;
         return true;
@@ -252,7 +252,7 @@ final class EmbeddedArt {
         return v;
     }
 
-    private static long syncsafe(byte[] b, int off) {
+    static long syncsafe(byte[] b, int off) {
         return ((b[off] & 0x7FL) << 21) | ((b[off + 1] & 0x7FL) << 14) | ((b[off + 2] & 0x7FL) << 7) | (b[off + 3] & 0x7FL);
     }
 

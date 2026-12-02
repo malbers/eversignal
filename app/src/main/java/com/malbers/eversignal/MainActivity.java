@@ -48,11 +48,16 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         DrScan.init(getFilesDir());
         setContentView(view);
         session = new Session(this);
-        poller = new Poller(api, session, snap -> ui.post(() -> { last = snap; view.setSnapshot(snap); followAlbum(); }));
+        poller = new Poller(api, session, snap -> ui.post(() -> { last = snap; view.setSnapshot(snap); followAlbum(); meterActive(); }));
         poller.setFilesOn(filesOn());
         Thread t = new Thread(poller, "poller");
         t.setDaemon(true);
         t.start();
+        // 1.0.17: level meter, its own thread and Api; asks the player only while the meter is on screen
+        meterPoller = new MeterPoller(new Api(host()), r -> ui.post(() -> onMeter(r)));
+        Thread mt = new Thread(meterPoller, "meter");
+        mt.setDaemon(true);
+        mt.start();
         showUpdate();
         checkForUpdate();
         whatsNewAfterUpdate();
@@ -97,11 +102,10 @@ public class MainActivity extends Activity implements ScreenView.Actions {
     private void checkForUpdate() {
         long now = System.currentTimeMillis();
         if (now - prefs().getLong("upd_checked", 0) < DAY_MS) return;
-        prefs().edit().putLong("upd_checked", now).apply();
         Thread t = new Thread(() -> {
             UpdateCheck.Release r = UpdateCheck.newest(new UpdateCheck.UrlHttp(USER_AGENT), prefs().getBoolean("beta", false));
-            if (r == null) return;
-            prefs().edit().putString("upd_version", r.version).putString("upd_url", r.url)
+            if (r == null) return;   // 1.0.17-beta.4: a failed check doesn't use up the day, the next launch asks again
+            prefs().edit().putLong("upd_checked", now).putString("upd_version", r.version).putString("upd_url", r.url)
                 .putString("upd_notes", r.notes).apply();
             ui.post(this::showUpdate);
         }, "update-check");
@@ -305,9 +309,38 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         }
         if (stayOn() && Settings.canDrawOverlays(this)) startForegroundService(new Intent(this, KeepOnTopService.class));
         view.setStayOn(stayOn());
+        resumed = true;
+        meterActive();
+    }
+
+    // ---- 1.0.17: level meter
+    private MeterPoller meterPoller;
+    private final MeterState meterState = new MeterState();
+    private boolean meterSeen, resumed;
+
+    /** Polls the meter only while it is on screen (checked on every snapshot, ~2x a second, and on resume/pause). */
+    private void meterActive() {
+        if (meterPoller != null) meterPoller.setActive(view.meterVisible(resumed));
+    }
+
+    private void onMeter(MeterPoller.Reading r) {
+        if (!r.supported) { view.setMeter(null, false); meterActive(); return; }
+        Track t = last == null ? null : last.track;
+        if (t == null) return;
+        if (r.l != null) meterSeen = true;
+        meterState.update(System.currentTimeMillis(), MeterState.keyFor(t), t.badge == Track.Badge.PAUSED, r.l, r.r, r.spectrum);
+        view.setMeter(meterSeen ? meterState : null, true);
+    }
+
+    @Override public void openLevel() {
+        if (!prefs().getBoolean("detail", false)) toggleMode();
+        view.showPage(ScreenView.LEVEL_PAGE);
+        meterActive();
     }
 
     @Override protected void onPause() {
+        resumed = false;
+        meterActive();
         super.onPause();
         KeepOnTopService.hiddenAt = System.currentTimeMillis();
         KeepOnTopService.activityVisible = false;
@@ -315,6 +348,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
 
     @Override protected void onDestroy() {
         if (poller != null) poller.stop();
+        if (meterPoller != null) meterPoller.stop();
         commands.shutdown();
         super.onDestroy();
     }
@@ -340,6 +374,9 @@ public class MainActivity extends Activity implements ScreenView.Actions {
     /** 1.0.12: remote / keyboard left-right step the art viewer. */
     @Override public boolean onKeyDown(int code, android.view.KeyEvent e) {
         if (view.viewerOpen()) {
+            // 1.0.16-beta.5 (Michael): Up/Down read the lyrics ahead or back, never seek
+            if (code == android.view.KeyEvent.KEYCODE_DPAD_DOWN && view.lyricsStep(1)) return true;
+            if (code == android.view.KeyEvent.KEYCODE_DPAD_UP && view.lyricsStep(-1)) return true;
             if (code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) { view.viewerStep(1); return true; }
             if (code == android.view.KeyEvent.KEYCODE_DPAD_LEFT) { view.viewerStep(-1); return true; }
         }
@@ -457,7 +494,16 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         return ArtLoader.isLocal(p) && DrScan.isDsd(p);
     }
 
-    private void pushDr() { view.setDr(drFile() != null, drDsd(), drTrack, drTrackWhy, drTrackRunning, drAlbum); }
+    /** 1.0.16 (Michael, an .mp2 said "files on the Eversolo only"): a local file of a type DR can't read, e.g. "MP2". */
+    private String drUnsupported() {
+        String p = last == null ? null : last.playingFrom;
+        if (!ArtLoader.isLocal(p) || DrScan.isAudio(p) || DrScan.isDsd(p)) return null;
+        int dot = p.lastIndexOf('.'), slash = p.lastIndexOf('/');
+        if (dot <= slash || dot >= p.length() - 1) return null;
+        return p.substring(dot + 1).toUpperCase(java.util.Locale.US);
+    }
+
+    private void pushDr() { view.setDr(drFile() != null, drDsd(), drUnsupported(), drTrack, drTrackWhy, drTrackRunning, drAlbum); }
 
     /** Executor side: the reason, only when the cache says this file is unreadable. */
     private static String why(File f) { return f != null && DrScan.knownUnreadable(f) ? DrScan.whyUnreadable(f) : null; }
@@ -577,7 +623,15 @@ public class MainActivity extends Activity implements ScreenView.Actions {
     private void restoreDrOnce() {
         if (drRestoreTried || !canReadFiles()) return;
         drRestoreTried = true;
-        drExec.execute(() -> DrScan.restoreIfFresh(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "EverSignal")));
+        drExec.execute(() -> {
+            File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "EverSignal");
+            DrScan.restoreIfFresh(dir);
+            // 1.0.16-beta.7 (Michael, I2): saved DR logs fill in what the cache doesn't know (also from another Eversolo)
+            int imported = DrScan.importLogs(dir, new File("/storage").listFiles(File::isDirectory));
+            // 1.0.16-beta.7 (Michael, I1): results that never had a backup get one now, not after the next measure
+            if (DrScan.needBackupNow(dir) || imported > 0) backupDr();
+            if (imported > 0) ui.post(() -> { drFor = null; followDr(); view.toast(imported + " DR result" + (imported == 1 ? "" : "s") + " taken from saved DR logs", 4000); });
+        });
     }
 
     /** fix11: one MediaStore write into Download/<rel>; on any failure the half-made entry is removed. */
@@ -618,7 +672,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             String name = "DR " + new File(a.folder).getName().replaceAll("[\\\\/:*?\"<>|]", "_") + " "
                 + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".txt";
             String text = DrScan.log(a, "EverSignal " + BuildConfig.VERSION_NAME);
-            String msg;
+            String msg, where = null;
             if (android.os.Build.VERSION.SDK_INT < 29) msg = "Saving needs Android 10 or newer";
             else {
                 // fix8: the file stays PENDING until written; a failed try is deleted; the toast says why.
@@ -634,6 +688,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                         if (attempt > 0) Thread.sleep(600);
                         saveText(name, text, rel);
                         msg = "Saved: " + (attempt < 2 ? "Download › EverSignal › " : "Download › ") + name;
+                        where = (attempt < 2 ? "Files › Storage › Download › EverSignal" : "Files › Storage › Download");
                     } catch (Exception e) { last = e; }
                 }
                 if (msg == null) {
@@ -641,8 +696,10 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                     msg = "Couldn't save the DR log: " + (why.length() > 80 ? why.substring(0, 80) + "…" : why);
                 }
             }
-            final String m = msg;
-            ui.post(() -> view.toast(m, 5000));   // 1.0.15-beta.3 (Pierre C., Michael): 1.6 s was too fast to read the path
+            final String m = msg, folder = where;
+            // 1.0.16-beta.6 (Pierre C.): the 5 s toast was still too short for long album names; a panel stays until tapped
+            if (folder != null) ui.post(() -> view.showMessage("DR log saved", "In " + folder + ":", name));
+            else ui.post(() -> view.showMessage(m));
         });
     }
 
@@ -666,13 +723,51 @@ public class MainActivity extends Activity implements ScreenView.Actions {
     /** 1.0.12: the playing track's .lrc (Pierre C.), looked up once per track while the full-screen view is open. */
     private String lyricsFor;
     private void loadLyrics(String path) {
-        String key = path == null ? "" : path;
+        Track t = last == null ? null : last.track;
+        String key = (path == null ? "" : path) + "|" + (t == null ? "" : t.key);
         if (key.equals(lyricsFor)) return;
         lyricsFor = key;
-        if (!canReadFiles() || !ArtLoader.isLocal(path)) { view.setLyrics(null); return; }
+        // 1.0.16-beta.7 (Michael, I4): any track with an artist and title can ask LRCLIB, local files and streams alike
+        // 1.0.17-beta.5: a local file without an artist tag takes it from the artist folder (Michael's Black Keys)
+        final String artist = t == null ? null : LrcLib.artistFor(t.artist, path), title = t == null ? null : t.title;
+        boolean canFetch = artist != null && title != null && !title.trim().isEmpty();
+        view.setLyricsFetch(canFetch ? ScreenView.FETCH_READY : ScreenView.FETCH_NONE);
+        boolean local = canReadFiles() && ArtLoader.isLocal(path);
+        if (!local && !canFetch) { view.setLyrics(null); return; }
         artExec.execute(() -> {
-            Lrc l = ArtLoader.lyrics(path);
-            ui.post(() -> { if (key.equals(lyricsFor)) view.setLyrics(l); });
+            Lrc l = local ? ArtLoader.lyrics(path) : null;            // the .lrc next to the track wins
+            if (l == null && canFetch) l = LrcLib.cached(getFilesDir(), artist, title);   // fetched before
+            final Lrc found = l;
+            ui.post(() -> { if (key.equals(lyricsFor)) view.setLyrics(found); });
+        });
+    }
+
+    /** 1.0.16-beta.7 (Michael, I4): the "Fetch lyrics" tap. Asks LRCLIB once, keeps the answer in app storage. */
+    @Override public void fetchLyrics() {
+        Poller.Snapshot s = last;
+        Track t = s == null ? null : s.track;
+        if (t == null || t.title == null) return;
+        final String path = s.playingFrom;
+        final String key = lyricsFor, artist = LrcLib.artistFor(t.artist, path), title = t.title, album = t.album;
+        if (artist == null) return;
+        final long dur = t.durationMs;
+        final boolean readTags = canReadFiles() && ArtLoader.isLocal(path);
+        view.setLyricsFetch(ScreenView.FETCH_BUSY);
+        artExec.execute(() -> {
+            String text = null;
+            boolean failed = false;
+            try {
+                SongTags tags = readTags ? SongTags.read(new java.io.File(path)) : SongTags.NONE;
+                text = LrcLib.fetch(new UpdateCheck.UrlHttp(USER_AGENT), LrcLib.candidates(artist, title, tags, path), album, dur);
+            } catch (Exception e) { failed = true; }
+            Lrc l = text == null ? null : Lrc.parse(text);
+            if (l != null) LrcLib.store(getFilesDir(), artist, title, text);
+            final boolean fail = failed;
+            ui.post(() -> {
+                if (key == null || !key.equals(lyricsFor)) return;   // the track changed meanwhile
+                if (l != null) { view.setLyrics(l); view.toast("Lyrics from LRCLIB", 2500); }
+                else view.setLyricsFetch(fail ? ScreenView.FETCH_FAILED : ScreenView.FETCH_NOT_FOUND);
+            });
         });
     }
 
@@ -797,6 +892,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
     @Override public void playPause() { send(Api.PLAY_PAUSE); }
     @Override public void next() { send(Api.NEXT); }
     @Override public void previous() { send(Api.PREVIOUS); }
+    @Override public void seekTo(long ms) { send(Api.seek(ms)); }
 
     /** "made by @malbers" on the Simple screen: opens the YouTube channel in whatever browser/app handles it. */
     static final String CHANNEL_URL = "https://www.youtube.com/@malbers";

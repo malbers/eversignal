@@ -6,6 +6,7 @@ import android.graphics.BitmapShader;
 import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -35,6 +36,7 @@ public final class ScreenView extends View {
         void playPause();
         void next();
         void previous();
+        void seekTo(long ms);   // 1.0.16: Simple bar tap + lyrics
         void vu();
         void eq();
         void toggleStay();
@@ -57,11 +59,14 @@ public final class ScreenView extends View {
         void allowFiles();
         /** 1.0.12-5: Settings, File access switch (Pierre C.): Off = EverSignal reads no files, permission or not. */
         void toggleFiles();
+        /** 1.0.17: tap the Simple level meter, Detail's Level page. */
+        void openLevel();
         /** 1.0.12.12: Dynamic Range (Pierre C.), Detail › Track & file: measure the playing track / its whole album folder. */
         void measureDrTrack();
         void measureDrAlbum();
         void cancelDr();
         void exportDr();
+        void fetchLyrics();   // 1.0.16-beta.7: ask LRCLIB for the playing track's lyrics (only on tap)
     }
 
     // 1.0.12: full-screen album art viewer. Flips on its own every SLIDE_MS; a swipe steps; a tap or Back closes.
@@ -99,14 +104,19 @@ public final class ScreenView extends View {
     /** Lyrics shown over the art; stays on from track to track until switched off (session only). */
     private boolean lyricsOn;
     public void setLyrics(Lrc l) { lyrics = l; invalidate(); }
+    /** 1.0.16-beta.7 (Michael, I4): "Fetch lyrics" under "No lyrics". 0 = can't (no title/artist), else the state. */
+    static final int FETCH_NONE = 0, FETCH_READY = 1, FETCH_BUSY = 2, FETCH_NOT_FOUND = 3, FETCH_FAILED = 4;
+    private int lyricsFetch;
+    public void setLyricsFetch(int state) { lyricsFetch = state; invalidate(); }
 
     /** 1.0.12: pictures the playing album has (0 = unknown); more than one puts a "+N" hint on the Simple cover. */
     private int artCount;
     public void setArtCount(int n) { artCount = n; invalidate(); }
 
     /** The QUALITY tile's word, shared with the full-screen stats line. */
-    private static String quality(Track t) {
-        if (t.externalApp) return t.appTier != null ? t.appTier : "Format not reported";   // 1.0.14: the app's own tier
+    static String quality(Track t) {
+        // 1.0.14: the app's own tier. 1.0.16-beta.8 (F1): else what the player gets from it, "PCM 44.1 kHz", never "Format not reported"
+        if (t.externalApp) return t.appTier != null ? t.appTier : t.appFormat() != null ? t.appFormat() : t.appName;
         // 1.0.13.1: never the service's streamQuality here. TIDAL reports its quality SETTING ("highres") for
         // every track, so a 44.1/16 track read "highres" (Michael 2026-11-22). The word follows the track's format;
         // the raw value stays on Detail page 1's Quality row.
@@ -178,11 +188,21 @@ public final class ScreenView extends View {
      */
     private float vw = 900;
 
-    static final String[] PAGES = {"Overview", "Track & file", "Queue & playback", "Device", "Inputs, outputs & volume", "Settings & about"};
+    static final String[] PAGES = {"Overview", "Track & file", "Queue & playback", "Device", "Inputs, outputs & volume", "Level", "Settings & about"};
     /** 1.0.3: the last Detail page is a QR code to the feedback form (the A6 has no browser; a phone does). */
-    static final int FEEDBACK_PAGE = 5;
+    static final int FEEDBACK_PAGE = 6;
     /** 1.0.10: the swipe carousel is pages 0-4; Settings & about (page 5) is reached only with the gear. */
-    static final int CAROUSEL = 5;
+    /** 1.0.17: the Detail "Level" page (level meter, fw 1.6.40+); in the swipe carousel only when the player has it. */
+    static final int LEVEL_PAGE = 5;
+    static int carousel(boolean meter) { return meter ? 6 : 5; }
+    /** review I1: the Level page joins the carousel only once the player has reported a real level. */
+    private int carousel() { return carousel(showMeter()); }
+    /** The swipe target from page, dir +1 = next, -1 = back; from Settings, next goes to the first page, back to the last. */
+    static int nextPage(int page, boolean meter, int dir) {
+        int n = carousel(meter);
+        if (page == FEEDBACK_PAGE || page >= n) return dir > 0 ? 0 : n - 1;
+        return (page + (dir > 0 ? 1 : n - 1)) % n;
+    }
     /** Where the gear came from, so a second tap goes back there. */
     private int pageBeforeSettings = 0;
     private String qrFor;
@@ -218,6 +238,24 @@ public final class ScreenView extends View {
     }
 
     public void setSnapshot(Poller.Snapshot s) { snap = s; invalidate(); }
+
+    // ---- 1.0.17: level meter (getVuData / getSpectrumData, fw 1.6.40+)
+    private MeterState meter;            // null until the player has reported a real level
+    private boolean meterSupported = true;
+    /** m: the meter to draw, or null while no level has been seen; supported false hides it for good. */
+    public void setMeter(MeterState m, boolean supported) {
+        meter = m; meterSupported = supported;
+        if (!supported && page == LEVEL_PAGE) page = 0;   // older firmware: the page goes away
+        invalidate();
+    }
+    private boolean showMeter() { return meterSupported && meter != null; }
+    /** Whether the meter would be on screen now, so MeterPoller asks the player only then. */
+    public boolean meterVisible(boolean foreground) {
+        return meterVisible(meterSupported, detail, page, viewerOpen(), onSettings(), foreground);
+    }
+    static boolean meterVisible(boolean supported, boolean detail, int page, boolean viewerOpen, boolean onSettings, boolean foreground) {
+        return supported && foreground && !viewerOpen && !onSettings && (!detail || page == LEVEL_PAGE);
+    }
     public void setDetail(boolean d) { detail = d; invalidate(); }
     /** 1.0.10: jump to a Detail page (the gear opens Settings & about). */
     public void showPage(int p) {
@@ -387,9 +425,17 @@ public final class ScreenView extends View {
             if (artCount > 1) drawCountChip(c, RX + RW - 10, 64 + RW - 10, "1/" + artCount);
         } else drawNoCover(c, RX, 64, RW);
         hit(RX, 64, RW, RW, actions::openViewer);
+        boolean meterOn = showMeter();
+        if (meterOn) drawMeterSimple(c, RX, RW);
         if (t.hasQueue && sn.nextTitle != null) {
-            labelV4(c, "UP NEXT", RX, 347, 0.12f);
-            fitText(c, sn.nextTitle, RX, 370, 18, hanken500, LIGHT, RW);
+            if (meterOn) {   // 1.0.17: one line under the meter (handoff Meter v1, y 390)
+                labelV4(c, "UP NEXT", RX, 405, 0.12f);
+                float lw = measure("UP NEXT", 13, hanken600) + 18;
+                fitText(c, sn.nextTitle, RX + lw, 405, 16, hanken500, LIGHT, RW - lw);
+            } else {
+                labelV4(c, "UP NEXT", RX, 347, 0.12f);
+                fitText(c, sn.nextTitle, RX, 370, 18, hanken500, LIGHT, RW);
+            }
         }
         // 1.0.13.1: the update pill gets the whole cover width and the credit steps aside while it shows; with the
         // credit's room reserved the label cut to "Updat..." (Michael 2026-11-22). The credit returns after updating.
@@ -436,11 +482,17 @@ public final class ScreenView extends View {
     }
 
     /** "44.1 kHz · 16-bit · 2 ch" / "2.82 MHz · 1-bit · 5 ch"; empty when the player reports no rate. */
-    private static String qualityLine(Track t) {
+    static String qualityLine(Track t) {
         if (t.externalApp) {
-            // 1.0.14: "96 kHz · per Apple Music" (rate only when EOS is on, so it is the track's and not Android's)
-            String r = t.eosOn() && t.appRateHz != null ? Track.rateText(t.appRateHz, false) + " · " : "";
-            return t.appTier == null && r.isEmpty() ? "by the app" : r + "per " + (t.service == null ? "the app" : t.service);
+            if (t.eosOffMaybe()) return Track.EOS_192_HINT;   // 1.0.16-beta.8 (Q7)
+            if (t.appTier != null) {
+                // 1.0.14: "96 kHz · per Apple Music" (rate only when EOS is on, so it is the track's and not Android's)
+                String r = t.eosOn() && t.appRateHz != null ? Track.rateText(t.appRateHz, false) + " · " : "";
+                return r + "per " + (t.service == null ? "the app" : t.service);
+            }
+            // 1.0.16-beta.8 (Q6): "decoded by TIDAL app · 44.1 kHz out" ("MQA 44.1 kHz out" only while flagged)
+            String out = t.appOutText();
+            return "decoded by " + t.appName + (out == null ? "" : " · " + out);
         }
         if (t.rateHz == null) return "";
         String dc = t.depthChannels();
@@ -460,6 +512,177 @@ public final class ScreenView extends View {
         sWakeAt = lastWake;
     }
     private long sWakeAt;
+
+    /** 1.0.17: Simple's meter under the cover (handoff Meter v1 §1): L/R bars, PEAK, one HOT lamp. Tap = Level page. */
+    private void drawMeterSimple(Canvas c, float RX, float RW) {
+        MeterState m = meter;
+        final int n = 30;
+        text(c, "L", RX, 344, 13, mono500, 0x99F4F1EC, 16);
+        text(c, "R", RX, 360, 13, mono500, 0x99F4F1EC, 16);
+        drawLed(c, RX + 18, 334, RW - 18, 12, n, 2, MeterScale.barLit(m.barL(), n), holdSeg(m.holdL(), m.barL(), n));
+        drawLed(c, RX + 18, 350, RW - 18, 12, n, 2, MeterScale.barLit(m.barR(), n), holdSeg(m.holdR(), m.barR(), n));
+        labelV4(c, "PEAK", RX, 382, 0.1f);
+        float lw = measure("PEAK", 13, hanken600) + 14;
+        text(c, m.peak() == 0 ? "—" : MeterScale.peakText(m.peak()), RX + lw, 382, 15, mono500, LIGHT, RW - lw - 52);
+        drawHotLamp(c, RX + RW - 44, 368, 44, 18, 13, m.hot());
+        hit(RX, 330, RW, 58, actions::openLevel);
+    }
+
+    private static final double[] SCALE_MARKS = {-20, -15, -10, -6, -3, -1};
+    private static final String[] SCALE_TEXT = {"−20", "−15", "−10", "−6", "−3", "−1 dB"};
+
+    /** 1.0.17: Detail's Level page (handoff Meter v1 §2, without CONTENT UP TO). */
+    private void drawLevelPage(Canvas c, Poller.Snapshot sn) {
+        Track t = sn.track;
+        MeterState m = meter;
+        boolean paused = t.badge == Track.Badge.PAUSED;
+        labelV4(c, "LEVEL", 16, 80, 0.1f);
+        String right = paused ? "Paused · meters resume on play"
+                : (t.title == null ? "" : t.title) + (t.artist == null ? "" : " · " + t.artist);
+        float rw = Math.min(vw - 140, measure(right, 14, hanken400));
+        text(c, right, vw - 16 - rw, 80, 14, hanken400, 0x99F4F1EC, rw + 2);
+        if (m == null) {
+            text(c, "Waiting for the player's level…", 48, 120, 15, hanken400, 0x99F4F1EC, vw - 96);
+            return;
+        }
+
+        // L / R bars, HOT lamps, scale
+        final int n = 48;
+        float bw = vw - 140;
+        text(c, "L", 16, 112, 18, mono500, 0xBFF4F1EC, 24);
+        text(c, "R", 16, 148, 18, mono500, 0xBFF4F1EC, 24);
+        drawLed(c, 48, 92, bw, 28, n, 3, MeterScale.barLit(m.barL(), n), holdSeg(m.holdL(), m.barL(), n));
+        drawLed(c, 48, 128, bw, 28, n, 3, MeterScale.barLit(m.barR(), n), holdSeg(m.holdR(), m.barR(), n));
+        drawHotLamp(c, vw - 16 - 64, 92, 64, 28, 14, m.hotL());
+        drawHotLamp(c, vw - 16 - 64, 128, 64, 28, 14, m.hotR());
+        float scaleW = bw * (n - 1) / n;   // the HOT segment sits past the last mark
+        for (int i = 0; i < SCALE_MARKS.length; i++) {
+            float x = 48 + (float) ((SCALE_MARKS[i] - MeterScale.MIN_DB) / (MeterScale.TOP_DB - MeterScale.MIN_DB)) * scaleW;
+            roundRect(c, x, 162, 1, 6, 0, 0x66F4F1EC);
+            float tw = measure(SCALE_TEXT[i], 13, mono400);
+            float tx = i == 0 ? x : i == SCALE_MARKS.length - 1 ? x - tw : x - tw / 2;
+            text(c, SCALE_TEXT[i], tx, 183, 13, mono400, 0x99F4F1EC, tw + 2);
+        }
+
+        // spectrum (left channel)
+        labelV4(c, "SPECTRUM", 16, 219, 0.1f);
+        text(c, "left channel", 16 + measure("SPECTRUM", 13, hanken600) + 18, 219, 13, hanken400, 0x99F4F1EC, 120);
+        float sx = 16, sy = 230, sw = vw - 348, sh = 192, colGap = 6, segGap = 3;
+        float cw = (sw - colGap * 19) / 20, segH = (sh - segGap * 15) / 16;
+        int[] sp = m.spec(), hold = m.specHold();
+        for (int b = 0; b < 20; b++) {
+            float x = sx + b * (cw + colGap);
+            int lit = MeterScale.specLit(sp[b]), h = MeterScale.specLit(hold[b]) - 1;
+            for (int k = 0; k < 16; k++) {
+                float y = sy + sh - (k + 1) * segH - k * segGap;
+                int zone = k >= 14 ? 2 : k >= 11 ? 1 : 0;
+                ledSegment(c, x, y, cw, segH, zone, k < lit || (k == h && h >= lit));
+            }
+            String lab = MeterScale.BANDS[b];
+            float tw = measure(lab, 13, mono400);
+            text(c, lab, x + cw / 2 - tw / 2, (b % 2 == 0 ? 428 : 444) + 12, 13, mono400, 0x99F4F1EC, tw + 2);
+        }
+
+        // readouts
+        float rx = vw - 16 - 288, c1 = (288 - 20) * 1.4f / 2.4f, c2x = rx + c1 + 20;
+        labelV4(c, "PEAK", rx, 219, 0.1f);
+        labelV4(c, "HOT COUNT", c2x, 219, 0.1f);
+        int pk = m.peak();
+        if (pk == 0) text(c, "—", rx, 251, 28, mono500, 0x80F4F1EC, c1);
+        else if (MeterScale.hot(pk)) {
+            text(c, "−1 dB", rx, 251, 28, mono500, LIGHT, c1);
+            text(c, "or above", rx + measure("−1 dB", 28, mono500) + 6, 251, 16, hanken500, 0xBFF4F1EC, 80);
+        } else if (pk < MeterScale.RAW[0]) {
+            text(c, "below", rx, 251, 16, hanken500, 0xBFF4F1EC, 50);
+            text(c, "−20 dB", rx + measure("below", 16, hanken500) + 6, 251, 28, mono500, LIGHT, c1 - 56);
+        } else text(c, MeterScale.peakText(pk), rx, 251, 28, mono500, LIGHT, c1);
+        text(c, "L " + shortDb(m.peakL()) + " · R " + shortDb(m.peakR()), rx, 271, 13, mono400, 0x99F4F1EC, c1);
+        int hc = m.hotCountL() + m.hotCountR();
+        text(c, String.valueOf(hc), c2x, 251, 28, mono500, hc > 0 ? 0xFFE5604E : LIGHT, 112);
+        text(c, "L " + m.hotCountL() + " · R " + m.hotCountR(), c2x, 271, 13, mono400, 0x99F4F1EC, 112);
+
+        labelV4(c, "BALANCE · THIS TRACK", rx, 305, 0.1f);
+        boolean warn = m.balanceWarn();
+        text(c, "L", rx, 327, 13, mono500, 0x99F4F1EC, 12);
+        float segW = (288 - 40 - 12 * 3) / 13f, bx0 = rx + 18;
+        int bs = m.balanceSegments();
+        for (int i = 0; i < 13; i++) {
+            int off = i - 6;
+            boolean on = off == 0 ? bs == 0 : (bs > 0 ? off > 0 && off <= bs : bs < 0 && off < 0 && off >= bs);
+            roundRect(c, bx0 + i * (segW + 3), 315, segW, 14, 2, on ? (warn ? AMBER : LIGHT) : 0xFF232120);
+        }
+        // beta.2 (B2, Michael): a notch above and below the centre segment, so the middle is easy to find
+        float mid = bx0 + 6 * (segW + 3) + segW / 2;
+        roundRect(c, mid - 1, 309, 2, 4, 1, 0xB3F4F1EC);
+        roundRect(c, mid - 1, 331, 2, 4, 1, 0xB3F4F1EC);
+        text(c, "R", rx + 288 - 12, 327, 13, mono500, 0x99F4F1EC, 12);
+        String bt = m.balanceText();
+        text(c, bt, rx, 353, 15, mono500, warn ? AMBER : LIGHT, 288);
+        String note = m.balanceNote();
+        if (note != null) {
+            float y = 375;
+            for (String line : wrap(note, 14, hanken400, 288)) {
+                text(c, line, rx, y, 14, hanken400, AMBER, 288);
+                y += 18;
+            }
+        }
+    }
+
+    /** Compact per-channel peak for the PEAK note: "−3.6", ">−1", "<−20". */
+    private static String shortDb(int raw) {
+        if (MeterScale.hot(raw)) return ">−1";
+        double d = MeterScale.db(raw);
+        if (Double.isInfinite(d)) return "<−20";
+        return "−" + String.format(Locale.US, "%.1f", Math.abs(d));
+    }
+
+    private void drawHotLamp(Canvas c, float x, float y, float w, float h, float size, boolean on) {
+        roundRect(c, x, y, w, h, 4, on ? 0xFFE5604E : 0xFF271513);
+        drawCentered(c, "HOT", x, y, w, h, size, mono500, on ? 0xFF0B0A0A : 0xFF6D3129);
+    }
+
+    /** The peak-hold segment, or -1 when it would sit inside the lit bar. */
+    private static int holdSeg(int hold, int bar, int n) {
+        int h = MeterScale.barLit(hold, n) - 1;
+        return h >= MeterScale.barLit(bar, n) ? h : -1;
+    }
+
+    // LED lens (handoff Meter v1): per zone lit edge/core/base, then off edge/core/base
+    private static final int[][] LED = {
+            {0xFF2C7F4E, 0xFFA9F0C2, 0xFF5FD08B, 0xFF0E1711, 0xFF1F3326, 0xFF16241B},
+            {0xFF8F7022, 0xFFFFEBA8, 0xFFE7C15A, 0xFF1A150C, 0xFF383020, 0xFF282214},
+            {0xFF93321F, 0xFFFFB4A4, 0xFFE5604E, 0xFF190D0B, 0xFF371F1C, 0xFF271513}};
+    private final Map<Long, LinearGradient> ledGrad = new java.util.HashMap<>();
+
+    /** A row of n LED segments, `lit` from the left, plus one held segment (or -1). Zones from MeterScale. */
+    private void drawLed(Canvas c, float x, float y, float w, float h, int n, float gap, int lit, int holdSeg) {
+        float sw = (w - gap * (n - 1)) / n;
+        for (int k = 0; k < n; k++) ledSegment(c, x + k * (sw + gap), y, sw, h, MeterScale.zone(k, n), k < lit || k == holdSeg);
+    }
+
+    private void ledSegment(Canvas c, float x, float y, float w, float h, int zone, boolean lit) {
+        float px = X(x), py = Y(y), pw = w * s, ph = h * s, e = Math.max(1, s);
+        int o = lit ? 0 : 3, edge = LED[zone][o], core = LED[zone][o + 1], base = LED[zone][o + 2];
+        long key = ((long) Math.round(ph) << 8) | ((long) zone << 1) | (lit ? 1 : 0);
+        LinearGradient g = ledGrad.get(key);
+        if (g == null) {
+            g = new LinearGradient(0, 0, 0, Math.round(ph), new int[]{edge, core, base, edge}, new float[]{0f, 0.35f, 0.6f, 1f}, Shader.TileMode.CLAMP);
+            ledGrad.put(key, g);
+        }
+        c.save();
+        c.translate(px, py);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFFFFFFF);   // beta.2 (B1): a shader is drawn at the paint's alpha; the last highlight left it faint
+        p.setShader(g);
+        c.drawRect(0, 0, pw, ph, p);
+        p.setShader(null);
+        p.setColor(edge);
+        c.drawRect(0, 0, e, ph, p);
+        c.drawRect(pw - e, 0, pw, ph, p);
+        p.setColor(lit ? 0x59FFFFFF : 0x0DFFFFFF);
+        c.drawRect(e, e, pw - e, e + Math.max(1, ph * 0.18f), p);
+        c.restore();
+    }
 
     private void labelV4(Canvas c, String text, float x, float baseline, float spacing) {
         tp.setTypeface(hanken600); tp.setTextSize(13 * s); tp.setColor(ACCENT); tp.setLetterSpacing(spacing);
@@ -565,10 +788,10 @@ public final class ScreenView extends View {
             String chs = t.chText();
             s2 = chs == null ? "1-bit" : "1-bit · " + chs;
         } else {
-            src = t.container != null ? t.container : t.codec != null ? t.codec : sourceChip(t);
-            s1 = t.externalApp ? (t.appTier != null ? t.appTier : "not reported") : t.rateHz == null ? "" : Track.rateText(t.rateHz, false);
+            src = t.container != null ? t.container : t.codec != null ? t.codec : t.appCodec != null ? t.appCodec : sourceChip(t);
+            s1 = t.externalApp ? appSourceLine1(t) : t.rateHz == null ? "" : Track.rateText(t.rateHz, false);
             s2 = t.bits == null ? (t.lossy && t.bitrate != null ? t.bitrate : "") : Math.round(t.bits) + "-bit";
-            if (t.externalApp) s2 = t.eosOn() && t.appRateHz != null ? Track.rateText(t.appRateHz, false) : "";
+            if (t.externalApp) s2 = appSourceLine2(t);
         }
         String out, o1;
         if (t.outCodec == null) { out = "…"; o1 = ""; }
@@ -576,11 +799,22 @@ public final class ScreenView extends View {
         else { out = t.outCodec; o1 = t.outRateHz == null ? "" : Track.rateText(t.outRateHz, false); }
         return new String[][]{
             {"SOURCE", src, s1, s2},
-            t.externalApp ? new String[]{"PROCESSING", "Android", t.eosOn() ? "EOS on" : t.eosOffMaybe() ? "EOS off?" : "", ""}
+            t.externalApp ? new String[]{"PROCESSING", "Android", t.eosOn() ? "EOS on" : t.eosOffMaybe() ? Track.EOS_192_SHORT : "", ""}
                 : processing(t),
             {"OUTPUT", out, o1, ""},
             {"PORT", t.iface == null ? "…" : t.iface, t.iface != null && t.analogPort() ? "analog out" : "", ""},
         };
+    }
+
+    /** 1.0.16-beta.8 (F1): SOURCE node for an app: PCM / 44.1 kHz / TIDAL app. Apple Music keeps tier / rate (1.0.14). */
+    static String appSourceLine1(Track t) {
+        String r = t.eosOn() && t.appRateHz != null ? Track.rateText(t.appRateHz, false) : "";
+        return t.appTier != null ? t.appTier : r;
+    }
+
+    static String appSourceLine2(Track t) {
+        String r = t.eosOn() && t.appRateHz != null ? Track.rateText(t.appRateHz, false) : "";
+        return t.appTier != null ? r : t.appName == null ? "" : t.appName;
     }
 
     /** BITRATE (file average) · FILE SIZE · INPUT, left-aligned; any the player doesn't report is left out. */
@@ -615,6 +849,7 @@ public final class ScreenView extends View {
         float frac = t.durationMs > 0 ? Math.min(1f, position(sn) / (float) t.durationMs) : 0;
         roundRect(c, x, y, w, 4, 2, 0x24F4F1EC);
         if (frac > 0) roundRect(c, x, y, w * frac, 4, 2, paused ? 0x73F4F1EC : LIGHT);
+        seekHit(sn, x, y, w);
     }
 
     /** "1/7" chip, bottom-right of the cover: stacked-pictures icon + count. (rx, by) = the chip's right and bottom. */
@@ -771,10 +1006,10 @@ public final class ScreenView extends View {
         if (t.dsd) { src = t.container == null ? "DSD" : t.container; s1 = Track.dsdName(t.rateHz); s2 = "1-bit"; }
         else {
             // never N/A on Simple: no format reported -> the source's own name, e.g. "Apple Music"
-            src = t.container != null ? t.container : t.codec != null ? t.codec : sourceChip(t);
-            s1 = t.externalApp ? (t.appTier != null ? t.appTier : "not reported") : t.rateHz == null ? "" : Track.rateText(t.rateHz, false);
+            src = t.container != null ? t.container : t.codec != null ? t.codec : t.appCodec != null ? t.appCodec : sourceChip(t);
+            s1 = t.externalApp ? appSourceLine1(t) : t.rateHz == null ? "" : Track.rateText(t.rateHz, false);
             s2 = t.bits == null ? (t.lossy && t.bitrate != null ? t.bitrate : "") : Math.round(t.bits) + "-bit";
-            if (t.externalApp) s2 = t.eosOn() && t.appRateHz != null ? Track.rateText(t.appRateHz, false) : "";
+            if (t.externalApp) s2 = appSourceLine2(t);
         }
         String out, o1;
         if (t.outCodec == null) { out = "…"; o1 = ""; }
@@ -782,7 +1017,7 @@ public final class ScreenView extends View {
         else { out = t.outCodec; o1 = t.outRateHz == null ? "" : Track.rateText(t.outRateHz, false); }
         return new String[][]{
             {"SOURCE", src, s1, s2},
-            t.externalApp ? new String[]{"PROCESSING", "Android", t.eosOn() ? "EOS on" : t.eosOffMaybe() ? "EOS off?" : "", ""}
+            t.externalApp ? new String[]{"PROCESSING", "Android", t.eosOn() ? "EOS on" : t.eosOffMaybe() ? Track.EOS_192_SHORT : "", ""}
                 : new String[]{"PROCESSING", t.eq ? (t.eqApplied() ? "EQ on" : "EQ skipped") : "EQ off", t.dsp ? "DSP on" : "DSP off", t.sub ? "Sub on" : "Sub off"},
             {"OUTPUT", out, o1, ""},
             {"PORT", t.iface == null ? "…" : t.iface, t.iface == null ? "" : (t.analogPort() ? "analog out" : "digital out"), ""},
@@ -862,8 +1097,9 @@ public final class ScreenView extends View {
         // 1.0.13: Simple v4 dropped the on-screen "44.1kHz in = 44.1kHz out" line; it now leads the explanation
         java.util.List<String> lines = new java.util.ArrayList<>(BadgeInfo.lines(t));
         if (t.badgeNote != null && !t.badgeNote.isEmpty() && !lines.isEmpty() && !lines.contains(t.badgeNote)) lines.add(1, t.badgeNote);
+        lines.add(TAP_TO_CLOSE);
         info = lines.toArray(new String[0]);
-        infoUntil = System.currentTimeMillis() + 15000;
+        infoUntil = Long.MAX_VALUE;     // 1.0.16-beta.6 (Pierre C.): stays until tapped, no timer
         invalidate();
     }
 
@@ -996,10 +1232,39 @@ public final class ScreenView extends View {
         float frac = t.durationMs > 0 ? Math.min(1f, pos / (float) t.durationMs) : 0;
         roundRect(c, x, y, w, 4, 2, 0x24FFFFFF);
         if (frac > 0) roundRect(c, x, y, w * frac, 4, 2, LIGHT);
+        seekHit(sn, x, y, w);
         text(c, mss(pos), x, y + 4 + 6 + size, size, mono400, 0x9EFFFFFF, 90);
         String total = t.durationMs > 0 ? mss(t.durationMs) : "";
         float tw = measure(total, size, mono400);
         text(c, total, x + w - tw, y + 4 + 6 + size, size, mono400, 0x9EFFFFFF, tw + 2);
+    }
+
+    // ---- 1.0.16: seeking (Michael: tap the Simple bar; #838 Pierre C.: tap a lyric line, a bar under the lyrics)
+    private float tapX;   // set on ACTION_UP before the hit runs, so a bar knows where along it you tapped
+    static final long SEEK_SETTLE_MS = 3000;   // no seek in a track's first 3 s: on 1.5.90 a seek right after load
+                                               // went silent while the player still said "playing" (Zidoo 103694)
+    /** A fingertip-high tap strip around a thin bar at (x, y, w): the tap position becomes the time. */
+    private void seekHit(Poller.Snapshot sn, float x, float y, float w) {
+        Track t = sn.track;
+        if (t == null || t.durationMs <= 0 || !t.canSeek) return;
+        final float left = X(x), width = w * s;
+        hit(x, y - 10, w, 24, () -> {
+            float f = Math.max(0f, Math.min(1f, (tapX - left) / width));
+            seek(Math.round(f * t.durationMs));
+        });
+    }
+
+    /** One seek: guarded, then shown at once (the next poll confirms it). */
+    private void seek(long ms) {
+        Poller.Snapshot sn = snap;
+        if (sn == null || sn.track == null) return;
+        Track t = sn.track;
+        if (!t.canSeek || t.durationMs <= 0) { toast("This track can't be skipped through"); return; }
+        if (position(sn) < SEEK_SETTLE_MS) { toast("One moment, the track just started"); return; }
+        ms = Math.max(0, Math.min(ms, t.durationMs - 1000));
+        actions.seekTo(ms);
+        t.positionMs = ms; sn.stateAt = System.currentTimeMillis();
+        invalidate();
     }
 
     private static long position(Poller.Snapshot sn) {
@@ -1060,6 +1325,7 @@ public final class ScreenView extends View {
         text(c, time, bx, by + 15.5f, 14, mono400, 0xB3FFFFFF, Math.max(0, px - 4 - bx));
 
         drawDots(c);
+        if (page == LEVEL_PAGE) { drawLevelPage(c, sn); return; }
         if (page > 0) { drawStatsPage(c, sn); return; }
 
         // Two columns, zoomed, scrolling. What you check at the rack comes first: Music + Source | Signal path;
@@ -1188,9 +1454,11 @@ public final class ScreenView extends View {
 
     private void drawSignal(Canvas c, Track t, float x, float y, float w, float h) {
         float ry = panel(c, "Signal path", x, y, w, h), ix = x + 11, iw = w - 22;
-        ry = row1(c, "Container", t.container, ix, ry, iw);
-        ry = row1(c, "Codec", t.codec != null ? t.codec : (t.dsd ? Track.dsdName(t.rateHz) : t.container), ix, ry, iw);
-        ry = row1(c, "Sample rate", t.rateHz == null ? null : Track.rateText(t.rateHz, t.dsd), ix, ry, iw);
+        // 1.0.16-beta.8 (F1): an app's stream as the player gets it (decoded by the app), rate only when EOS is proven on
+        String appRate = t.eosOn() && t.appRateHz != null ? Track.rateText(t.appRateHz, false) : null;
+        ry = row1(c, "Container", t.externalApp ? (t.appCodec == null ? null : "Decoded by the app") : t.container, ix, ry, iw);
+        ry = row1(c, "Codec", t.externalApp ? t.appCodec : t.codec != null ? t.codec : (t.dsd ? Track.dsdName(t.rateHz) : t.container), ix, ry, iw);
+        ry = row1(c, "Sample rate", t.externalApp ? appRate : t.rateHz == null ? null : Track.rateText(t.rateHz, t.dsd), ix, ry, iw);
         ry = row1(c, "Bit depth", t.bits == null ? null : Math.round(t.bits) + "-bit", ix, ry, iw);
         ry = row1(c, "Channels", t.chText() == null ? null : t.chText().replace(" ch", ""), ix, ry, iw);
         ry = row1(c, "Bitrate", t.bitrate, ix, ry, iw);
@@ -1199,10 +1467,12 @@ public final class ScreenView extends View {
         ry = row1(c, "Out rate", t.outRateHz == null ? null : Track.rateText(t.outRateHz, false), ix, ry, iw);
         ry = row1(c, "Out bit depth", null, ix, ry, iw);
         ry = row1(c, "Interface", t.iface, ix, ry, iw);
-        ry = row1(c, "MQA", t.mqaOut ? "Yes" : (t.outCodec == null ? null : "No"), ix, ry, iw);
+        // 1.0.16-beta.8: never "No" for an app; the player's MQA flag drops out mid-track there (2026-11-29)
+        ry = row1(c, "MQA", t.externalApp ? (t.mqaOut ? "Flagged by the player" : t.outCodec == null ? null : "Not reported")
+            : t.mqaOut ? "Yes" : (t.outCodec == null ? null : "No"), ix, ry, iw);
         ry = row1(c, "DSD", t.dsd ? (t.outCodec == null ? null : Track.isDsdCodec(t.outCodec) ? "Native" : "Converted") : null, ix, ry, iw);
         ry = row1(c, "SACD area", t.sacdArea, ix, ry, iw);
-        ry = row1(c, "EOS", !t.externalApp ? "Not in this path" : t.eosOn() ? "On (from the output rate)" : t.eosOffMaybe() ? "Off? (192 kHz out)" : "Can't be read", ix, ry, iw);
+        ry = row1(c, "EOS", !t.externalApp ? "Not in this path" : t.eosOn() ? "On (from the output rate)" : t.eosOffMaybe() ? Track.EOS_192_SHORT : "Can't be read", ix, ry, iw);
         ry = divider(c, ix, ry, iw);
         ry = row1(c, "EQ", t.eq ? (t.eqApplied() ? "On" : "On, bypassed") : "Off", ix, ry, iw);
         ry = row1(c, "DSP", t.dsp ? "On" : "Off", ix, ry, iw);
@@ -1372,17 +1642,18 @@ public final class ScreenView extends View {
     }
 
     private void drawDots(Canvas c) {
-        float d = 7, gap = 10, total = CAROUSEL * d + (CAROUSEL - 1) * gap;
+        int n = carousel();
+        float d = 7, gap = 10, total = n * d + (n - 1) * gap;
         float x = (vw - total) / 2f, y = 469;
         if (page == FEEDBACK_PAGE) { text(c, PAGES[page], 16, y + 8, 13, hanken500, 0x99FFFFFF, 330); return; }
-        for (int i = 0; i < CAROUSEL; i++) {
+        for (int i = 0; i < n; i++) {
             p.reset(); p.setAntiAlias(true); p.setColor(i == page ? LIGHT : 0x40FFFFFF);
             c.drawCircle(X(x + d / 2), Y(y + d / 2), d / 2 * s, p);
             final int target = i;
             hit(x - 4, y - 6, d + 8, d + 12, () -> { page = target; invalidate(); });
             x += d + gap;
         }
-        text(c, (page + 1) + " / " + CAROUSEL + "  " + PAGES[page], 16, y + 8, 13, hanken500, 0x99FFFFFF, 330);
+        text(c, (page + 1) + " / " + n + "  " + PAGES[page], 16, y + 8, 13, hanken500, 0x99FFFFFF, 330);
         if (page == 0) text(c, "swipe for more →", vw - 16 - measure("swipe for more →", 13, hanken500), y + 8, 13, hanken500, 0x73FFFFFF, 220);
     }
 
@@ -1406,6 +1677,20 @@ public final class ScreenView extends View {
                 if ("Dynamic range".equals(sec.title)) { if (scroll[page] > ty) scroll[page] = ty; break; }
                 ty += sectionHeight(sec, fullW) + gap;
             }
+        }
+        // 1.0.16-beta.1 (Michael): while an album is measuring, keep the newest result in view. The list is the
+        // bottom of the Dynamic range section, so keep that edge on screen. Only ever scrolls DOWN; scrolling up by
+        // hand pauses it (so you can read earlier tracks), scrolling back to the bottom resumes it.
+        drFollowTarget = -1;
+        if (drAlbum != null && drAlbum.running) {
+            float ty = 0;
+            for (Section sec : sections) {
+                if (sec.kind != FULL) continue;
+                float sh = sectionHeight(sec, fullW);
+                if ("Dynamic range".equals(sec.title)) { drFollowTarget = Math.max(0, ty + sh + DR_FOLLOW_MARGIN - viewH); break; }
+                ty += sh + gap;
+            }
+            if (drFollowTarget >= 0 && !drFollowPaused && scroll[page] < drFollowTarget) scroll[page] = drFollowTarget;
         }
         float off = scroll[page];
         beginContent(c);
@@ -1626,6 +1911,11 @@ public final class ScreenView extends View {
             d.wrap(null, "DR isn't available for DSD files yet: Android has no DSD decoder to read them with.");
             return d;
         }
+        if (drUnsupported != null) {   // 1.0.16 (Michael): was the streams message for an .mp2 on the Eversolo
+            d.wrapSize = 13;
+            d.wrap(null, "DR isn't available for " + drUnsupported + " files.");
+            return d;
+        }
         if (!drLocal) {
             d.wrapSize = 13;
             d.wrap(null, "For files on the Eversolo only (not streams, casts or apps).");
@@ -1636,10 +1926,8 @@ public final class ScreenView extends View {
             d.wrap(null, "Needs File access (Settings), to read the music file.");
             return d;
         }
-        String tv = drTrackRunning ? "measuring…" : drTrack == null ? (drWhy != null ? "can't measure: " + drWhy : "not measured")
-            : String.format(Locale.US, "DR%d   peak %.1f dB · rms %.1f dB", drTrack.rounded(), drTrack.peakDb, drTrack.rmsDb);
-        d.row("This track", tv);
         DrScan.Album a = drAlbum;
+        d.row("This track", trackDrLabel(drTrackRunning, drTrack, drWhy, a));
         String av;
         if (a == null) av = "not measured";
         else if (a.running) av = "measuring " + Math.min(a.done + 1, a.total) + " of " + a.total + "…";
@@ -1671,7 +1959,7 @@ public final class ScreenView extends View {
         else {
             if (drTrack == null && drWhy == null) d.button("Measure track", actions::measureDrTrack);
             d.button(a != null && a.value() != null ? "Measure again" : "Measure album",
-                () -> { drScrollTop = true; actions.measureDrAlbum(); });
+                () -> { drScrollTop = true; drFollowPaused = false; actions.measureDrAlbum(); });
             // 1.0.14 (Pierre C.): a foobar-style text log in Download, to compare with foobar / the DR database
             if (a != null && !a.items.isEmpty()) d.button("Save to Download", actions::exportDr);
         }
@@ -1691,11 +1979,31 @@ public final class ScreenView extends View {
         "Save to Download writes a foobar-style .txt to Files › Storage › Download › EverSignal.",
     };
 
+    /**
+     * The "This track" DR row. 1.0.16-beta.6 (Pierre C.'s screenshot: "not measured" while the album run was at 3 of 7
+     * and tracks 1-2 already had results): while an album run is going and hasn't reached this track, say so.
+     */
+    static String trackDrLabel(boolean running, DrScan.Item t, String why, DrScan.Album a) {
+        if (running) return "measuring…";
+        if (t != null) return String.format(Locale.US, "DR%d   peak %.1f dB · rms %.1f dB", t.rounded(), t.peakDb, t.rmsDb);
+        if (why != null) return "can't measure: " + why;
+        if (a != null && a.running) return "waiting, album at " + Math.min(a.done + 1, a.total) + " of " + a.total + "…";
+        return "not measured";
+    }
+
+    static final String TAP_TO_CLOSE = "Tap anywhere to close.";
+
     private void showInfoLines(String[] lines) {
-        info = lines.clone();
-        infoUntil = System.currentTimeMillis() + 30000;
+        // 1.0.16-beta.6 (Pierre C.): no timer, the panel stays until tapped (or Back); the dim last line says so
+        String[] l = java.util.Arrays.copyOf(lines, lines.length + 1);
+        l[lines.length] = TAP_TO_CLOSE;
+        info = l;
+        infoUntil = Long.MAX_VALUE;
         invalidate();
     }
+
+    /** 1.0.16-beta.6 (Pierre C.): a message that stays until tapped, e.g. where the DR log was saved (a 5 s toast was too short for long paths). */
+    public void showMessage(String... lines) { showInfoLines(lines); }
 
     // ---- page 2: Track & file
     private List<Section> trackPage(Poller.Snapshot sn) {
@@ -2032,7 +2340,7 @@ public final class ScreenView extends View {
         }
 
         // 1.0.12: lyrics over the dimmed art, and the LYRICS button (top left) when the track has an .lrc
-        if (lyrics != null || lyricsOn) {
+        if (lyrics != null || lyricsOn || lyricsFetch != FETCH_NONE) {
             if (lyricsShown) {
                 // 1.0.14 (Pierre C. / Michael): lyrics sit on one calm colour taken from the album, not on pictures with
                 // changing contrast. The hue is picked once per viewer and never changes behind the text.
@@ -2046,8 +2354,12 @@ public final class ScreenView extends View {
                     lyricGradient(lyricHue), new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
                 c.drawRect(area, p);
                 p.setShader(null);
-                if (lyrics != null) drawLyrics(c, sn, top + 40, bottom - 10);
-                else drawCentered(c, "No lyrics", 0, (top + bottom) / 2 - 20, vw, 40, 28, hanken500, 0x99FFFFFF);
+                if (lyrics != null) { drawLyrics(c, sn, top + 40, bottom - 24); drawLyricsBar(c, sn, bottom - 12, now); }
+                else {
+                    float mid = (top + bottom) / 2;
+                    drawCentered(c, "No lyrics", 0, mid - 44, vw, 40, 28, hanken500, 0x99FFFFFF);
+                    drawFetchLyrics(c, mid + 12);
+                }
             }
         }
 
@@ -2062,16 +2374,35 @@ public final class ScreenView extends View {
         }
     }
 
+    /**
+     * 1.0.16-beta.7 (Michael, I4): under "No lyrics", a pill that asks LRCLIB. Only a tap sends anything; the state
+     * says what happened (looking, not found, no connection: tap again to retry).
+     */
+    private void drawFetchLyrics(Canvas c, float y) {
+        if (lyricsFetch == FETCH_NONE) return;
+        String label = lyricsFetch == FETCH_BUSY ? "Looking up lyrics…"
+            : lyricsFetch == FETCH_NOT_FOUND ? "Not found on LRCLIB"
+            : lyricsFetch == FETCH_FAILED ? "Couldn't reach LRCLIB, tap to retry" : "Fetch lyrics";
+        boolean tappable = lyricsFetch == FETCH_READY || lyricsFetch == FETCH_FAILED;
+        float w = measure(label, 16, hanken600) + 40, x = (vw - w) / 2;
+        roundRect(c, x, y, w, 40, 20, tappable ? 0x33FFFFFF : 0x14FFFFFF);
+        strokeRect(c, x, y, w, 40, 20, tappable ? 0x80FFFFFF : 0x33FFFFFF, 1);
+        drawCentered(c, label, x, y, w, 40, 16, hanken600, tappable ? LIGHT : 0x99FFFFFF);
+        if (tappable) hit(x, y, w, 40, actions::fetchLyrics);
+        if (lyricsFetch != FETCH_BUSY)
+            drawCentered(c, "Looks the track up on lrclib.net", 0, y + 48, vw, 24, 13, hanken400, 0x66FFFFFF);
+    }
+
     private void drawViewerChrome(Canvas c, Poller.Snapshot sn, long now, int n, boolean lyricsShown, float ca) {
         boolean live = ca > 0.5f;   // half faded: taps go to the picture (close), not to a button you can barely see
-        if (lyrics != null || lyricsOn) {
+        if (lyrics != null || lyricsOn || lyricsFetch != FETCH_NONE) {
             // 1.0.14 (Pierre C. #843): the button names where a tap TAKES you. With lyrics up it reads COVER, so
             // "No lyrics" never sits next to a "LYRICS" button and the way back to the art is obvious.
             String btn = lyricsOn ? "COVER" : "LYRICS";
             float bw = measure(btn, 14, hanken600) + 28;
             roundRect(c, 20, 20, bw, 34, 17, 0xA6000000); strokeRect(c, 20, 20, bw, 34, 17, 0x59FFFFFF, 1);
             drawCentered(c, btn, 20, 20, bw, 34, 14, hanken600, LIGHT);
-            if (live) hit(20, 20, bw, 34, () -> { lyricsOn = !lyricsOn; invalidate(); });
+            if (live) hit(20, 20, bw, 34, () -> { lyricsOn = !lyricsOn; lyrSeekAt = System.currentTimeMillis(); lyrBrowsing = false; lyrGlideAt = 0; invalidate(); });
         }
 
         // 1.0.13.1: "3 / 12 · Scan/03.jpg" moved OFF the picture into the dot row (Václav H. 2026-11-23: the top label
@@ -2269,33 +2600,116 @@ public final class ScreenView extends View {
      * 1.0.12: lyrics, large, for reading across the room. Synced: the current line big and bright with two lines
      * before and three after, dimmer. Unsynced (no timestamps): the text scrolls with the track's progress.
      */
+    /** 1.0.16 (#838, Pierre C.): tapping a synced lyric line jumps to it. Unsynced text has no times to jump to. */
+    private void lineHit(int i, float x, float y, float w, float h) {
+        final long ms = lyrics.lines.get(i).ms;
+        if (snap != null && snap.track != null && snap.track.canSeek) hit(x, y, w, h, () -> { lyrSeekAt = System.currentTimeMillis(); lyrEndBrowse(); seek(ms); });
+    }
+
+    // 1.0.16 (#838): a thin bar under the lyrics. Shown when lyrics open or on a touch, fades after LYR_BAR_SHOW.
+    private long lyrSeekAt;
+    // 1.0.16-beta.4: look-ahead state for synced lyrics
+    private Lrc lyrFor;
+    private boolean lyrBrowsing, lyrDragging;
+    private float lyrViewY, lyrViewMid, lyrDownMid, lyrGlideFrom;
+    private long lyrTouchAt, lyrGlideAt;
+    static final long LYR_RETURN_MS = 4000, LYR_GLIDE_MS = 450;
+    private void lyrEndBrowse() {
+        if (lyrBrowsing) { lyrBrowsing = false; lyrGlideFrom = lyrViewY; lyrGlideAt = System.currentTimeMillis(); }
+    }
+    /** 1.0.16-beta.5 (Michael): Up/Down arrows scroll synced lyrics one line, no seek. False = not in lyrics. */
+    public boolean lyricsStep(int dir) {
+        if (!lyricsScrollable()) return false;
+        lyrBrowse(lyrBrowsing ? lyrViewY : lyrViewMid, dir * 32);
+        return true;
+    }
+    private boolean lyricsScrollable() { return viewer != null && lyricsOn && lyrics != null && lyrics.synced; }
+    /** Move the lyrics by dy content units without seeking (drag or mouse wheel). */
+    private void lyrBrowse(float fromMid, float dy) {
+        lyrBrowsing = true; lyrGlideAt = 0;
+        lyrViewY = fromMid + dy;
+        lyrTouchAt = System.currentTimeMillis();
+        invalidate();
+    }
+    static final long LYR_BAR_SHOW = 4000, LYR_BAR_FADE = 600;
+    private float lyrBarAlpha(long now) {
+        long since = now - lyrSeekAt;
+        if (since < LYR_BAR_SHOW) return 1f;
+        return Math.max(0f, 1f - (since - LYR_BAR_SHOW) / (float) LYR_BAR_FADE);
+    }
+    private void drawLyricsBar(Canvas c, Poller.Snapshot sn, float y, long now) {
+        Track t = sn.track;
+        if (t == null || t.durationMs <= 0 || !t.canSeek) return;
+        float a = lyrBarAlpha(now), x = 70, w = vw - 140;
+        if (a > 0f) {
+            float frac = Math.min(1f, position(sn) / (float) t.durationMs);
+            roundRect(c, x, y, w, 4, 2, alpha(0x33FFFFFF, a));
+            if (frac > 0) roundRect(c, x, y, w * frac, 4, 2, alpha(0xE6FFFFFF, a));
+            if (a < 1f) vAnim = true;
+            final float left = X(x), width = w * s;
+            hit(x, y - 10, w, 24, () -> {
+                lyrSeekAt = System.currentTimeMillis();
+                float f = Math.max(0f, Math.min(1f, (tapX - left) / width));
+                seek(Math.round(f * t.durationMs));
+            });
+        } else {
+            hit(x, y - 10, w, 24, () -> { lyrSeekAt = System.currentTimeMillis(); invalidate(); });   // faded: a touch brings it back
+        }
+    }
+
     private void drawLyrics(Canvas c, Poller.Snapshot sn, float top, float bottom) {
         Track t = sn.track;
         long pos = position(sn);
         float w = vw - 140, cx = 70;
         if (lyrics.synced) {
+            // 1.0.16-beta.4 (Michael, like Tidal / Apple Music): the lyrics are one list. Drag or mouse-wheel to read
+            // ahead or back without seeking; LYR_RETURN_MS after the last touch it glides back to the current line.
+            // A tap on a line still jumps there; the current line stays big and white wherever it is.
             int cur = lyrics.indexAt(pos);
+            long now = System.currentTimeMillis();
             float mid = (top + bottom) / 2;
-            // current line (wrapped, up to 2 rows), centred on mid
-            String curText = cur >= 0 ? lyrics.lines.get(cur).text : "";
-            List<String> rows = wrap(curText.isEmpty() ? "♪" : curText, 34, hanken600, w);
-            if (rows.size() > 2) rows = rows.subList(0, 2);
-            float ch = rows.size() * 42;
-            float y = mid - ch / 2;
-            for (String r : rows) { drawCentered(c, r, cx, y, w, 42, 34, hanken600, Color.WHITE); y += 42; }
-            // before
-            float by = mid - ch / 2 - 8;
-            for (int i = cur - 1; i >= Math.max(0, cur - 2); i--) {
-                by -= 32;
-                if (by < top) break;
-                drawCentered(c, lyrics.lines.get(i).text, cx, by, w, 32, 22, hanken500, 0x59FFFFFF);
+            int n = lyrics.lines.size();
+            if (lyrics != lyrFor) { lyrFor = lyrics; lyrBrowsing = false; lyrGlideAt = 0; }
+            // layout: every line 32 tall, the current one wrapped to up to 2 rows of 42, 8 of room either side of it
+            List<String> curRows = wrap(cur >= 0 && !lyrics.lines.get(cur).text.isEmpty() ? lyrics.lines.get(cur).text : "\u266a", 34, hanken600, w);
+            if (curRows.size() > 2) curRows = curRows.subList(0, 2);
+            float[] lt = new float[n], lh = new float[n];
+            float acc = 0;
+            for (int i = 0; i < n; i++) {
+                if (i == cur) acc += 8;
+                lt[i] = acc; lh[i] = i == cur ? curRows.size() * 42 : 32;
+                acc += lh[i];
+                if (i == cur) acc += 8;
             }
-            // after
-            float ay = mid + ch / 2 + 8;
-            for (int i = cur + 1; i <= Math.min(lyrics.lines.size() - 1, cur + 3); i++) {
-                if (ay + 32 > bottom) break;
-                drawCentered(c, lyrics.lines.get(i).text, cx, ay, w, 32, 22, hanken500, i == cur + 1 ? 0x99FFFFFF : 0x59FFFFFF);
-                ay += 32;
+            float follow = cur >= 0 ? lt[cur] + lh[cur] / 2 : (n > 0 ? lt[0] : 0);
+            if (lyrBrowsing && !lyrDragging && now - lyrTouchAt > LYR_RETURN_MS) {
+                lyrBrowsing = false; lyrGlideFrom = lyrViewY; lyrGlideAt = now;
+            }
+            float view;
+            if (lyrBrowsing) {
+                float lo = n > 0 ? lt[0] + 16 : 0, hi = n > 0 ? lt[n - 1] + lh[n - 1] / 2 : 0;
+                lyrViewY = Math.max(lo, Math.min(hi, lyrViewY));
+                view = lyrViewY;
+            } else if (lyrGlideAt > 0 && now - lyrGlideAt < LYR_GLIDE_MS) {
+                float k = (now - lyrGlideAt) / (float) LYR_GLIDE_MS, e = 1 - (1 - k) * (1 - k) * (1 - k);
+                view = lyrGlideFrom + (follow - lyrGlideFrom) * e;
+                vAnim = true;
+            } else {
+                lyrGlideAt = 0;
+                view = follow;
+            }
+            lyrViewMid = view;
+            for (int i = 0; i < n; i++) {
+                float y = mid + lt[i] - view;
+                if (y + lh[i] < top || y > bottom) continue;
+                if (i == cur) {
+                    float ry = y;
+                    for (String r : curRows) { drawCentered(c, r, cx, ry, w, 42, 34, hanken600, Color.WHITE); ry += 42; }
+                } else {
+                    int col = lyrBrowsing ? 0x80FFFFFF : (i == cur + 1 ? 0x99FFFFFF : 0x59FFFFFF);
+                    drawCentered(c, lyrics.lines.get(i).text, cx, y, w, 32, 22, hanken500, col);
+                }
+                lineHit(i, cx, y, w, lh[i]);
             }
         } else {
             float frac = t.durationMs > 0 ? Math.min(1f, pos / (float) t.durationMs) : 0f;
@@ -2464,8 +2878,18 @@ public final class ScreenView extends View {
     private DrScan.Album drAlbum;
     private boolean drTrackRunning, drLocal, drDsd;
     private boolean drScrollTop;   // fix10: set by Measure album / again, consumed by the next Detail draw
+    private boolean drFollowPaused;   // 1.0.16-beta.1: the user scrolled up during an album measure
+    // beta.2 (Michael's screenshot: the newest row sat half under the bottom edge): keep about one row of room below it
+    private static final float DR_FOLLOW_MARGIN = 18;
+    private float drFollowTarget = -1;   // scroll that puts the newest DR result at the bottom; -1 = not following
+    /** A hand scroll during an album measure: up pauses the follow, back down to the newest result resumes it. */
+    private void drHandScrolled() {
+        if (drFollowTarget >= 0) drFollowPaused = scroll[page] < drFollowTarget - 1;
+    }
     private String drWhy;
-    public void setDr(boolean local, boolean dsd, DrScan.Item track, String why, boolean trackRunning, DrScan.Album album) {
+    private String drUnsupported;   // 1.0.16: "MP2" etc., a local file DR can't read
+    public void setDr(boolean local, boolean dsd, String unsupported, DrScan.Item track, String why, boolean trackRunning, DrScan.Album album) {
+        drUnsupported = unsupported;
         drLocal = local; drDsd = dsd; drTrack = track; drWhy = why; drTrackRunning = trackRunning; drAlbum = album; invalidate();
     }
     private int slideSecs = 10;
@@ -2994,10 +3418,17 @@ public final class ScreenView extends View {
         switch (e.getAction()) {
             case MotionEvent.ACTION_DOWN:
                 downX = e.getX(); downY = e.getY(); downScroll = notes != null ? notesScroll : scroll[page]; dragging = false;
+                lyrDownMid = lyrBrowsing ? lyrViewY : lyrViewMid; lyrDragging = false;
                 return true;
             case MotionEvent.ACTION_MOVE: {
                 float dx = e.getX() - downX, dy = e.getY() - downY;
-                if (viewer != null) return true;
+                if (viewer != null) {
+                    if (lyricsScrollable() && (lyrDragging || (Math.abs(dy) > 8 * s && Math.abs(dy) > Math.abs(dx)))) {
+                        lyrDragging = true;
+                        lyrBrowse(lyrDownMid, -dy / s);
+                    }
+                    return true;
+                }
                 if (notes != null) {
                     if (Math.abs(dy) > 8 * s) {
                         dragging = true;
@@ -3009,12 +3440,15 @@ public final class ScreenView extends View {
                 if (info == null && detail && Math.abs(dy) > 8 * s && Math.abs(dy) > Math.abs(dx)) {
                     dragging = true;
                     scroll[page] = Math.max(0, Math.min(maxScroll, downScroll - dy / (s * Z)));
+                    drHandScrolled();
                     invalidate();
                 }
                 return true;
             }
             case MotionEvent.ACTION_UP: {
                 float dx = e.getX() - downX, dy = e.getY() - downY;
+                tapX = e.getX();
+                if (viewer != null && lyrDragging) { lyrDragging = false; lyrTouchAt = System.currentTimeMillis(); return true; }
                 if (viewer != null) {   // 1.0.12: swipe steps, a button acts, any other tap closes
                     if (Math.abs(dx) > 60 * s && Math.abs(dx) > Math.abs(dy) * 1.5f) { viewerStep(dx < 0 ? 1 : -1); return true; }
                     for (int i = hits.size() - 1; i >= 0; i--) {
@@ -3027,7 +3461,7 @@ public final class ScreenView extends View {
                 }
                 if (dragging) return true;
                 if (notes == null && info == null && detail && !feedbackOpen() && Math.abs(dx) > 60 * s && Math.abs(dx) > Math.abs(dy) * 1.5f) {
-                    page = page == FEEDBACK_PAGE ? (dx < 0 ? 0 : CAROUSEL - 1) : (page + (dx < 0 ? 1 : CAROUSEL - 1)) % CAROUSEL;
+                    page = nextPage(page, showMeter(), dx < 0 ? 1 : -1);
                     invalidate();
                     return true;
                 }
@@ -3048,6 +3482,12 @@ public final class ScreenView extends View {
      * (Shift + wheel, or a trackpad swipe) changes page, like a swipe.
      */
     @Override public boolean onGenericMotionEvent(MotionEvent e) {
+        // 1.0.16-beta.5 (Michael): with lyrics up, the vertical wheel reads ahead and never seeks. It must come before
+        // the 1.0.12 viewer branch, which took every wheel event and flipped the hidden pictures under the lyrics.
+        if (e.getAction() == MotionEvent.ACTION_SCROLL && lyricsScrollable()) {
+            float v = e.getAxisValue(MotionEvent.AXIS_VSCROLL);
+            if (v != 0) { lyrBrowse(lyrBrowsing ? lyrViewY : lyrViewMid, -v * 40); return true; }
+        }
         if (e.getAction() == MotionEvent.ACTION_SCROLL && viewer != null) {   // 1.0.12: wheel steps the viewer
             float v = e.getAxisValue(MotionEvent.AXIS_VSCROLL), h = e.getAxisValue(MotionEvent.AXIS_HSCROLL);
             float d = h != 0 ? h : -v;
@@ -3062,12 +3502,13 @@ public final class ScreenView extends View {
         if (e.getAction() == MotionEvent.ACTION_SCROLL && detail && info == null) {
             float v = e.getAxisValue(MotionEvent.AXIS_VSCROLL), h = e.getAxisValue(MotionEvent.AXIS_HSCROLL);
             if (h != 0 && !feedbackOpen()) {
-                page = page == FEEDBACK_PAGE ? (h > 0 ? 0 : CAROUSEL - 1) : (page + (h > 0 ? 1 : CAROUSEL - 1)) % CAROUSEL;
+                page = nextPage(page, showMeter(), h > 0 ? 1 : -1);
                 invalidate();
                 return true;
             }
             if (v != 0) {
                 scroll[page] = Math.max(0, Math.min(maxScroll, scroll[page] - v * WHEEL_STEP));
+                drHandScrolled();
                 invalidate();
                 return true;
             }

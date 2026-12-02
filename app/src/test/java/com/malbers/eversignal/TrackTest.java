@@ -303,6 +303,6 @@ public class TrackTest {
         assertEquals(null, t.container);
         assertEquals("hires".equals(t.formatClass()), false);
         assertEquals(Track.Badge.EXTERNAL_APP, t.badge);
-        assertEquals("192kHz out · EOS off?", t.badgeNote);
+        assertEquals("192kHz out · check EOS", t.badgeNote);
     }
 }

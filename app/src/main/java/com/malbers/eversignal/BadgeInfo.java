@@ -95,15 +95,18 @@ final class BadgeInfo {
                 l.add("Android app: " + (t.playerLabel == null ? "an app" : t.playerLabel) + " is playing on the Eversolo itself.");
                 if (note != null) l.add(note);
                 if (t.eosOffMaybe()) {
-                    l.add("Either this track really is 192 kHz, or EOS is off and Android is resampling everything to 192.");
+                    // 1.0.16-beta.8 (Q7): a true 192k track with EOS on leaves at 192 too, so no field tells them apart
+                    l.add(Track.EOS_192_HINT);
                     l.add("Quick check: " + app + " shows the track's format. If it's lower than 192 kHz, turn EOS on:");
                 } else if (t.eosOn()) {
                     l.add("EOS is on: the output rate isn't one Android forces, so the app's own rate is getting through.");
                 } else {
-                    l.add("Keep EOS on. With it off, Android picks the rate for apps (192 kHz out of USB, 44.1 kHz out of optical).");
+                    l.add("Keep EOS on. With it off, Android picks the rate for apps (192 kHz out of USB and the analog outputs, 44.1 kHz out of optical).");
                 }
                 if (!t.eosOn()) l.add("•  Settings › Playback › Eversolo Original sampling-rate audio engine (applies from the next track)");
-                l.add("No Bit-perfect verdict for apps: the player doesn't report the app's own format.");
+                // 1.0.16-beta.8 (Q6, measured 2026-11-29): the MQA flag comes and goes on one TIDAL-app track; the DAC's light doesn't
+                l.add("For MQA, check your DAC's light. The player doesn't always report it from apps.");
+                l.add("No Bit-perfect verdict for apps: the app decodes the track itself and doesn't share the file's format.");
                 volumeLine(l, t);
                 break;
             }
