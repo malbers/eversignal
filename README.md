@@ -1,4 +1,6 @@
-![EverSignal Simple screen: a 24-bit FLAC from the library, Bit-perfect to the analog outputs, Hi-res, DR9, with the new level meter under the cover](docs/screenshots/1-simple-meter-v1017.jpg)
+| Is it bit-perfect? | How squashed is the master? |
+|---|---|
+| ![EverSignal Simple screen: a 24-bit FLAC from the library, Bit-perfect to the analog outputs, Hi-res, DR9, with the level meter under the cover](docs/screenshots/1-simple-meter-v1017.jpg) | ![Dynamic range for the whole album, measured on the Eversolo: DR, peak and loudness per track](docs/screenshots/2-detail-dr-v1017.jpg) |
 
 # EverSignal: now-playing stats for the Eversolo DMP-A6
 
