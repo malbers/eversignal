@@ -1,4 +1,4 @@
-https://github.com/user-attachments/assets/f04539bb-cf4d-48de-9194-b0146bf42087
+![EverSignal Simple screen: a 24-bit FLAC from the library, Bit-perfect to the analog outputs, Hi-res, DR9, with the new level meter under the cover](docs/screenshots/1-simple-meter-v1017.jpg)
 
 # EverSignal: now-playing stats for the Eversolo DMP-A6
 
@@ -137,9 +137,11 @@ New in 1.0.17, on Eversolo firmware 1.6.40 or newer. The meter under the cover s
 
 It's a debugging meter: it shows what the player itself reports, and it only asks while it's on screen. On older firmware the player doesn't report levels, so the meter simply doesn't appear.
 
-| The meter on the Simple screen | The Level page |
-|---|---|
-| ![EverSignal Simple screen: a 24-bit FLAC from the library, Bit-perfect to the analog outputs, with the level meter under the cover](docs/screenshots/1-simple-meter-v1017.jpg) | ![The Level page: levels with HOT, the spectrum, peak, HOT count and balance](docs/screenshots/2-detail-6-level.jpg) |
+**▶ The meter in action (12 seconds):**
+
+https://github.com/user-attachments/assets/f04539bb-cf4d-48de-9194-b0146bf42087
+
+![The Level page: levels with HOT, the spectrum, peak, HOT count and balance](docs/screenshots/2-detail-6-level.jpg)
 
 **▶ Watch it (2 minutes):** all five Detail pages while *Magical Mystery Tour* plays, including measuring the track's dynamic range (DR11, which then shows on the Simple screen too), and the Settings screen at the end. MAC addresses are blurred.
 
