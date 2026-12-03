@@ -135,9 +135,11 @@ Tap **Detail**, then swipe left or right through five pages (six on firmware 1.6
 
 ### Level: is it too hot, and are both channels there?
 
-New in 1.0.17, on Eversolo firmware 1.6.40 or newer. The meter under the cover shows the left and right levels as the music plays, the peak, and **HOT** when the output hits the top of the scale. Tap it, or swipe to Detail page 6, for the full Level page: the peak, how many times it hit the top, the left/right balance for this track (with a note when one side is lower), and a spectrum of the left channel.
+**Needs Eversolo firmware 1.6.40 or newer** (a public beta as of December 2026). On older firmware the player doesn't report levels, so the meter doesn't appear. Check yours in Settings › About.
 
-It's a debugging meter: it shows what the player itself reports, and it only asks while it's on screen. On older firmware the player doesn't report levels, so the meter simply doesn't appear.
+New in 1.0.17. The meter under the cover shows the left and right levels as the music plays, the peak, and **HOT** when the output hits the top of the scale. Tap it, or swipe to Detail page 6, for the full Level page: the peak, how many times it hit the top, the left/right balance for this track (with a note when one side is lower), and a spectrum of the left channel.
+
+It's a debugging meter: it shows what the player itself reports, and it only asks while it's on screen.
 
 **It reads after the EQ.** Checked with test tones on firmware 1.6.40: with the Eversolo's EQ boosting 1 kHz by 6 dB, the meter followed the EQ curve. So when an EQ boost pushes the output to the top, HOT shows it. The fix is **EQ GAIN**, just above Graphic EQ on the Eversolo's EQ page: it lowers everything before the EQ bands, and it doesn't move on its own when you boost. A brand-new EQ preset starts at EQ GAIN −5 dB, which is built-in headroom; set it to 0 and a boost can reach the top.
 
