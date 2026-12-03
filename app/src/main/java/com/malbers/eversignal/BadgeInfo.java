@@ -44,7 +44,10 @@ final class BadgeInfo {
                 checklist(l, t);
                 break;
             case EQ_ACTIVE:
-                l.add((t.eqApplied() ? "EQ active" : t.style && !t.dsp ? "Sound style on" : "DSP active") + ": a sound effect is changing the samples.");
+                if (!t.eqApplied() && !t.style && !t.dsp && t.replayGainApplied())   // 1.0.18-beta.3 (B4)
+                    l.add(t.replayGainText() + ": the player is changing this track's level from its ReplayGain tag.");
+                else
+                    l.add((t.eqApplied() ? "EQ active" : t.style && !t.dsp ? "Sound style on" : "DSP active") + ": a sound effect is changing the samples.");
                 if (note != null) l.add(note);
                 checklist(l, t);
                 break;
@@ -149,6 +152,8 @@ final class BadgeInfo {
             // after changing to another output. Reported to Eversolo (feedback list B12).
             ? "•  Fix: set the sound style (EVS) to off. On HDMI the Eversolo won't let you: switch to another output, turn EVS off, then switch back"
             : "•  Fix: set the sound style (EVS) to off");
+        // 1.0.18-beta.3 (B4): ReplayGain only acts on files with a ReplayGain tag, from the next track on (measured 12/03)
+        if (t.replayGainApplied()) l.add("•  Fix: turn ReplayGain off in the Eversolo's settings (it applies from the next track)");
     }
 
     /** Drawn in the warning colour by ScreenView.drawInfo (one sentence; the panel wraps it). */
@@ -160,11 +165,15 @@ final class BadgeInfo {
     }
 
     private static void volumeLine(List<String> l, Track t) {
-        if (t.volumeOk) {
-            l.add("•  OK: volume at 0 dB (passthrough)");
+        // 1.0.18-beta.3 (B5): volumeData.isLock is the Passthrough flag (measured 12/03), so name it
+        if (t.volumeLocked) {
+            l.add("•  OK: Passthrough " + t.passthroughText());
+            warn(l);
+        } else if (t.volumeOk) {
+            l.add("•  OK: volume at 0 dB (Passthrough Off)");
             warn(l);
         } else {
-            l.add("•  Fix: turn on volume passthrough (0 dB) and use your amp's volume");
+            l.add("•  Fix: Passthrough " + t.passthroughText() + ": turn on volume passthrough and use your amp's volume");
             // passthrough is full output level: never suggest it without the warning
             warn(l);
         }

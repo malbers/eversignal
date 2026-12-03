@@ -107,12 +107,15 @@ final class DrScan {
 
     /** 1.0.14: why a file couldn't be measured, in plain words. Reads only the file header. */
     static String whyUnreadable(File f) {
-        if (f != null && M4aCodec.isM4a(f.getName())) {
-            String c = M4aCodec.sniff(f);
-            if ("ec-3".equals(c)) return "Dolby (E-AC-3) can't be decoded on this player";
-            if ("ac-3".equals(c)) return "Dolby (AC-3) can't be decoded on this player";
-            if ("ac-4".equals(c)) return "Dolby (AC-4) can't be decoded on this player";
-        }
+        return whyForCodec(f != null && M4aCodec.isM4a(f.getName()) ? M4aCodec.sniff(f) : null);
+    }
+
+    /** 1.0.18-beta.3 (B6, measured 2026-12-03: a synthetic and a real ALAC 24/96 both fail on the A6): plain words per codec. */
+    static String whyForCodec(String c) {
+        if ("ec-3".equals(c)) return "Dolby (E-AC-3) can't be decoded on this player";
+        if ("ac-3".equals(c)) return "Dolby (AC-3) can't be decoded on this player";
+        if ("ac-4".equals(c)) return "Dolby (AC-4) can't be decoded on this player";
+        if ("alac".equals(c)) return "Apple Lossless (ALAC) can't be decoded on this player";
         return "Android couldn't decode this file";
     }
 

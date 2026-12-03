@@ -19,7 +19,8 @@ public class Fixes117b4Test {
         FakeHttp(Object[]... replies) { this.replies = replies; }
         @Override public Object[] get(String url) {
             urls.add(url);
-            return replies[urls.size() - 1];
+            // 1.0.18-beta.3: nothing found ends with a title-only search; anything past the scripted replies is empty
+            return urls.size() <= replies.length ? replies[urls.size() - 1] : new Object[]{200, "[]".getBytes(StandardCharsets.UTF_8)};
         }
     }
 
@@ -75,7 +76,8 @@ public class Fixes117b4Test {
     @Test public void anOrdinaryTitleIsAskedOnce() throws Exception {
         FakeHttp h = new FakeHttp(reply(404, "{}"), reply(200, "[]"));
         assertNull(LrcLib.fetch(h, "Kenia Os", "Slay", null, 125_000));
-        assertEquals(2, h.urls.size());
+        assertEquals(3, h.urls.size());   // get, search, and (1.0.18-beta.3) the title-only last try
+        assertTrue(h.urls.get(2).endsWith("/api/search?track_name=slay"));
     }
 
     @Test public void theRetryKeepsTheLengthCheck() throws Exception {

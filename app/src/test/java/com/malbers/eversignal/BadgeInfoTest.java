@@ -65,7 +65,7 @@ public class BadgeInfoTest {
         Track t = pcm(48000, 48000, false, false);
         assertEquals(Track.Badge.VOLUME, t.badge);
         String s = all(BadgeInfo.lines(t));
-        assertTrue(s.contains("•  Fix: turn on volume passthrough (0 dB)"));
+        assertTrue(s.contains("turn on volume passthrough and use your amp's volume"));
         assertTrue(s.contains("Turn it down first: passthrough is full volume."));
         assertTrue(s.contains("•  OK: same sample rate in and out"));
         assertTrue(s.contains("•  OK: EQ and DSP off"));
@@ -76,7 +76,7 @@ public class BadgeInfoTest {
         assertEquals(Track.Badge.EQ_ACTIVE, t.badge);
         String s = all(BadgeInfo.lines(t));
         assertTrue(s.startsWith("EQ active:"));
-        assertTrue(s.contains("•  OK: volume at 0 dB (passthrough)"));
+        assertTrue(s.contains("•  OK: volume at 0 dB (Passthrough Off)"));
         assertTrue(s.contains("Turn it down first"));   // passthrough is never mentioned without the caution
         assertTrue(s.contains("•  Fix: turn EQ off"));
     }

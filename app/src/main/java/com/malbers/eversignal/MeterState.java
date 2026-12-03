@@ -137,6 +137,17 @@ final class MeterState {
         return side + " is lower for the whole track in what the player is sending: the recording itself, or a balance or EQ setting.";
     }
 
+    static final String HOT_EQ_NOTE = "EQ is on, and the meter reads after it, so a boost can push the output to the top. For headroom, lower EQ GAIN in your EQ preset (tap EQ, then open the preset).";
+
+    /**
+     * 1.0.18-beta.1: the note under the Level page readouts when this track went HOT while the EQ was really
+     * changing the samples, or null. Measured 2026-12-02 (fw 1.6.40): the meter follows the EQ curve, and the
+     * EQ's own EQ GAIN does not move when a band is boosted, so it is the setting to point at.
+     */
+    String hotNote(boolean eqApplied) {
+        return hot() && eqApplied ? HOT_EQ_NOTE : null;
+    }
+
     /** -6..+6, positive = R louder; one segment per dB, 0 when centred or unknown. */
     int balanceSegments() {
         if (silentR) return -6;

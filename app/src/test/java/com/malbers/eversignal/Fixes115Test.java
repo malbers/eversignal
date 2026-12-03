@@ -98,7 +98,8 @@ public class Fixes115Test {
     // ---------------------------------------------------------------- (7) Back steps out one level
 
     @Test public void backStepsOutOneLevel() {
-        assertEquals(BackStep.Step.CLOSE_VIEWER, BackStep.of(true, true, true, true, true));
+        assertEquals(BackStep.Step.CLOSE_DIALOG, BackStep.of(true, true, true, true, true));   // 1.0.18-beta.3: a dialog over the viewer closes first
+        assertEquals(BackStep.Step.CLOSE_VIEWER, BackStep.of(true, false, true, true, true));
         assertEquals(BackStep.Step.CLOSE_DIALOG, BackStep.of(false, true, false, true, true));
         assertEquals(BackStep.Step.CLOSE_FEEDBACK, BackStep.of(false, false, true, true, true));
         assertEquals(BackStep.Step.LEAVE_SETTINGS, BackStep.of(false, false, false, true, true));

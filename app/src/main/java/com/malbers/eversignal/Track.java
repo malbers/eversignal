@@ -381,8 +381,48 @@ public final class Track {
     /** EQ switched on, but bypassed for this stream. */
     boolean eqSkipped() { return eq && !eqApplied(); }
 
+    private static final java.util.regex.Pattern RG_DB = java.util.regex.Pattern.compile("(-?\\d+(?:\\.\\d+)?)\\s*dB");
+
+    /** "Gain: -6.00 dB" → -6.0; empty or unreadable → null. */
+    static Double replayGainDb(String s) {
+        if (s == null) return null;
+        java.util.regex.Matcher m = RG_DB.matcher(s);
+        if (!m.find()) return null;
+        try { return Double.parseDouble(m.group(1)); } catch (NumberFormatException e) { return null; }
+    }
+
+    /**
+     * 1.0.18-beta.3 (B4, measured on the Gen 1, fw 1.6.40, 2026-12-03): playingMusic.replayGain is "" when the
+     * ReplayGain setting is off or the file has no ReplayGain tag, and "Gain: -6.00 dB" when the player applies it.
+     * A full getState diff showed it is the only field that changes, and the level meter dropped ~6 dB, so a non-zero
+     * value means the samples are changed and the track is not Bit-perfect (same class as the sound style, 1.0.14).
+     */
+    boolean replayGainApplied() {
+        Double db = replayGainDb(replayGain);
+        return db != null && Math.abs(db) >= 0.005;
+    }
+
+    /** "ReplayGain −6 dB", "ReplayGain −7.5 dB", "ReplayGain +3 dB". */
+    String replayGainText() {
+        Double db = replayGainDb(replayGain);
+        if (db == null) return "ReplayGain";
+        double r = Math.round(db * 10) / 10.0;
+        String n = r == Math.rint(r) ? String.valueOf((long) Math.abs(r)) : String.valueOf(Math.abs(r));
+        return "ReplayGain " + (r < 0 ? "−" : "+") + n + " dB";
+    }
+
+    /**
+     * 1.0.18-beta.3 (B5, measured 2026-12-03): volumeData.isLock is the Passthrough flag (false → true is the only
+     * change when Passthrough goes on, volume 0 dB both times). "On (0 dB)" / "Off (−6.0 dB)".
+     */
+    String passthroughText() {
+        String v = volume == null ? null : volume.replace("-", "−");
+        return (volumeLocked ? "On" : "Off") + (v == null ? "" : " (" + v + ")");
+    }
+
     void computeBadge(boolean settled) {
         boolean eq = eqApplied();   // from here on, "eq" means the EQ really changes the samples
+        boolean rg = replayGainApplied();   // 1.0.18-beta.3 (B4): ReplayGain changes the samples like a sound style
         String in = rateCompact(rateHz);
         String out = outCodec == null ? null : (isDsdCodec(outCodec) ? outCodec.replace(" ", "") : outCodec + " " + rateCompact(outRateHz));
         if (dsd && outCodec != null && isDsdCodec(outCodec)) {
@@ -415,13 +455,13 @@ public final class Track {
             badgeNote = ownPlayer ? (bitrate == null ? what : what + " · " + bitrate) : playerLabel + " · no lossless path";
         } else if (outCodec != null && outRateHz != null && rateHz != null) {
             boolean same = Math.abs(outRateHz - rateHz) < 1;
-            if (same && !eq && !dsp && !style && !volumeOk) {
+            if (same && !eq && !dsp && !style && !rg && !volumeOk) {
                 badge = Badge.VOLUME; badgeText = "Volume " + (volume == null ? "lowered" : volume.replace("-", "−"));
                 badgeNote = "digital volume changes the samples";
-            } else if (same && !eq && !dsp && !style && codecUnknown) {
+            } else if (same && !eq && !dsp && !style && !rg && codecUnknown) {
                 badge = Badge.UNVERIFIED; badgeText = "No verdict";
                 badgeNote = "M4A codec not checked";
-            } else if (same && !eq && !dsp && !style) {
+            } else if (same && !eq && !dsp && !style && !rg) {
                 badge = Badge.BIT_PERFECT; badgeText = "Bit-perfect";
                 badgeNote = in + " in = " + rateCompact(outRateHz) + " out" + (eqSkipped() ? " · EQ skipped" : "");
             } else if (!same && !dsd && isDsdCodec(outCodec)) {
@@ -433,7 +473,7 @@ public final class Track {
                 badge = Badge.RESAMPLED; badgeText = "Resampled";
                 badgeNote = in + " in → " + rateCompact(outRateHz) + " out";
             } else {
-                badge = Badge.EQ_ACTIVE; badgeText = eq ? "EQ active" : style && !dsp ? "Sound style on" : "DSP active";
+                badge = Badge.EQ_ACTIVE; badgeText = eq ? "EQ active" : style && !dsp ? "Sound style on" : rg && !dsp ? replayGainText() : "DSP active";
                 badgeNote = in + " in → " + rateCompact(outRateHz) + " out";
             }
         } else if (!settled) {

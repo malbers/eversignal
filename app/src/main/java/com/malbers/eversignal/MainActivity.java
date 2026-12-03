@@ -637,6 +637,19 @@ public class MainActivity extends Activity implements ScreenView.Actions {
     /** fix11: one MediaStore write into Download/<rel>; on any failure the half-made entry is removed. */
     private void saveText(String name, String text, String rel) throws Exception { saveText(name, text, rel, "text/plain"); }
 
+    /** 1.0.18-beta.3 (B2): is there already a file with this name in that Download subfolder (one this app saved)? */
+    private boolean savedAlready(String rel, String name) {
+        if (android.os.Build.VERSION.SDK_INT < 29) return false;
+        String r = rel.endsWith("/") ? rel : rel + "/";
+        String sel = android.provider.MediaStore.MediaColumns.RELATIVE_PATH + "=? AND " + android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=?";
+        try (android.database.Cursor c = getContentResolver().query(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                new String[]{android.provider.MediaStore.MediaColumns._ID}, sel, new String[]{r, name}, null)) {
+            return c != null && c.moveToFirst();
+        } catch (Exception e) {
+            return false;   // can't tell: save as before
+        }
+    }
+
     private void saveText(String name, String text, String rel, String mime) throws Exception {
         android.content.ContentResolver cr = getContentResolver();
         Uri u = null;
@@ -732,13 +745,16 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         final String artist = t == null ? null : LrcLib.artistFor(t.artist, path), title = t == null ? null : t.title;
         boolean canFetch = artist != null && title != null && !title.trim().isEmpty();
         view.setLyricsFetch(canFetch ? ScreenView.FETCH_READY : ScreenView.FETCH_NONE);
+        view.setLyricsSavable(false);
         boolean local = canReadFiles() && ArtLoader.isLocal(path);
         if (!local && !canFetch) { view.setLyrics(null); return; }
         artExec.execute(() -> {
             Lrc l = local ? ArtLoader.lyrics(path) : null;            // the .lrc next to the track wins
-            if (l == null && canFetch) l = LrcLib.cached(getFilesDir(), artist, title);   // fetched before
+            boolean fetched = false;
+            if (l == null && canFetch) { l = LrcLib.cached(getFilesDir(), artist, title); fetched = l != null; }   // fetched before
             final Lrc found = l;
-            ui.post(() -> { if (key.equals(lyricsFor)) view.setLyrics(found); });
+            final boolean savable = fetched;
+            ui.post(() -> { if (key.equals(lyricsFor)) { view.setLyrics(found); view.setLyricsSavable(savable); } });
         });
     }
 
@@ -765,9 +781,68 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             final boolean fail = failed;
             ui.post(() -> {
                 if (key == null || !key.equals(lyricsFor)) return;   // the track changed meanwhile
-                if (l != null) { view.setLyrics(l); view.toast("Lyrics from LRCLIB", 2500); }
+                if (l != null) { view.setLyrics(l); view.setLyricsSavable(true); view.toast("Lyrics from LRCLIB", 2500); }
                 else view.setLyricsFetch(fail ? ScreenView.FETCH_FAILED : ScreenView.FETCH_NOT_FOUND);
             });
+        });
+    }
+
+    /**
+     * 1.0.18-beta.2 (Pierre C. asked how to get fetched lyrics into his album folders; Michael 2026-12-02: option A,
+     * this track only): the SAVE LYRICS tap copies the fetched lyrics to Download/EverSignal/Lyrics/<Artist - Album>/,
+     * named after the song, for the owner to move next to the song. MediaStore, so no write permission; never a music folder.
+     */
+    @Override public void saveLyrics() {
+        Poller.Snapshot s = last;
+        Track t = s == null ? null : s.track;
+        if (t == null || t.title == null) return;
+        final String path = s.playingFrom, artist = LrcLib.artistFor(t.artist, path), title = t.title, album = t.album;
+        if (artist == null) return;
+        artExec.execute(() -> {
+            // 1.0.18-beta.3 (B7) / beta.4 (B8): an SACD ISO or a CUE album is one file for many songs, so name the file
+            // after the song there; an ordinary track keeps the song file's name, so it matches when copied beside it
+            String cue = LrcExport.cuePathFor(path);
+            final boolean oneFile = LrcExport.oneFileAlbum(path, cue != null && new java.io.File(cue).isFile());
+            final String songFolder = oneFile ? null : LrcExport.albumFolder(path);
+            String text = LrcLib.cachedText(getFilesDir(), artist, title);
+            Lrc parsed = text == null ? null : Lrc.parse(text);
+            final boolean timed = parsed != null && parsed.synced;   // 1.0.18-beta.4 (B10): untimed → .txt
+            String name = LrcExport.fileName(path, artist, title, oneFile, timed), folder = LrcExport.folder(artist, album);
+            String where = null, msg = null;
+            boolean already = false;
+            String sub0 = Environment.DIRECTORY_DOWNLOADS + "/EverSignal/Lyrics/" + folder;
+            if (text == null) msg = "No fetched lyrics to save for this track";
+            else if (android.os.Build.VERSION.SDK_INT < 29) msg = "Saving needs Android 10 or newer";
+            else if (savedAlready(sub0, name)) {   // 1.0.18-beta.3 (B2): a second tap made "<name>.lrc (1)", not a .lrc
+                already = true;
+                where = "Files › Storage › Download › EverSignal › Lyrics › " + folder;
+            } else {
+                // same pattern as the DR log (fix11): try, wait, try again, then fall back to plain Download
+                String sub = Environment.DIRECTORY_DOWNLOADS + "/EverSignal/Lyrics/" + folder;
+                Exception lastErr = null;
+                for (int attempt = 0; attempt < 3 && where == null; attempt++) {
+                    String rel = attempt < 2 ? sub : Environment.DIRECTORY_DOWNLOADS;
+                    try {
+                        if (attempt > 0) Thread.sleep(600);
+                        // octet-stream: a text/plain type can make Android add ".txt" to the .lrc name
+                        saveText(name, text, rel, timed ? "application/octet-stream" : "text/plain");
+                        where = attempt < 2 ? "Files › Storage › Download › EverSignal › Lyrics › " + folder : "Files › Storage › Download";
+                    } catch (Exception e) { lastErr = e; }
+                }
+                if (where == null) {
+                    String why = lastErr == null || lastErr.getMessage() == null ? "unknown" : lastErr.getMessage();
+                    msg = "Couldn't save the lyrics: " + (why.length() > 80 ? why.substring(0, 80) + "…" : why);
+                }
+            }
+            final String w = where, m = msg;
+            // 1.0.18-beta.3 (B1, Michael): a dialog with where it went, the file name, and what to do next
+            final String next = !timed ? "These lyrics aren't timed, so they're saved as plain text (.txt), not .lrc."
+                : oneFile ? "One file holds this whole album, so keep the .lrc for your PC or foobar."
+                : songFolder != null ? "To keep it with your music, copy it into your album folder, next to the song: " + songFolder
+                : "Copy it next to the song to keep it with your music.";
+            final String head = already ? "Already saved" : "Lyrics saved";
+            if (w != null) ui.post(() -> view.showMessage(head, "In " + w + ":", name, next));
+            else ui.post(() -> view.showMessage(m));
         });
     }
 

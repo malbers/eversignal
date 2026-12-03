@@ -148,7 +148,41 @@ final class LrcLib {
             String text = lookUp(http, c[0], c[1], album, durationMs);
             if (text != null) return text;
         }
+        // 1.0.18-beta.3 (Pierre C., Leo Sayer on lrclib.net, 2026-12-03): searching by the title alone finds songs a
+        // title + artist search misses. Last try only, and only a result by the same artist within the length window.
+        List<String> titles = new ArrayList<>();
+        for (String[] c : candidates) if (!titles.contains(c[1].toLowerCase(Locale.ROOT))) titles.add(c[1].toLowerCase(Locale.ROOT));
+        for (String title : titles) {
+            Object[] r = http.get(titleSearchUrl(title));
+            if ((Integer) r[0] != 200) continue;
+            JSONArray all = new JSONArray(new String((byte[]) r[1], StandardCharsets.UTF_8));
+            JSONArray mine = new JSONArray();
+            for (int i = 0; i < all.length(); i++) {
+                JSONObject o = all.optJSONObject(i);
+                if (o == null) continue;
+                for (String[] c : candidates) if (sameArtist(c[0], o.optString("artistName", null))) { mine.put(o); break; }
+            }
+            String found = fromSearch(mine, durationMs);
+            if (found != null) return found;
+        }
         return null;
+    }
+
+    static String titleSearchUrl(String title) {
+        return HOST + "/api/search?track_name=" + enc(title);
+    }
+
+    /** Same artist, loosely: case, a leading "The", "&" vs "and" and punctuation don't count. */
+    static boolean sameArtist(String a, String b) {
+        String x = artistKey(a), y = artistKey(b);
+        return !x.isEmpty() && x.equals(y);
+    }
+
+    private static String artistKey(String s) {
+        if (s == null) return "";
+        String k = s.toLowerCase(Locale.ROOT).replace("&", " and ").replaceAll("[^\\p{L}\\p{N} ]", " ")
+            .replaceAll("\\s+", " ").trim();
+        return k.startsWith("the ") ? k.substring(4) : k;
     }
 
     static String fetch(UpdateCheck.Http http, String artist, String title, String album, long durationMs) throws Exception {
@@ -188,6 +222,15 @@ final class LrcLib {
         File f = cacheFile(filesDir, artist, title);
         Lrc l = load(f);
         return l != null && l.synced ? l : load(plainFile(f));
+    }
+
+    /** 1.0.18-beta.2 (Save lyrics): the fetched text as stored, timed copy first, else the plain one; null if none. */
+    static String cachedText(File filesDir, String artist, String title) {
+        File f = cacheFile(filesDir, artist, title);
+        Lrc l = load(f);
+        File use = l != null && l.synced ? f : plainFile(f);
+        if (!use.isFile()) return null;
+        try { return Lrc.decode(Files.readAllBytes(use.toPath())); } catch (Exception e) { return null; }
     }
 
     private static File plainFile(File lrc) { return new File(lrc.getPath().replaceFirst("\\.lrc$", ".txt")); }

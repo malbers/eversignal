@@ -11,8 +11,8 @@ final class BackStep {
     enum Step { CLOSE_VIEWER, CLOSE_DIALOG, CLOSE_FEEDBACK, LEAVE_SETTINGS, TO_SIMPLE, LEAVE_APP }
 
     static Step of(boolean viewer, boolean dialog, boolean feedback, boolean settings, boolean detail) {
+        if (dialog) return Step.CLOSE_DIALOG;   // 1.0.18-beta.3 (B1): the Save lyrics dialog sits over the viewer
         if (viewer) return Step.CLOSE_VIEWER;
-        if (dialog) return Step.CLOSE_DIALOG;
         if (feedback) return Step.CLOSE_FEEDBACK;
         if (settings) return Step.LEAVE_SETTINGS;
         if (detail) return Step.TO_SIMPLE;
