@@ -139,6 +139,8 @@ New in 1.0.17, on Eversolo firmware 1.6.40 or newer. The meter under the cover s
 
 It's a debugging meter: it shows what the player itself reports, and it only asks while it's on screen. On older firmware the player doesn't report levels, so the meter simply doesn't appear.
 
+**It reads after the EQ.** Checked with test tones on firmware 1.6.40: with the Eversolo's EQ boosting 1 kHz by 6 dB, the meter followed the EQ curve. So when an EQ boost pushes the output to the top, HOT shows it. The fix is **EQ GAIN**, just above Graphic EQ on the Eversolo's EQ page: it lowers everything before the EQ bands, and it doesn't move on its own when you boost.
+
 **▶ The meter in action (12 seconds):**
 
 https://github.com/user-attachments/assets/f04539bb-cf4d-48de-9194-b0146bf42087
