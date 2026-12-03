@@ -2436,20 +2436,14 @@ public final class ScreenView extends View {
             drawCentered(c, btn, 20, 20, bw, 34, 14, hanken600, LIGHT);
             if (live) hit(20, 20, bw, 34, () -> { lyricsOn = !lyricsOn; lyrSeekAt = System.currentTimeMillis(); lyrBrowsing = false; lyrGlideAt = 0; invalidate(); });
             // 1.0.18-beta.2 (Pierre C. / Michael, "this track only"): fetched lyrics can be saved as an .lrc in Download
-            // Michael (S2): it only shows on a touch, like the lyrics seek bar: up for LYR_BAR_SHOW when lyrics open or
-            // the bar/this spot is touched, then fades; touching the faded spot brings it back, a second tap saves.
+            // 1.0.18-beta.5 (Michael 2026-12-03: "always show the Save lyrics, it's odd to disappear and clunky"): it stays
+            // up next to COVER whenever the shown lyrics can be saved; one tap saves. (beta.2-4 faded it like the seek bar.)
             if (lyricsShown && lyrics != null && lyricsSavable) {
                 String sv = "SAVE LYRICS";
-                // Michael: "Or while scrolling": dragging, the mouse wheel or Up/Down in the lyrics also shows it
-                float sx = 20 + bw + 10, sw = measure(sv, 14, hanken600) + 28, a = saveAlpha(now);
-                if (a > 0f) {
-                    roundRect(c, sx, 20, sw, 34, 17, alpha(0xA6000000, a)); strokeRect(c, sx, 20, sw, 34, 17, alpha(0x59FFFFFF, a), 1);
-                    drawCentered(c, sv, sx, 20, sw, 34, 14, hanken600, alpha(LIGHT, a));
-                    if (a < 1f) vAnim = true;
-                    if (live) hit(sx, 20, sw, 34, () -> { lyrSeekAt = System.currentTimeMillis(); actions.saveLyrics(); });
-                } else if (live) {
-                    hit(sx, 20, sw, 34, () -> { lyrSeekAt = System.currentTimeMillis(); invalidate(); });   // faded: a touch brings it back
-                }
+                float sx = 20 + bw + 10, sw = measure(sv, 14, hanken600) + 28;
+                roundRect(c, sx, 20, sw, 34, 17, 0xA6000000); strokeRect(c, sx, 20, sw, 34, 17, 0x59FFFFFF, 1);
+                drawCentered(c, sv, sx, 20, sw, 34, 14, hanken600, LIGHT);
+                if (live) hit(sx, 20, sw, 34, () -> actions.saveLyrics());
             }
         }
 
@@ -2682,12 +2676,6 @@ public final class ScreenView extends View {
     static final long LYR_BAR_SHOW = 4000, LYR_BAR_FADE = 600;
     private float lyrBarAlpha(long now) {
         long since = now - lyrSeekAt;
-        if (since < LYR_BAR_SHOW) return 1f;
-        return Math.max(0f, 1f - (since - LYR_BAR_SHOW) / (float) LYR_BAR_FADE);
-    }
-    /** 1.0.18-beta.2: SAVE LYRICS follows the seek bar's timing, and also shows while the lyrics are being scrolled. */
-    private float saveAlpha(long now) {
-        long since = now - Math.max(lyrSeekAt, lyrTouchAt);
         if (since < LYR_BAR_SHOW) return 1f;
         return Math.max(0f, 1f - (since - LYR_BAR_SHOW) / (float) LYR_BAR_FADE);
     }
