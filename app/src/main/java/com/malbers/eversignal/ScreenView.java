@@ -821,7 +821,7 @@ public final class ScreenView extends View {
             {"SOURCE", src, s1, s2},
             t.externalApp ? new String[]{"PROCESSING", "Android", t.eosOn() ? "EOS on" : t.eosOffMaybe() ? Track.EOS_192_SHORT : "", ""}
                 : processing(t),
-            {"OUTPUT", out, o1, ""},
+            {"OUTPUT", out, o1, t.downmixShort()},   // 1.0.18: "2 ch · downmix" for 5.1/7.1 out a stereo-only port
             {"PORT", t.iface == null ? "…" : t.iface, t.iface != null && t.analogPort() ? "analog out" : "", ""},
         };
     }
@@ -1039,7 +1039,7 @@ public final class ScreenView extends View {
             {"SOURCE", src, s1, s2},
             t.externalApp ? new String[]{"PROCESSING", "Android", t.eosOn() ? "EOS on" : t.eosOffMaybe() ? Track.EOS_192_SHORT : "", ""}
                 : new String[]{"PROCESSING", t.eq ? (t.eqApplied() ? "EQ on" : "EQ skipped") : "EQ off", t.dsp ? "DSP on" : "DSP off", t.sub ? "Sub on" : "Sub off"},
-            {"OUTPUT", out, o1, ""},
+            {"OUTPUT", out, o1, t.downmixShort()},   // 1.0.18: "2 ch · downmix" for 5.1/7.1 out a stereo-only port
             {"PORT", t.iface == null ? "…" : t.iface, t.iface == null ? "" : (t.analogPort() ? "analog out" : "digital out"), ""},
         };
     }
@@ -3115,7 +3115,9 @@ public final class ScreenView extends View {
         String cl = checkLabel != null && now < checkLabelUntil ? checkLabel : null;
         if (cl != null) postInvalidateDelayed(100);
         if (cl == null) { button(c, "Check for updates", x, y, w, BTN_STROKE, LIGHT, live ? actions::checkUpdates : null); return; }
-        if (cl.endsWith("available")) {
+        // 1.0.18 (Michael): "Install x" after a download is tappable like "x available", so Settings installs in-app
+        // the way the Simple pill does (fix13), instead of leaving people to find the APK in Download
+        if (cl.endsWith("available") || cl.startsWith("Install ")) {
             roundRect(c, x, y, w, 44, 10, 0x1FD9B48A);
             strokeRect(c, x + 0.75f, y + 0.75f, w - 1.5f, 42.5f, 10, ACCENT, 1.5f);
             float cw = 16 + 6 + measure(cl, 15, hanken600), cx = x + (w - cw) / 2;

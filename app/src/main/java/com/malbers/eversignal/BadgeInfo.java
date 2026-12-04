@@ -30,6 +30,9 @@ final class BadgeInfo {
                 l.add("•  Volume at 0 dB or locked (volume passthrough on)");
                 // passthrough is full output level: never mention it without the warning
                 warn(l);
+                // 1.0.18: on an A8/A10 analog output Bit-perfect can show below 0 dB, so say why
+                if (t.analogVolume && !t.volumeOk && !t.volumeLocked)
+                    l.add(ANALOG_VOLUME_LINE.replace("%v", t.volume == null ? "lowered" : t.volume.replace("-", "−")));
                 break;
             case RESAMPLED:
                 if ("Converted to DSD".equals(t.badgeText)) {
@@ -159,6 +162,10 @@ final class BadgeInfo {
     /** Drawn in the warning colour by ScreenView.drawInfo (one sentence; the panel wraps it). */
     static final String WARN = "    WARNING: only if your amp or DAC sets the volume. Turn it down first: passthrough is full volume.";
 
+    /** 1.0.18: the DMP-A8 / A10 XLR/RCA volume line (%v = the player's volume text). */
+    static final String ANALOG_VOLUME_LINE = "•  Volume %v: on the DMP-A8 and A10 the XLR/RCA volume is analog, set after the DAC, so it "
+        + "shouldn't change the samples. Not yet checked by measurement.";
+
     /** Passthrough is full output level: every line that mentions it is followed by this warning. */
     private static void warn(List<String> l) {
         l.add(WARN);
@@ -172,6 +179,9 @@ final class BadgeInfo {
         } else if (t.volumeOk) {
             l.add("•  OK: volume at 0 dB (Passthrough Off)");
             warn(l);
+        } else if (t.analogVolume) {
+            // 1.0.18 (Rich P., Nuno B.): no passthrough advice where the volume is analog; the line says why
+            l.add(ANALOG_VOLUME_LINE.replace("%v", t.volume == null ? "lowered" : t.volume.replace("-", "−")));
         } else {
             l.add("•  Fix: Passthrough " + t.passthroughText() + ": turn on volume passthrough and use your amp's volume");
             // passthrough is full output level: never suggest it without the warning

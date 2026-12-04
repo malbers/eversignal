@@ -131,7 +131,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         // 1.0.11: the same state on Settings' Check for updates button. 1.0.10 started downloads there but only
         // the Simple pill ever said what happened, and the Eversolo has no notification shade.
         if ("running".equals(downloadState)) view.checkStatus(downloadDetail == null ? "Downloading…" : "Downloading " + downloadDetail, 3000);
-        else if ("done".equals(downloadState)) view.checkStatus("Saved to Download", 10000);
+        else if ("done".equals(downloadState)) view.checkStatus("Install " + v, 600000);   // 1.0.18: tap installs (fix13 path)
         else if ("failed".equals(downloadState)) view.checkStatus("Failed: " + downloadDetail, 10000);
     }
 
@@ -257,7 +257,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             } catch (Exception ignored) { }
             if (status == DownloadManager.STATUS_SUCCESSFUL) {
                 finishDownload("done", null, DownloadStatus.diag(v, "ok", 0));
-                view.toast("Saved. Open Files › Storage › Download and tap EverSignal-" + v + ".apk");
+                view.toast("Downloaded. Tap Install " + v + " to install it");   // 1.0.18: pill and Settings both install in-app
                 return;
             }
             if (status == DownloadManager.STATUS_FAILED) {

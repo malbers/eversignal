@@ -17,7 +17,7 @@ final class MeterState {
     private int barL = OFF, barR = OFF, holdL = OFF, holdR = OFF;
     private long timerL, timerR;
     private int peakL, peakR, prevL, prevR, hotCountL, hotCountR;
-    private boolean hotL, hotR;
+    private boolean hotL, hotR, armedL = true, armedR = true;
     private final int[] spec = new int[20], specHold = new int[20];
     private final long[] specTimer = new long[20];
     private double sumL, sumR;
@@ -43,8 +43,13 @@ final class MeterState {
         } else {
             barL = rawL; barR = rawR;
             peakL = Math.max(peakL, rawL); peakR = Math.max(peakR, rawR);
-            if (MeterScale.hot(rawL)) { if (!MeterScale.hot(prevL)) hotCountL++; hotL = true; }
-            if (MeterScale.hot(rawR)) { if (!MeterScale.hot(prevR)) hotCountR++; hotR = true; }
+            // 1.0.18 (M1, measured 12/04): above -1.75 dBFS the raw value jitters 123-127, so counting every
+            // not-hot -> hot step ran to hundreds on one steady tone ("160 hot count and going", Michael). A new HOT
+            // counts only after the level has dropped to the next meter step (raw <= 116, about -2 dBFS) or lower.
+            if (MeterScale.hot(rawL)) { if (armedL) { hotCountL++; armedL = false; } hotL = true; }
+            else if (rawL <= MeterScale.HOT_REARM) armedL = true;
+            if (MeterScale.hot(rawR)) { if (armedR) { hotCountR++; armedR = false; } hotR = true; }
+            else if (rawR <= MeterScale.HOT_REARM) armedR = true;
             prevL = rawL; prevR = rawR;
             balance(now, rawL, rawR);
         }
@@ -82,6 +87,7 @@ final class MeterState {
         barL = barR = holdL = holdR = OFF; timerL = timerR = 0;
         peakL = peakR = prevL = prevR = hotCountL = hotCountR = 0;
         hotL = hotR = false;
+        armedL = armedR = true;
         Arrays.fill(spec, 0); Arrays.fill(specHold, 0); Arrays.fill(specTimer, 0);
         sumL = sumR = 0; balanceN = 0;
         silentLSince = silentRSince = -1; silentL = silentR = false;

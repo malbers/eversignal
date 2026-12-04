@@ -139,7 +139,7 @@ Tap **Detail**, then swipe left or right through five pages (six on firmware 1.6
 
 New in 1.0.17. The meter under the cover shows the left and right levels as the music plays, the peak, and **HOT** when the output hits the top of the scale. Tap it, or swipe to Detail page 6, for the full Level page: the peak, how many times it hit the top, the left/right balance for this track (with a note when one side is lower), and a spectrum of the left channel.
 
-It's a debugging meter: it shows what the player itself reports, and it only asks while it's on screen.
+It's a debugging meter: it shows what the player itself reports, and it only asks while it's on screen. It's calibrated on the DMP-A6 with test tones: **HOT lights at about −2 dBFS** and up. Readings on the DMP-A8 Gen 2 are under investigation.
 
 **It reads after the EQ.** Checked with test tones on firmware 1.6.40: with the Eversolo's EQ boosting 1 kHz by 6 dB, the meter followed the EQ curve. So when an EQ boost pushes the output to the top, HOT shows it. The fix is **EQ GAIN**, just above Graphic EQ on the Eversolo's EQ page: it lowers everything before the EQ bands, and it doesn't move on its own when you boost. A brand-new EQ preset starts at EQ GAIN −5 dB, which is built-in headroom; set it to 0 and a boost can reach the top.
 
@@ -254,7 +254,7 @@ The badge says **Bit-perfect** only when all of these are true:
 
 - PCM goes out at the source's own sample rate (no resampling)
 - EQ and DSP are off
-- The volume is at 0 dB or locked, because digital volume changes the samples. (That's why volume passthrough is recommended, but ONLY if your DAC, preamp or amp controls the volume after the Eversolo. Passthrough sends full volume, so turn your amp down first.)
+- The volume is at 0 dB or locked, because digital volume changes the samples. (That's why volume passthrough is recommended, but ONLY if your DAC, preamp or amp controls the volume after the Eversolo. Passthrough sends full volume, so turn your amp down first.) **Except on the DMP-A8 and DMP-A10's XLR/RCA outputs:** there the volume is analog, set after the DAC ([Eversolo](https://www.eversolo.com/en/products/a8gen2)), so it doesn't change the samples and EverSignal doesn't count it (from 1.0.18).
 
 **ReplayGain changes the music too.** With ReplayGain on in the Eversolo's settings, any track with a ReplayGain tag is turned up or down by that amount, so it isn't bit-perfect while that happens. Measured on firmware 1.6.40: a file tagged −6 dB played 6 dB quieter, from the Library and from the file browser. Files without ReplayGain tags play untouched, and a change to the setting applies from the next track. EverSignal flags it from 1.0.18 (in beta now).
 
@@ -264,7 +264,7 @@ If one of these is not true, the badge says which one (Resampled, EQ active, Vol
 
 - **Resampled:** the rate changes on the way out (say 44.1 kHz in, 96 kHz out). Check upsampling or a fixed output rate.
 - **EQ active / DSP active:** EQ or a sound effect is changing the samples.
-- **Volume −12 dB:** digital volume below 0 dB changes the samples. Fix: volume passthrough (0 dB), only if your amp or DAC has its own volume. **Turn it down first: passthrough is full volume.**
+- **Volume −12 dB:** digital volume below 0 dB changes the samples. Fix: volume passthrough (0 dB), only if your amp or DAC has its own volume. **Turn it down first: passthrough is full volume.** Not shown on the DMP-A8 or A10's XLR/RCA outputs, where the volume is analog.
 - **DSD native:** DSD goes out as DSD, untouched.
 - **DSD → PCM:** DSD is converted to PCM. Check that output's DSD setting.
 - **MQA to DAC:** MQA goes to your DAC, for the DAC to unfold.
