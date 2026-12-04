@@ -2,13 +2,13 @@
 |---|---|
 | ![EverSignal Simple screen: a 24-bit FLAC from the library, Bit-perfect to the analog outputs, Hi-res, DR9, with the level meter under the cover](docs/screenshots/1-simple-meter-v1017.jpg) | ![Dynamic range for the whole album, measured on the Eversolo: DR, peak and loudness per track](docs/screenshots/2-detail-dr-v1017.jpg) |
 
-# EverSignal: now-playing stats for the Eversolo DMP-A6
+# EverSignal: now-playing stats for Eversolo streamers
 
-**See every bit of your music, from the file to your DAC.** A free, read-only Android app that runs right on your Eversolo DMP-A6 streamer.
+**See every bit of your music, from the file to your DAC.** A free, read-only Android app that runs right on your Eversolo streamer: the DMP-A6, DMP-A6 Master, DMP-A8, DMP-T8, DMP-T10 and Play ([full list](#what-devices-does-it-work-on)).
 
 Are you a streaming nerd? Do you check the sample rate before the song title? Ever wondered whether that 24-bit TIDAL track really reaches your DAC untouched, or what your Eversolo is quietly doing to it on the way? **This player is for you.**
 
-EverSignal is a now-playing screen for the Eversolo DMP-A6 that shows the whole signal path at a glance and tells you, in plain words, whether it's **bit-perfect**. Then it goes further: it measures how much your masters were compressed, and shows your album art the way the booklet meant it.
+EverSignal is a now-playing screen for Eversolo streamers that shows the whole signal path at a glance and tells you, in plain words, whether it's **bit-perfect**. Then it goes further: it measures how much your masters were compressed, and shows your album art the way the booklet meant it.
 
 - **Bit-perfect verdict and signal path:** Source → Processing → Output → Port, with the step that changes your music shown in amber.
 - **Dynamic Range:** DR, peak and loudness per track and per album, measured on the Eversolo itself, with the same numbers as foobar's DR Meter.
@@ -135,11 +135,15 @@ Tap **Detail**, then swipe left or right through five pages (six on firmware 1.6
 
 ### Level: is it too hot, and are both channels there?
 
-New in 1.0.17, on Eversolo firmware 1.6.40 or newer. The meter under the cover shows the left and right levels as the music plays, the peak, and **HOT** when the output hits the top of the scale. Tap it, or swipe to Detail page 6, for the full Level page: the peak, how many times it hit the top, the left/right balance for this track (with a note when one side is lower), and a spectrum of the left channel.
+**Needs Eversolo firmware 1.6.40 or newer** (a public beta as of December 2026). On older firmware the player doesn't report levels, so the meter doesn't appear. Check yours in Settings › About.
 
-It's a debugging meter: it shows what the player itself reports, and it only asks while it's on screen. On older firmware the player doesn't report levels, so the meter simply doesn't appear.
+New in 1.0.17. The meter under the cover shows the left and right levels as the music plays, the peak, and **HOT** when the output hits the top of the scale. Tap it, or swipe to Detail page 6, for the full Level page: the peak, how many times it hit the top, the left/right balance for this track (with a note when one side is lower), and a spectrum of the left channel.
 
-**It reads after the EQ.** Checked with test tones on firmware 1.6.40: with the Eversolo's EQ boosting 1 kHz by 6 dB, the meter followed the EQ curve. So when an EQ boost pushes the output to the top, HOT shows it. The fix is **EQ GAIN**, just above Graphic EQ on the Eversolo's EQ page: it lowers everything before the EQ bands, and it doesn't move on its own when you boost.
+It's a debugging meter: it shows what the player itself reports, and it only asks while it's on screen.
+
+**It reads after the EQ.** Checked with test tones on firmware 1.6.40: with the Eversolo's EQ boosting 1 kHz by 6 dB, the meter followed the EQ curve. So when an EQ boost pushes the output to the top, HOT shows it. The fix is **EQ GAIN**, just above Graphic EQ on the Eversolo's EQ page: it lowers everything before the EQ bands, and it doesn't move on its own when you boost. A brand-new EQ preset starts at EQ GAIN −5 dB, which is built-in headroom; set it to 0 and a boost can reach the top.
+
+**Room correction counts too, and the volume doesn't.** The meter also reads after room correction (which can set left and right differently, so their HOT counts can differ). It reads **before** the volume control: at −6 dB on the Eversolo's volume, the test tones read exactly the same as at 0 dB. So turning the volume down never clears HOT. Only EQ GAIN, the EQ itself, room correction or a quieter master does.
 
 **▶ The meter in action (12 seconds):**
 
@@ -164,6 +168,8 @@ New in 1.0.13. On Detail page 2 (Track & file), tap **Measure track** or **Measu
 **Checked, track by track.** On the same file it matches foobar's DR Meter. And a download of Agnes Obel's *Aventine (Deluxe Edition)* matched the CD in the [dr.loudness-war.info](https://dr.loudness-war.info/album/view/75205) database on all 22 tracks, DR6 to DR13, measured by someone else on their own copy with a different meter. That database is also a good place to look up which edition of an album is the least squashed.
 
 Measured once, remembered: the next time you play that album, its DR is just there, and the track's DR shows on the Simple screen too. It only reads your own files (not streams or apps), only when you tap Measure, and your music keeps playing while it works. Thanks to Pierre C. for the idea.
+
+**What it can't measure:** Apple Lossless (ALAC). The Eversolo doesn't give apps a way to decode it, so a real ALAC rip and a test file both come back as unreadable. FLAC and WAV measure fine. DSD files and Dolby (E-AC-3) tracks can't be measured either.
 
 | One album, from DR6 to DR13: every track stops at -1.0 dB | The track's DR on the Simple screen |
 |---|---|
@@ -249,6 +255,8 @@ The badge says **Bit-perfect** only when all of these are true:
 - PCM goes out at the source's own sample rate (no resampling)
 - EQ and DSP are off
 - The volume is at 0 dB or locked, because digital volume changes the samples. (That's why volume passthrough is recommended, but ONLY if your DAC, preamp or amp controls the volume after the Eversolo. Passthrough sends full volume, so turn your amp down first.)
+
+**ReplayGain changes the music too.** With ReplayGain on in the Eversolo's settings, any track with a ReplayGain tag is turned up or down by that amount, so it isn't bit-perfect while that happens. Measured on firmware 1.6.40: a file tagged −6 dB played 6 dB quieter, from the Library and from the file browser. Files without ReplayGain tags play untouched, and a change to the setting applies from the next track. EverSignal flags it from 1.0.18 (in beta now).
 
 If one of these is not true, the badge says which one (Resampled, EQ active, Volume −12 dB). What it can't check: the output bit depth (the DMP-A6 never reports it), and anything after the Eversolo's output, like the DAC or amp it feeds.
 
