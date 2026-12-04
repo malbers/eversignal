@@ -139,7 +139,7 @@ Tap **Detail**, then swipe left or right through five pages (six on firmware 1.6
 
 New in 1.0.17. The meter under the cover shows the left and right levels as the music plays, the peak, and **HOT** when the output hits the top of the scale. Tap it, or swipe to Detail page 6, for the full Level page: the peak, how many times it hit the top, the left/right balance for this track (with a note when one side is lower), and a spectrum of the left channel.
 
-It's a debugging meter: it shows what the player itself reports, and it only asks while it's on screen.
+It's a debugging meter: it shows what the player itself reports, and it only asks while it's on screen. It's calibrated on the DMP-A6 with test tones: **HOT lights at about −2 dBFS** and up. Readings on the DMP-A8 Gen 2 are under investigation.
 
 **It reads after the EQ.** Checked with test tones on firmware 1.6.40: with the Eversolo's EQ boosting 1 kHz by 6 dB, the meter followed the EQ curve. So when an EQ boost pushes the output to the top, HOT shows it. The fix is **EQ GAIN**, just above Graphic EQ on the Eversolo's EQ page: it lowers everything before the EQ bands, and it doesn't move on its own when you boost. A brand-new EQ preset starts at EQ GAIN −5 dB, which is built-in headroom; set it to 0 and a boost can reach the top.
 
@@ -194,6 +194,8 @@ Tap the cover to see every picture for the album, booklet scans included, full s
 **Lyrics:** if a track has an `.lrc` file with the same name next to it, a **LYRICS** button appears in Full-Screen Album Mode and shows the words big, in time with the music. Thanks to Pierre C.
 
 **No .lrc file? Fetch them.** Tap **LYRICS**, then **Fetch lyrics**, and EverSignal looks the song up on [LRCLIB](https://lrclib.net), a free, open lyrics library, with synced lyrics when they exist. It works for streams too. For your own files it searches by the title and artist stored in the file, so a file name like "01.Run-Around-Blues Traveler" doesn't get in the way; with no tags it leaves off the track number and uses the artist folder. Synced lyrics win over plain text. Fetched lyrics stay in EverSignal's own storage, so next time they're just there. Only your tap sends anything: the song's artist, title, album and length.
+
+**Keep them with your music.** Tap **SAVE LYRICS** next to **COVER** and EverSignal saves the lyrics as an `.lrc` file in **Download › EverSignal › Lyrics**, named after the song. A box tells you where it went and which album folder to copy it into, so it sits next to the song for good. SACD ISOs and CUE albums get one file per song, and lyrics without timings are saved as plain text (`.txt`). EverSignal never writes into your music folders itself: copying the file over is yours to do. From 1.0.18. Thanks to Pierre C.
 
 ![Lyrics in Full-Screen Album Mode](docs/screenshots/4-fullscreen-lyrics.jpg)
 
@@ -254,9 +256,9 @@ The badge says **Bit-perfect** only when all of these are true:
 
 - PCM goes out at the source's own sample rate (no resampling)
 - EQ and DSP are off
-- The volume is at 0 dB or locked, because digital volume changes the samples. (That's why volume passthrough is recommended, but ONLY if your DAC, preamp or amp controls the volume after the Eversolo. Passthrough sends full volume, so turn your amp down first.)
+- The volume is at 0 dB or locked, because digital volume changes the samples. (That's why volume passthrough is recommended, but ONLY if your DAC, preamp or amp controls the volume after the Eversolo. Passthrough sends full volume, so turn your amp down first.) **Except on the DMP-A8 and DMP-A10's XLR/RCA outputs:** there the volume is analog, set after the DAC ([Eversolo](https://www.eversolo.com/en/products/a8gen2)), so it doesn't change the samples and EverSignal doesn't count it (from 1.0.18).
 
-**ReplayGain changes the music too.** With ReplayGain on in the Eversolo's settings, any track with a ReplayGain tag is turned up or down by that amount, so it isn't bit-perfect while that happens. Measured on firmware 1.6.40: a file tagged −6 dB played 6 dB quieter, from the Library and from the file browser. Files without ReplayGain tags play untouched, and a change to the setting applies from the next track. EverSignal flags it from 1.0.18 (in beta now).
+**ReplayGain changes the music too.** With ReplayGain on in the Eversolo's settings, any track with a ReplayGain tag is turned up or down by that amount, so it isn't bit-perfect while that happens. Measured on firmware 1.6.40: a file tagged −6 dB played 6 dB quieter, from the Library and from the file browser. Files without ReplayGain tags play untouched, and a change to the setting applies from the next track. EverSignal flags it from 1.0.18 ("ReplayGain −6 dB" instead of Bit-perfect).
 
 If one of these is not true, the badge says which one (Resampled, EQ active, Volume −12 dB). What it can't check: the output bit depth (the DMP-A6 never reports it), and anything after the Eversolo's output, like the DAC or amp it feeds.
 
@@ -264,7 +266,10 @@ If one of these is not true, the badge says which one (Resampled, EQ active, Vol
 
 - **Resampled:** the rate changes on the way out (say 44.1 kHz in, 96 kHz out). Check upsampling or a fixed output rate.
 - **EQ active / DSP active:** EQ or a sound effect is changing the samples.
-- **Volume −12 dB:** digital volume below 0 dB changes the samples. Fix: volume passthrough (0 dB), only if your amp or DAC has its own volume. **Turn it down first: passthrough is full volume.**
+- **Volume −12 dB:** digital volume below 0 dB changes the samples. Fix: volume passthrough (0 dB), only if your amp or DAC has its own volume. **Turn it down first: passthrough is full volume.** Not shown on the DMP-A8 or A10's XLR/RCA outputs, where the volume is analog.
+- **The lock next to the volume:** yellow and closed when volume passthrough is on, grey and open when it's off. Detail spells it out ("Passthrough On (0 dB)"). From 1.0.18.
+- **ReplayGain −6 dB:** ReplayGain is on and this track carries a tag, so the player turns it up or down. From 1.0.18.
+- **2 ch · downmix:** a 5.1 or 7.1 file playing out XLR/RCA, optical or coax leaves as stereo. Shown in the OUTPUT box. From 1.0.18.
 - **DSD native:** DSD goes out as DSD, untouched.
 - **DSD → PCM:** DSD is converted to PCM. Check that output's DSD setting.
 - **MQA to DAC:** MQA goes to your DAC, for the DAC to unfold.
@@ -278,13 +283,13 @@ If one of these is not true, the badge says which one (Resampled, EQ active, Vol
 
 ## What it never does
 
-- **Never touches your music.** No settings changed, no library or tag edits, nothing in your music folders written, moved or deleted. The only files it writes are its own, in **Download › EverSignal**: the DR logs you save and a backup of your DR results.
+- **Never touches your music.** No settings changed, no library or tag edits, nothing in your music folders written, moved or deleted. The only files it writes are its own, in **Download › EverSignal**: the DR logs you save, a backup of your DR results, and the lyrics you save.
 - **Reads only what the music needs (from 1.0.12):** with your OK, it reads the image files and lyrics files in the playing track's album folder (and one folder up for multi-disc sets), plus the art inside the playing file. Nothing else on your drive, and it never changes or deletes anything. Say no and EverSignal works as before.
 - **Only does what you tap:** play/pause, next, previous, jumping to a spot in the song (tap the progress bar or a lyric line), VU meters, fetching lyrics, and opening the EQ app. Switching EQ on or off is yours to do, in the Eversolo's own screen. The one thing it asks without a tap is the level meter's reading, and only while the meter is on screen.
 - **Measures DR only when you tap Measure:** it reads the music files in the playing album's folder, nothing else, and never changes them.
 - **Stores almost nothing:** today's listening totals, your settings, the last update check, the DR results you measured, and lyrics you fetched. All in its own app storage.
 - **Talks only to your Eversolo.** Three exceptions: album covers load from the streaming service; once a day it asks GitHub if there's a new version (that check sends nothing about you); and when you tap **Fetch lyrics**, it asks [LRCLIB](https://lrclib.net) for that one song, sending only its artist, title, album and length. Nothing is sent unless you tap.
-- **Never installs by itself:** tap the **Update** pill and it saves the new APK to **Download**. That's it.
+- **Never installs by itself:** tap the **Update** pill (or **Check for updates** in Settings) and it downloads the new version, then Android asks you to confirm the install. Nothing updates without your tap.
 - **Feedback goes through your phone:** the QR code opens the form on your phone, filled in with model, firmware, version and screen size. Never your network address, MAC or device ID.
 - **No accounts, no analytics, no Google services.**
 - **Blur before you share:** the **Device** page shows your network address, MACs and device ID. Streaming links never show their signed part.
@@ -356,11 +361,11 @@ An APK with a different signer did not come from here.
 
 **Three ways to get a new version:** the **Update** pill under the cover (shows up by itself when a new version is out), the **gear › Check for updates** (right now), or download the APK yourself and install it like the first time (Options A to C above). Your settings stay.
 
-From 1.0.1 on, EverSignal checks for a new version once a day. When one is out, tap **Update … · Download** under the cover. It saves the APK to **Download**. Then open **Files › Storage › Download**, tap the APK, and choose **Update**. Your settings stay. If you're on 1.0.0, install 1.0.1 by hand once, the same way you installed 1.0.0.
+From 1.0.1 on, EverSignal checks for a new version once a day. When one is out, tap **Update** under the cover. From 1.0.14 it downloads and installs the new version itself: the first time, Android asks you to allow EverSignal to install apps, then you confirm **Update**. Your settings stay. If you're on 1.0.0, install 1.0.1 by hand once, the same way you installed 1.0.0.
 
 From 1.0.10, tapping the Update pill shows what's new in that version first, then **Download**. After you update, EverSignal shows what's new once when you open it.
 
-**Want the update right now?** Tap the **gear**, then **Check for updates**. (On 1.0.9 or earlier: long-press **EverSignal** in Apps, choose **Clear data**, then open the app. It checks again straight away and the **Update** pill shows up. Clearing data only resets EverSignal itself: Simple or Detail, Stay in front, and today's listening stats. Nothing on your player changes.)
+**Want the update right now?** Tap the **gear**, then **Check for updates**. From 1.0.18 it downloads and installs right there, the same way the Update pill does. (On 1.0.9 or earlier: long-press **EverSignal** in Apps, choose **Clear data**, then open the app. It checks again straight away and the **Update** pill shows up. Clearing data only resets EverSignal itself: Simple or Detail, Stay in front, and today's listening stats. Nothing on your player changes.)
 
 ### Beta builds
 
@@ -369,6 +374,18 @@ Want new features a few days early? Tap the **gear** and switch on **Beta update
 Betas are real releases, signed with the same key, but newer and less tested. If something looks wrong, the feedback page (gear › Send feedback) is the fastest way to tell me.
 
 ## What's new
+
+**1.0.18** (4 December 2026)
+- **HOT now tells you why!** We measured it: the level meter reads after the Eversolo's EQ. So when a track hits the top while EQ is on, the Level page says so and points you at EQ GAIN, the setting that gives you headroom. Thanks to Rich P. for asking where the meter reads.
+- **DMP-A8 and A10 owners: the volume verdict is right now!** On the A8 and A10 the XLR/RCA volume is analog, set after the DAC, so turning it down doesn't change the samples. EverSignal no longer says "Volume −20 dB" or tells you to use passthrough there: it shows the real verdict, with "analog volume" under it. USB, optical, coax and HDMI are unchanged. Thanks to Rich P. and Nuno B.
+- **Install from Settings!** Check for updates now installs the new version right there, the same way the update pill does. No more hunting for the file in Download.
+- **5.1 on a stereo output, spelled out!** When a 5.1 or 7.1 file plays out XLR/RCA, optical or coax, the OUTPUT box now says "2 ch · downmix", so you can see at a glance it leaves as stereo. Thanks to Pierre C.
+- **Save lyrics!** Lyrics you fetched can now be saved as an .lrc file: tap SAVE LYRICS next to COVER. It goes to Download › EverSignal › Lyrics, named after the song, so you can copy it next to the song and keep it with your music. A box tells you where it went and which album folder to copy it into. SACD ISOs and CUE albums get one file per song, and lyrics without timings are saved as plain text (.txt). If a song only has untimed lyrics, full screen now says so. EverSignal still never writes into your music folders itself. Thanks to Pierre C.
+- **ReplayGain, caught!** With ReplayGain on, the Eversolo turns tagged tracks up or down, so they aren't bit-perfect. EverSignal now says so ("ReplayGain −6 dB") instead of Bit-perfect. Files without ReplayGain tags are untouched. Thanks to a viewer for asking.
+- **Passthrough at a glance!** The lock next to the volume is now always there: yellow and closed when Passthrough is on, grey and open when it's off. Detail spells it out ("Passthrough On (0 dB)").
+- **Fetch lyrics finds more!** If nothing turns up, EverSignal tries the song title on its own as a last step, keeping only a match by the same artist. Thanks to Pierre C. for the tip.
+- **Don't see the level meter?** It needs Eversolo firmware 1.6.40 or newer, a public beta right now. On older firmware the player doesn't report levels, so the meter stays hidden. Check your firmware in Settings › About. Thanks to an owner for asking.
+- **Smaller fixes:** Apple Lossless (ALAC) files now say plainly that this player can't decode them for dynamic range. The HOT note now points to EQ GAIN inside your EQ preset. The HOT count no longer runs away on a loud passage that sits right at the top: a new HOT counts only after the level drops back a step. The meter is calibrated on the DMP-A6; readings on the DMP-A8 Gen 2 are under investigation.
 
 **1.0.17** (2 December 2026)
 - **Level meter!** A debugging meter under the cover: see how hot the output is, whether it hit the top of the scale (HOT), and whether both channels are alive. Tap it for the Level page: peak, how often it hit the top, left/right balance with a plain-words note when one side is lower, and the spectrum (left channel). Needs Eversolo firmware 1.6.40 or newer; on older firmware nothing changes.

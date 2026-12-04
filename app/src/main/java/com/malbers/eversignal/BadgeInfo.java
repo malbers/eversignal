@@ -30,6 +30,9 @@ final class BadgeInfo {
                 l.add("•  Volume at 0 dB or locked (volume passthrough on)");
                 // passthrough is full output level: never mention it without the warning
                 warn(l);
+                // 1.0.18: on an A8/A10 analog output Bit-perfect can show below 0 dB, so say why
+                if (t.analogVolume && !t.volumeOk && !t.volumeLocked)
+                    l.add(ANALOG_VOLUME_LINE.replace("%v", t.volume == null ? "lowered" : t.volume.replace("-", "−")));
                 break;
             case RESAMPLED:
                 if ("Converted to DSD".equals(t.badgeText)) {
@@ -44,7 +47,10 @@ final class BadgeInfo {
                 checklist(l, t);
                 break;
             case EQ_ACTIVE:
-                l.add((t.eqApplied() ? "EQ active" : t.style && !t.dsp ? "Sound style on" : "DSP active") + ": a sound effect is changing the samples.");
+                if (!t.eqApplied() && !t.style && !t.dsp && t.replayGainApplied())   // 1.0.18-beta.3 (B4)
+                    l.add(t.replayGainText() + ": the player is changing this track's level from its ReplayGain tag.");
+                else
+                    l.add((t.eqApplied() ? "EQ active" : t.style && !t.dsp ? "Sound style on" : "DSP active") + ": a sound effect is changing the samples.");
                 if (note != null) l.add(note);
                 checklist(l, t);
                 break;
@@ -149,10 +155,16 @@ final class BadgeInfo {
             // after changing to another output. Reported to Eversolo (feedback list B12).
             ? "•  Fix: set the sound style (EVS) to off. On HDMI the Eversolo won't let you: switch to another output, turn EVS off, then switch back"
             : "•  Fix: set the sound style (EVS) to off");
+        // 1.0.18-beta.3 (B4): ReplayGain only acts on files with a ReplayGain tag, from the next track on (measured 12/03)
+        if (t.replayGainApplied()) l.add("•  Fix: turn ReplayGain off in the Eversolo's settings (it applies from the next track)");
     }
 
     /** Drawn in the warning colour by ScreenView.drawInfo (one sentence; the panel wraps it). */
     static final String WARN = "    WARNING: only if your amp or DAC sets the volume. Turn it down first: passthrough is full volume.";
+
+    /** 1.0.18: the DMP-A8 / A10 XLR/RCA volume line (%v = the player's volume text). */
+    static final String ANALOG_VOLUME_LINE = "•  Volume %v: on the DMP-A8 and A10 the XLR/RCA volume is analog, set after the DAC, so it "
+        + "doesn't change the samples (per Eversolo).";
 
     /** Passthrough is full output level: every line that mentions it is followed by this warning. */
     private static void warn(List<String> l) {
@@ -160,11 +172,18 @@ final class BadgeInfo {
     }
 
     private static void volumeLine(List<String> l, Track t) {
-        if (t.volumeOk) {
-            l.add("•  OK: volume at 0 dB (passthrough)");
+        // 1.0.18-beta.3 (B5): volumeData.isLock is the Passthrough flag (measured 12/03), so name it
+        if (t.volumeLocked) {
+            l.add("•  OK: Passthrough " + t.passthroughText());
             warn(l);
+        } else if (t.volumeOk) {
+            l.add("•  OK: volume at 0 dB (Passthrough Off)");
+            warn(l);
+        } else if (t.analogVolume) {
+            // 1.0.18 (Rich P., Nuno B.): no passthrough advice where the volume is analog; the line says why
+            l.add(ANALOG_VOLUME_LINE.replace("%v", t.volume == null ? "lowered" : t.volume.replace("-", "−")));
         } else {
-            l.add("•  Fix: turn on volume passthrough (0 dB) and use your amp's volume");
+            l.add("•  Fix: Passthrough " + t.passthroughText() + ": turn on volume passthrough and use your amp's volume");
             // passthrough is full output level: never suggest it without the warning
             warn(l);
         }

@@ -67,6 +67,7 @@ public final class ScreenView extends View {
         void cancelDr();
         void exportDr();
         void fetchLyrics();   // 1.0.16-beta.7: ask LRCLIB for the playing track's lyrics (only on tap)
+        void saveLyrics();    // 1.0.18-beta.2 (Pierre C.): fetched lyrics → Download/EverSignal/Lyrics (only on tap)
     }
 
     // 1.0.12: full-screen album art viewer. Flips on its own every SLIDE_MS; a swipe steps; a tap or Back closes.
@@ -108,6 +109,9 @@ public final class ScreenView extends View {
     static final int FETCH_NONE = 0, FETCH_READY = 1, FETCH_BUSY = 2, FETCH_NOT_FOUND = 3, FETCH_FAILED = 4;
     private int lyricsFetch;
     public void setLyricsFetch(int state) { lyricsFetch = state; invalidate(); }
+    /** 1.0.18-beta.2: the shown lyrics were fetched (not an .lrc next to the song), so SAVE LYRICS is offered. */
+    private boolean lyricsSavable;
+    public void setLyricsSavable(boolean on) { lyricsSavable = on; invalidate(); }
 
     /** 1.0.12: pictures the playing album has (0 = unknown); more than one puts a "+N" hint on the Simple cover. */
     private int artCount;
@@ -339,6 +343,8 @@ public final class ScreenView extends View {
         if (viewer != null) {
             drawViewer(c, sn);
             long now = System.currentTimeMillis();
+            // 1.0.18-beta.3 (B1): the Save lyrics dialog (any message) draws over the viewer; it returned before this
+            if (info != null && now < infoUntil) drawInfo(c);
             if (toast != null && now < toastUntil) drawToast(c);
             // 1.0.13.1: vsync frames only while the label fades or the title scrolls (a 33 ms timer stuttered)
             if (vAnim) postInvalidateOnAnimation(); else postInvalidateDelayed(250);
@@ -394,10 +400,12 @@ public final class ScreenView extends View {
         drawEq(c, x, NAV_Y, EQ_W, t.eq);
         if (t.volume != null) {
             float volW = measure(t.volume, 20, mono500);
-            float lockW = t.volumeLocked ? 18 : 0;
+            // 1.0.18-beta.3 (B5, Michael): the lock always shows; amber + closed = Passthrough on, grey + open = off
+            float lockW = 18;
             x -= 12 + volW + lockW;
             text(c, t.volume, x, NAV_Y + 29, 20, mono500, 0xD9FFFFFF, volW + 2);
-            if (t.volumeLocked) drawLock(c, x + volW + 6, NAV_Y + 15, 0xB3FFFFFF);
+            if (t.volumeLocked) drawLock(c, x + volW + 6, NAV_Y + 15, AMBER);
+            else drawLockOpen(c, x + volW + 6, NAV_Y + 15, 0x73FFFFFF);
         }
         return x;
     }
@@ -619,9 +627,18 @@ public final class ScreenView extends View {
         String bt = m.balanceText();
         text(c, bt, rx, 353, 15, mono500, warn ? AMBER : LIGHT, 288);
         String note = m.balanceNote();
+        float y = 375;
         if (note != null) {
-            float y = 375;
             for (String line : wrap(note, 14, hanken400, 288)) {
+                text(c, line, rx, y, 14, hanken400, AMBER, 288);
+                y += 18;
+            }
+            y += 8;
+        }
+        // 1.0.18-beta.1: HOT with the EQ really applied → point at EQ GAIN (the meter reads after the EQ)
+        String hotEq = m.hotNote(t.eqApplied());
+        if (hotEq != null) {
+            for (String line : wrap(hotEq, 14, hanken400, 288)) {
                 text(c, line, rx, y, 14, hanken400, AMBER, 288);
                 y += 18;
             }
@@ -776,6 +793,9 @@ public final class ScreenView extends View {
         if (t.styleKnown) lines.add(t.style ? "EVS on" : "EVS off");
         String lead = t.eqApplied() ? "EQ on" : t.style ? "EVS on" : t.dsp ? "DSP on" : t.sub ? "Sub on" : null;
         if (lead != null && lines.remove(lead)) lines.add(0, lead);
+        // 1.0.18-beta.3 (B4): ReplayGain only appears when it really applies; it leads unless the EQ does
+        if (t.replayGainApplied()) lines.add(lead != null && lead.startsWith("EQ on") ? 1 : 0, t.replayGainText());
+        while (lines.size() > 4) lines.remove(lines.size() - 1);   // the box holds four lines
         lines.add(0, "PROCESSING");
         return lines.toArray(new String[0]);
     }
@@ -801,7 +821,7 @@ public final class ScreenView extends View {
             {"SOURCE", src, s1, s2},
             t.externalApp ? new String[]{"PROCESSING", "Android", t.eosOn() ? "EOS on" : t.eosOffMaybe() ? Track.EOS_192_SHORT : "", ""}
                 : processing(t),
-            {"OUTPUT", out, o1, ""},
+            {"OUTPUT", out, o1, t.downmixShort()},   // 1.0.18: "2 ch · downmix" for 5.1/7.1 out a stereo-only port
             {"PORT", t.iface == null ? "…" : t.iface, t.iface != null && t.analogPort() ? "analog out" : "", ""},
         };
     }
@@ -1019,7 +1039,7 @@ public final class ScreenView extends View {
             {"SOURCE", src, s1, s2},
             t.externalApp ? new String[]{"PROCESSING", "Android", t.eosOn() ? "EOS on" : t.eosOffMaybe() ? Track.EOS_192_SHORT : "", ""}
                 : new String[]{"PROCESSING", t.eq ? (t.eqApplied() ? "EQ on" : "EQ skipped") : "EQ off", t.dsp ? "DSP on" : "DSP off", t.sub ? "Sub on" : "Sub off"},
-            {"OUTPUT", out, o1, ""},
+            {"OUTPUT", out, o1, t.downmixShort()},   // 1.0.18: "2 ch · downmix" for 5.1/7.1 out a stereo-only port
             {"PORT", t.iface == null ? "…" : t.iface, t.iface == null ? "" : (t.analogPort() ? "analog out" : "digital out"), ""},
         };
     }
@@ -1099,6 +1119,7 @@ public final class ScreenView extends View {
         if (t.badgeNote != null && !t.badgeNote.isEmpty() && !lines.isEmpty() && !lines.contains(t.badgeNote)) lines.add(1, t.badgeNote);
         lines.add(TAP_TO_CLOSE);
         info = lines.toArray(new String[0]);
+        infoOk = false;
         infoUntil = Long.MAX_VALUE;     // 1.0.16-beta.6 (Pierre C.): stays until tapped, no timer
         invalidate();
     }
@@ -1110,14 +1131,17 @@ public final class ScreenView extends View {
         float w = 820, lh = 28, maxW = w - 48;
         // 1.0.6: long lines word-wrap (continuations keep the line's indent) instead of shrinking to fit
         java.util.List<Object[]> rows = new java.util.ArrayList<>();   // {text, size, typeface, colour}
-        for (int i = 0; i < info.length; i++) {
-            boolean head = i == 0, last = i == info.length - 1, warn = BadgeInfo.WARN.equals(info[i]);
+        // 1.0.18-beta.3 (B1, Michael): a message gets an OK button instead of the "Tap anywhere to close." line
+        int shown = infoOk && info.length > 1 && TAP_TO_CLOSE.equals(info[info.length - 1]) ? info.length - 1 : info.length;
+        for (int i = 0; i < shown; i++) {
+            boolean head = i == 0, last = !infoOk && i == info.length - 1, warn = BadgeInfo.WARN.equals(info[i]);
             float size = head ? 19 : 17;
             Typeface tf = head || warn ? hanken600 : hanken400;
             int col = warn ? WARN_RED : last ? 0x99FFFFFF : head ? Color.WHITE : 0xD9FFFFFF;
             for (String r : wrap(info[i], size, tf, maxW)) rows.add(new Object[]{r, size, tf, col});
         }
-        float h = 30 + rows.size() * lh, x = (vw - w) / 2f, y = Math.max(8, (480 - h) / 2f);
+        float okH = infoOk ? 58 : 0;
+        float h = 30 + rows.size() * lh + okH, x = (vw - w) / 2f, y = Math.max(8, (480 - h) / 2f);
         p.reset(); p.setColor(0xB3000000);
         c.drawRect(X(0), Y(0), X(vw), Y(480), p);
         roundRect(c, x, y, w, h, 14, 0xFF1B1A19);
@@ -1125,6 +1149,11 @@ public final class ScreenView extends View {
         for (int i = 0; i < rows.size(); i++) {
             Object[] r = rows.get(i);
             fitText(c, (String) r[0], x + 24, y + 32 + i * lh, (Float) r[1], (Typeface) r[2], (Integer) r[3], maxW);
+        }
+        if (infoOk) {   // tapping anywhere still closes it; the button says so
+            float bw = 120, bh = 40, bx = x + w - 24 - bw, by = y + h - 18 - bh;
+            roundRect(c, bx, by, bw, bh, bh / 2, ACCENT);
+            drawCentered(c, "OK", bx, by, bw, bh, 18, hanken600, 0xFF0B0A0A);
         }
         hits.add(new Object[]{new RectF(0, 0, getWidth(), getHeight()), (Runnable) () -> { info = null; invalidate(); }});
     }
@@ -1480,7 +1509,7 @@ public final class ScreenView extends View {
         ry = divider(c, ix, ry, iw);
         ry = row1(c, "Volume", t.volume, ix, ry, iw);
         ry = row1(c, "Mute", t.mute ? "On" : "Off", ix, ry, iw);
-        row1(c, "Volume lock", t.volumeLocked ? "Locked" : "Off", ix, ry, iw);
+        row1(c, "Passthrough", t.passthroughText(), ix, ry, iw);   // 1.0.18-beta.3 (B5): isLock is the Passthrough flag
     }
 
     private void drawDevice(Canvas c, Poller.Device d, float x, float y, float w, float h) {
@@ -1992,18 +2021,21 @@ public final class ScreenView extends View {
     }
 
     static final String TAP_TO_CLOSE = "Tap anywhere to close.";
+    static final String UNTIMED_NOTE = "These lyrics aren't timed, so they don't follow the song.";
 
     private void showInfoLines(String[] lines) {
         // 1.0.16-beta.6 (Pierre C.): no timer, the panel stays until tapped (or Back); the dim last line says so
         String[] l = java.util.Arrays.copyOf(lines, lines.length + 1);
         l[lines.length] = TAP_TO_CLOSE;
         info = l;
+        infoOk = false;
         infoUntil = Long.MAX_VALUE;
         invalidate();
     }
 
     /** 1.0.16-beta.6 (Pierre C.): a message that stays until tapped, e.g. where the DR log was saved (a 5 s toast was too short for long paths). */
-    public void showMessage(String... lines) { showInfoLines(lines); }
+    public void showMessage(String... lines) { showInfoLines(lines); infoOk = true; }   // 1.0.18-beta.3 (B1): with an OK button
+    private boolean infoOk;
 
     // ---- page 2: Track & file
     private List<Section> trackPage(Poller.Snapshot sn) {
@@ -2403,6 +2435,16 @@ public final class ScreenView extends View {
             roundRect(c, 20, 20, bw, 34, 17, 0xA6000000); strokeRect(c, 20, 20, bw, 34, 17, 0x59FFFFFF, 1);
             drawCentered(c, btn, 20, 20, bw, 34, 14, hanken600, LIGHT);
             if (live) hit(20, 20, bw, 34, () -> { lyricsOn = !lyricsOn; lyrSeekAt = System.currentTimeMillis(); lyrBrowsing = false; lyrGlideAt = 0; invalidate(); });
+            // 1.0.18-beta.2 (Pierre C. / Michael, "this track only"): fetched lyrics can be saved as an .lrc in Download
+            // 1.0.18-beta.5 (Michael 2026-12-03: "always show the Save lyrics, it's odd to disappear and clunky"): it stays
+            // up next to COVER whenever the shown lyrics can be saved; one tap saves. (beta.2-4 faded it like the seek bar.)
+            if (lyricsShown && lyrics != null && lyricsSavable) {
+                String sv = "SAVE LYRICS";
+                float sx = 20 + bw + 10, sw = measure(sv, 14, hanken600) + 28;
+                roundRect(c, sx, 20, sw, 34, 17, 0xA6000000); strokeRect(c, sx, 20, sw, 34, 17, 0x59FFFFFF, 1);
+                drawCentered(c, sv, sx, 20, sw, 34, 14, hanken600, LIGHT);
+                if (live) hit(sx, 20, sw, 34, () -> actions.saveLyrics());
+            }
         }
 
         // 1.0.13.1: "3 / 12 · Scan/03.jpg" moved OFF the picture into the dot row (Václav H. 2026-11-23: the top label
@@ -2712,6 +2754,9 @@ public final class ScreenView extends View {
                 lineHit(i, cx, y, w, lh[i]);
             }
         } else {
+            // 1.0.18-beta.4 (B9, Michael's Dorian (Daniel Matz Rework): LRCLIB only has untimed text) say why it doesn't follow
+            drawCentered(c, UNTIMED_NOTE, cx, bottom - 26, w, 26, 16, hanken500, 0x80FFFFFF);
+            bottom -= 34;
             float frac = t.durationMs > 0 ? Math.min(1f, pos / (float) t.durationMs) : 0f;
             int n = lyrics.lines.size(), rows = (int) ((bottom - top) / 34);
             int first = Math.max(0, Math.min(n - rows, Math.round(frac * n) - rows / 2));
@@ -2808,6 +2853,15 @@ public final class ScreenView extends View {
     private void drawLock(Canvas c, float x, float y, int col) {
         p.reset(); p.setAntiAlias(true); p.setColor(col); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.6f * s);
         c.drawArc(new RectF(X(x + 2.5f), Y(y), X(x + 9.5f), Y(y + 9)), 180, 180, false, p);
+        p.setStyle(Paint.Style.FILL);
+        c.drawRoundRect(new RectF(X(x), Y(y + 5), X(x + 12), Y(y + 13)), 1.5f * s, 1.5f * s, p);
+    }
+
+    /** 1.0.18-beta.3: the same lock with its shackle lifted and swung open (Passthrough off). */
+    private void drawLockOpen(Canvas c, float x, float y, int col) {
+        p.reset(); p.setAntiAlias(true); p.setColor(col); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.6f * s);
+        c.drawArc(new RectF(X(x + 5.5f), Y(y - 2.5f), X(x + 12.5f), Y(y + 6.5f)), 180, 180, false, p);
+        c.drawLine(X(x + 12.5f), Y(y + 2), X(x + 12.5f), Y(y + 5), p);
         p.setStyle(Paint.Style.FILL);
         c.drawRoundRect(new RectF(X(x), Y(y + 5), X(x + 12), Y(y + 13)), 1.5f * s, 1.5f * s, p);
     }
@@ -3061,7 +3115,9 @@ public final class ScreenView extends View {
         String cl = checkLabel != null && now < checkLabelUntil ? checkLabel : null;
         if (cl != null) postInvalidateDelayed(100);
         if (cl == null) { button(c, "Check for updates", x, y, w, BTN_STROKE, LIGHT, live ? actions::checkUpdates : null); return; }
-        if (cl.endsWith("available")) {
+        // 1.0.18 (Michael): "Install x" after a download is tappable like "x available", so Settings installs in-app
+        // the way the Simple pill does (fix13), instead of leaving people to find the APK in Download
+        if (cl.endsWith("available") || cl.startsWith("Install ")) {
             roundRect(c, x, y, w, 44, 10, 0x1FD9B48A);
             strokeRect(c, x + 0.75f, y + 0.75f, w - 1.5f, 42.5f, 10, ACCENT, 1.5f);
             float cw = 16 + 6 + measure(cl, 15, hanken600), cx = x + (w - cw) / 2;
@@ -3423,6 +3479,7 @@ public final class ScreenView extends View {
             case MotionEvent.ACTION_MOVE: {
                 float dx = e.getX() - downX, dy = e.getY() - downY;
                 if (viewer != null) {
+                    if (info != null) return true;   // 1.0.18-beta.3: no lyric scrolling behind a dialog
                     if (lyricsScrollable() && (lyrDragging || (Math.abs(dy) > 8 * s && Math.abs(dy) > Math.abs(dx)))) {
                         lyrDragging = true;
                         lyrBrowse(lyrDownMid, -dy / s);
@@ -3448,6 +3505,9 @@ public final class ScreenView extends View {
             case MotionEvent.ACTION_UP: {
                 float dx = e.getX() - downX, dy = e.getY() - downY;
                 tapX = e.getX();
+                if (viewer != null && info != null && System.currentTimeMillis() < infoUntil) {   // 1.0.18-beta.3 (B1)
+                    lyrDragging = false; info = null; invalidate(); performClick(); return true;
+                }
                 if (viewer != null && lyrDragging) { lyrDragging = false; lyrTouchAt = System.currentTimeMillis(); return true; }
                 if (viewer != null) {   // 1.0.12: swipe steps, a button acts, any other tap closes
                     if (Math.abs(dx) > 60 * s && Math.abs(dx) > Math.abs(dy) * 1.5f) { viewerStep(dx < 0 ? 1 : -1); return true; }

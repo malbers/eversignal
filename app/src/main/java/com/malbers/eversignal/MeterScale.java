@@ -30,6 +30,9 @@ final class MeterScale {
 
     static boolean hot(int raw) { return raw >= RAW[RAW.length - 1]; }
 
+    /** 1.0.18: HOT re-arms at or below this raw value: the next meter step under 127 (-2.0 to -2.75 dBFS read 113-116, M1 12/04). */
+    static final int HOT_REARM = 116;
+
     static String peakText(int raw) {
         if (hot(raw)) return "−1 dB or above";
         double d = db(raw);

@@ -21,6 +21,22 @@ public class MeterStateTest {
         assertEquals(2, m.hotCountL());
     }
 
+    /** 1.0.18-beta.1: the meter reads AFTER the EQ (measured 2026-12-02), so HOT with EQ on points at EQ GAIN. */
+    @Test public void hotNoteOnlyWhenHotAndEqApplied() {
+        MeterState m = new MeterState();
+        m.update(0, "a", false, 79, 79, SPEC);
+        assertNull("not hot", m.hotNote(true));
+        m.update(100, "a", false, 127, 79, SPEC);
+        assertNull("hot, EQ off", m.hotNote(false));
+        String n = m.hotNote(true);
+        assertNotNull("hot, EQ on", n);
+        assertTrue(n.contains("EQ GAIN"));
+        m.update(200, "a", false, 79, 79, SPEC);
+        assertNotNull("HOT latches for the track", m.hotNote(true));
+        m.update(300, "b", false, 79, 79, SPEC);
+        assertNull("new track resets", m.hotNote(true));
+    }
+
     @Test public void holdFallsAfter1500() {
         MeterState m = new MeterState();
         m.update(0, "a", false, 127, 127, SPEC);

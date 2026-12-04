@@ -63,6 +63,9 @@ public final class Track {
     public Double outRateHz;
     public String iface, ifaceRaw;
     public boolean mqaOut, eq, dsp, sub, mute, volumeLocked, isDsdOut;
+    /** 1.0.18: deviceInfo.model ("DMP-A6" on the Gen 1 ME), and whether this output's volume is analog (A8/A10 XLR/RCA). */
+    public String model;
+    public boolean analogVolume;
     /** 1.0.14: a sound style (Voice Style, new in firmware 1.6.40) is on. The player only applies it to PCM. */
     public boolean style;
     /** 1.0.14: the player reports sound styles at all (firmware 1.6.40 and later). Older firmware: no EVS line. */
@@ -220,6 +223,12 @@ public final class Track {
         }
         t.ifaceRaw = Flat.str(s, vol + "volumeTag");
         t.iface = iface(t.ifaceRaw);
+        // 1.0.18: the DMP-A8 and A10 set the XLR/RCA volume in the analog domain (relay R-2R ladder after the DAC,
+        // eversolo.com product pages read 2026-12-04; owner reports Nuno B. 11/18, Rich P. 12/04), so their volume
+        // doesn't change the samples there. getState reports no volume type (volumeType is 1 on the A6 and on the
+        // docs' fw 1.2.22 example alike, measured 12/04), so this goes by model name, never by a field.
+        t.model = Flat.str(s, "deviceInfo.model");
+        t.analogVolume = analogVolumeModel(t.model) && !t.digitalPort();
         t.volume = Flat.str(s, vol + "display");
         t.volumeLocked = Flat.yes(s, vol + "isLock");
         t.mute = Flat.yes(s, vol + "isMute");
@@ -381,8 +390,48 @@ public final class Track {
     /** EQ switched on, but bypassed for this stream. */
     boolean eqSkipped() { return eq && !eqApplied(); }
 
+    private static final java.util.regex.Pattern RG_DB = java.util.regex.Pattern.compile("(-?\\d+(?:\\.\\d+)?)\\s*dB");
+
+    /** "Gain: -6.00 dB" → -6.0; empty or unreadable → null. */
+    static Double replayGainDb(String s) {
+        if (s == null) return null;
+        java.util.regex.Matcher m = RG_DB.matcher(s);
+        if (!m.find()) return null;
+        try { return Double.parseDouble(m.group(1)); } catch (NumberFormatException e) { return null; }
+    }
+
+    /**
+     * 1.0.18-beta.3 (B4, measured on the Gen 1, fw 1.6.40, 2026-12-03): playingMusic.replayGain is "" when the
+     * ReplayGain setting is off or the file has no ReplayGain tag, and "Gain: -6.00 dB" when the player applies it.
+     * A full getState diff showed it is the only field that changes, and the level meter dropped ~6 dB, so a non-zero
+     * value means the samples are changed and the track is not Bit-perfect (same class as the sound style, 1.0.14).
+     */
+    boolean replayGainApplied() {
+        Double db = replayGainDb(replayGain);
+        return db != null && Math.abs(db) >= 0.005;
+    }
+
+    /** "ReplayGain −6 dB", "ReplayGain −7.5 dB", "ReplayGain +3 dB". */
+    String replayGainText() {
+        Double db = replayGainDb(replayGain);
+        if (db == null) return "ReplayGain";
+        double r = Math.round(db * 10) / 10.0;
+        String n = r == Math.rint(r) ? String.valueOf((long) Math.abs(r)) : String.valueOf(Math.abs(r));
+        return "ReplayGain " + (r < 0 ? "−" : "+") + n + " dB";
+    }
+
+    /**
+     * 1.0.18-beta.3 (B5, measured 2026-12-03): volumeData.isLock is the Passthrough flag (false → true is the only
+     * change when Passthrough goes on, volume 0 dB both times). "On (0 dB)" / "Off (−6.0 dB)".
+     */
+    String passthroughText() {
+        String v = volume == null ? null : volume.replace("-", "−");
+        return (volumeLocked ? "On" : "Off") + (v == null ? "" : " (" + v + ")");
+    }
+
     void computeBadge(boolean settled) {
         boolean eq = eqApplied();   // from here on, "eq" means the EQ really changes the samples
+        boolean rg = replayGainApplied();   // 1.0.18-beta.3 (B4): ReplayGain changes the samples like a sound style
         String in = rateCompact(rateHz);
         String out = outCodec == null ? null : (isDsdCodec(outCodec) ? outCodec.replace(" ", "") : outCodec + " " + rateCompact(outRateHz));
         if (dsd && outCodec != null && isDsdCodec(outCodec)) {
@@ -415,15 +464,15 @@ public final class Track {
             badgeNote = ownPlayer ? (bitrate == null ? what : what + " · " + bitrate) : playerLabel + " · no lossless path";
         } else if (outCodec != null && outRateHz != null && rateHz != null) {
             boolean same = Math.abs(outRateHz - rateHz) < 1;
-            if (same && !eq && !dsp && !style && !volumeOk) {
+            if (same && !eq && !dsp && !style && !rg && !volumeOk && !analogVolume) {
                 badge = Badge.VOLUME; badgeText = "Volume " + (volume == null ? "lowered" : volume.replace("-", "−"));
                 badgeNote = "digital volume changes the samples";
-            } else if (same && !eq && !dsp && !style && codecUnknown) {
+            } else if (same && !eq && !dsp && !style && !rg && codecUnknown) {
                 badge = Badge.UNVERIFIED; badgeText = "No verdict";
-                badgeNote = "M4A codec not checked";
-            } else if (same && !eq && !dsp && !style) {
+                badgeNote = "M4A codec not checked" + analogVolumeNote();
+            } else if (same && !eq && !dsp && !style && !rg) {
                 badge = Badge.BIT_PERFECT; badgeText = "Bit-perfect";
-                badgeNote = in + " in = " + rateCompact(outRateHz) + " out" + (eqSkipped() ? " · EQ skipped" : "");
+                badgeNote = in + " in = " + rateCompact(outRateHz) + " out" + (eqSkipped() ? " · EQ skipped" : "") + analogVolumeNote();
             } else if (!same && !dsd && isDsdCodec(outCodec)) {
                 // 1.0.14: PCM in, DSD out (the player's DSD Conversion setting; DSD128 measured on 1.6.40, 2026-11-24).
                 // Same verdict as Resampled (the samples change), but say what actually happened.
@@ -433,7 +482,7 @@ public final class Track {
                 badge = Badge.RESAMPLED; badgeText = "Resampled";
                 badgeNote = in + " in → " + rateCompact(outRateHz) + " out";
             } else {
-                badge = Badge.EQ_ACTIVE; badgeText = eq ? "EQ active" : style && !dsp ? "Sound style on" : "DSP active";
+                badge = Badge.EQ_ACTIVE; badgeText = eq ? "EQ active" : style && !dsp ? "Sound style on" : rg && !dsp ? replayGainText() : "DSP active";
                 badgeNote = in + " in → " + rateCompact(outRateHz) + " out";
             }
         } else if (!settled) {
@@ -597,6 +646,27 @@ public final class Track {
 
     public boolean analogPort() {
         return ifaceRaw != null && ifaceRaw.toUpperCase(Locale.US).matches("XLRRCA|XLR|RCA");
+    }
+
+    /** 1.0.18: " · analog volume" when the A8/A10 volume is below 0 dB on its analog outputs. Final drops beta.5's
+     *  "(not checked)" (Michael, option B, 2026-12-04): Eversolo's own A8 Gen 2 and A10 pages state it. */
+    String analogVolumeNote() {
+        return analogVolume && !volumeOk ? " · analog volume" : "";
+    }
+
+    /** USB, I²S, optical/coax, HDMI: the samples leave as data, so any volume below 0 dB is digital. */
+    boolean digitalPort() {
+        return ifaceRaw != null && ifaceRaw.toUpperCase(Locale.US).matches("USB|IIS|I2S|SPDIF|OPT|COAX|HDMI");
+    }
+
+    /** 1.0.18: every DMP-A8 (Gen 1, Gen 2, Master Gen 2) and the DMP-A10. Not the A6 family, T8/T10 or Play. */
+    static boolean analogVolumeModel(String model) {
+        return model != null && model.toUpperCase(Locale.US).matches("(?s).*\\bA(8|10)\\b.*");
+    }
+
+    /** 1.0.18 (Michael, Pierre's 5.1): the OUTPUT node says when a multichannel source leaves as 2 channels. */
+    String downmixShort() {
+        return downmixNote().isEmpty() ? "" : "2 ch · downmix";
     }
 
     /** "Aja (1977 Original Master · Analogue Productions SACD · DSD64)" -> album "Aja" + tags. */
