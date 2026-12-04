@@ -2,13 +2,13 @@
 |---|---|
 | ![EverSignal Simple screen: a 24-bit FLAC from the library, Bit-perfect to the analog outputs, Hi-res, DR9, with the level meter under the cover](docs/screenshots/1-simple-meter-v1017.jpg) | ![Dynamic range for the whole album, measured on the Eversolo: DR, peak and loudness per track](docs/screenshots/2-detail-dr-v1017.jpg) |
 
-# EverSignal: now-playing stats for the Eversolo DMP-A6
+# EverSignal: now-playing stats for Eversolo streamers
 
-**See every bit of your music, from the file to your DAC.** A free, read-only Android app that runs right on your Eversolo DMP-A6 streamer.
+**See every bit of your music, from the file to your DAC.** A free, read-only Android app that runs right on your Eversolo streamer: the DMP-A6, DMP-A6 Master, DMP-A8, DMP-T8, DMP-T10 and Play ([full list](#what-devices-does-it-work-on)).
 
 Are you a streaming nerd? Do you check the sample rate before the song title? Ever wondered whether that 24-bit TIDAL track really reaches your DAC untouched, or what your Eversolo is quietly doing to it on the way? **This player is for you.**
 
-EverSignal is a now-playing screen for the Eversolo DMP-A6 that shows the whole signal path at a glance and tells you, in plain words, whether it's **bit-perfect**. Then it goes further: it measures how much your masters were compressed, and shows your album art the way the booklet meant it.
+EverSignal is a now-playing screen for Eversolo streamers that shows the whole signal path at a glance and tells you, in plain words, whether it's **bit-perfect**. Then it goes further: it measures how much your masters were compressed, and shows your album art the way the booklet meant it.
 
 - **Bit-perfect verdict and signal path:** Source → Processing → Output → Port, with the step that changes your music shown in amber.
 - **Dynamic Range:** DR, peak and loudness per track and per album, measured on the Eversolo itself, with the same numbers as foobar's DR Meter.
