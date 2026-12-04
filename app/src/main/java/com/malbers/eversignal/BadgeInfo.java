@@ -164,7 +164,7 @@ final class BadgeInfo {
 
     /** 1.0.18: the DMP-A8 / A10 XLR/RCA volume line (%v = the player's volume text). */
     static final String ANALOG_VOLUME_LINE = "•  Volume %v: on the DMP-A8 and A10 the XLR/RCA volume is analog, set after the DAC, so it "
-        + "shouldn't change the samples. Not yet checked by measurement.";
+        + "doesn't change the samples (per Eversolo).";
 
     /** Passthrough is full output level: every line that mentions it is followed by this warning. */
     private static void warn(List<String> l) {

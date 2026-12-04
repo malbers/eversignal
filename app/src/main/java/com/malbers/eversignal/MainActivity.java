@@ -837,7 +837,8 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             final String w = where, m = msg;
             // 1.0.18-beta.3 (B1, Michael): a dialog with where it went, the file name, and what to do next
             final String next = !timed ? "These lyrics aren't timed, so they're saved as plain text (.txt), not .lrc."
-                : oneFile ? "One file holds this whole album, so keep the .lrc for your PC or foobar."
+                // 1.0.18 final (Pierre C., 12/04): "One file holds this whole album" read as "this .lrc holds the album"
+                : oneFile ? "Lyrics for this song only. The album is one audio file, so the Eversolo can't use a .lrc next to it. Keep it for your PC or foobar."
                 : songFolder != null ? "To keep it with your music, copy it into your album folder, next to the song: " + songFolder
                 : "Copy it next to the song to keep it with your music.";
             final String head = already ? "Already saved" : "Lyrics saved";

@@ -648,9 +648,10 @@ public final class Track {
         return ifaceRaw != null && ifaceRaw.toUpperCase(Locale.US).matches("XLRRCA|XLR|RCA");
     }
 
-    /** 1.0.18: " · analog volume (not checked)" when the A8/A10 volume is below 0 dB on its analog outputs. */
+    /** 1.0.18: " · analog volume" when the A8/A10 volume is below 0 dB on its analog outputs. Final drops beta.5's
+     *  "(not checked)" (Michael, option B, 2026-12-04): Eversolo's own A8 Gen 2 and A10 pages state it. */
     String analogVolumeNote() {
-        return analogVolume && !volumeOk ? " · analog volume (not checked)" : "";
+        return analogVolume && !volumeOk ? " · analog volume" : "";
     }
 
     /** USB, I²S, optical/coax, HDMI: the samples leave as data, so any volume below 0 dB is digital. */

@@ -58,7 +58,7 @@ public class Fixes118Test {
             Track t = play("DMP-A8 Gen 2", port, "-20.0 dB", 160, 2);
             assertTrue(port, t.analogVolume);
             assertEquals(port, Track.Badge.BIT_PERFECT, t.badge);
-            assertTrue(port, t.badgeNote.contains("analog volume (not checked)"));
+            assertTrue(port, t.badgeNote.endsWith(" · analog volume"));
             String panel = all(BadgeInfo.lines(t));
             assertTrue(port, panel.contains("XLR/RCA volume is analog"));
         }
