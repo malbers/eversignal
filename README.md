@@ -139,7 +139,9 @@ Tap **Detail**, then swipe left or right through five pages (six on firmware 1.6
 
 New in 1.0.17. The meter under the cover shows the left and right levels as the music plays, the peak, and **HOT** when the output hits the top of the scale. Tap it, or swipe to Detail page 6, for the full Level page: the peak, how many times it hit the top, the left/right balance for this track (with a note when one side is lower), and a spectrum of the left channel.
 
-It's a debugging meter: it shows what the player itself reports, and it only asks while it's on screen. It's calibrated on the DMP-A6 with test tones: **HOT lights at about −2 dBFS** and up. Readings on the DMP-A8 Gen 2 are under investigation.
+It's a debugging meter: it shows what the player itself reports, and it only asks while it's on screen. It's calibrated on the DMP-A6 with test tones: **HOT lights at about −2 dBFS** and up.
+
+**On the DMP-A8 Gen 2, don't trust the meter's numbers yet.** An owner's test tones read too high there: a −10 dBFS tone showed about −3 dB, and −20 showed about −7. So HOT can light when the music isn't near the top. The spectrum bands don't line up either (a 1 kHz tone showed up at 20 kHz). The A8 seems to report its levels on a different scale than the A6, and it's under investigation. Dynamic range (DR) isn't affected: it's measured from the file itself. Thanks to Rich P. for testing.
 
 **It reads after the EQ.** Checked with test tones on firmware 1.6.40: with the Eversolo's EQ boosting 1 kHz by 6 dB, the meter followed the EQ curve. So when an EQ boost pushes the output to the top, HOT shows it. The fix is **EQ GAIN**, just above Graphic EQ on the Eversolo's EQ page: it lowers everything before the EQ bands, and it doesn't move on its own when you boost. A brand-new EQ preset starts at EQ GAIN −5 dB, which is built-in headroom; set it to 0 and a boost can reach the top.
 
