@@ -38,6 +38,9 @@ final class ArtShow {
 
     String label(int i) { return items.isEmpty() ? null : items.get(i).label; }
 
+    /** 1.0.19-beta.3 (zoom): the source of picture i, for a sharp re-decode; null for the player's own cover. */
+    ArtLoader.Item item(int i) { return i >= 0 && i < items.size() ? items.get(i) : null; }
+
     /** The picture at i, or null while it decodes (or when it can't be decoded). Prefetches the next one. */
     synchronized Bitmap get(int i) {
         if (items.isEmpty()) return single;

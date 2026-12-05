@@ -23,11 +23,13 @@ final class ViewerChrome {
     /** The slideshow flipped (or would have) on its own. */
     void hide(long now) { if (shown) { shown = false; changedAt = now; } }
 
-    /** Called every frame with the playing track: a new track shows the line again. */
-    void track(String key, long now) {
-        if (key == null || key.equals(trackKey)) return;
-        if (trackKey != null) show(now);
+    /** Called every frame with the playing track: a new track shows the line again (true = it just did). */
+    boolean track(String key, long now) {
+        if (key == null || key.equals(trackKey)) return false;
+        boolean changed = trackKey != null;
+        if (changed) show(now);
         trackKey = key;
+        return changed;
     }
 
     boolean shown() { return shown; }
