@@ -1,5 +1,7 @@
 # Peak vs average
 
+**⬇ Download: [EverSignal-test-meter-peak-vs-average.zip](https://github.com/malbers/eversignal/releases/download/test-sounds-1/EverSignal-test-meter-peak-vs-average.zip)** (0.8 MB). Unzip it onto a USB drive, the internal SSD or a network share, and play it from the Eversolo's own file browser.
+
 Answers two questions about the Eversolo's level meter: does it read the peak or the average, and can it miss a very short peak?
 
 **File:** `peak vs average 48k.flac` (48 kHz, 24-bit, stereo, about 30 seconds). `peak vs average timeline.json` has the start and end time of each step, with its peak and average (RMS) level.

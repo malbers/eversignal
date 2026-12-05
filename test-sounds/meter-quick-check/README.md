@@ -1,5 +1,7 @@
 # Meter quick check
 
+**⬇ Download: [EverSignal-test-meter-quick-check.zip](https://github.com/malbers/eversignal/releases/download/test-sounds-1/EverSignal-test-meter-quick-check.zip)** (0.1 MB). Unzip it onto a USB drive, the internal SSD or a network share, and play it from the Eversolo's own file browser.
+
 The fastest way to see whether EverSignal reads your model's level meter correctly.
 
 **File:** `1kHz minus10dB.flac`, a steady 1 kHz tone at -10 dBFS, both channels.
