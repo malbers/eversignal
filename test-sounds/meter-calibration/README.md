@@ -1,5 +1,7 @@
 # Meter calibration
 
+**⬇ Download: [EverSignal-test-meter-calibration.zip](https://github.com/malbers/eversignal/releases/download/test-sounds-1/EverSignal-test-meter-calibration.zip)** (2.4 MB). Unzip it onto a USB drive, the internal SSD or a network share, and play it from the Eversolo's own file browser.
+
 One file, about 4 minutes, that walks your Eversolo's level meter and spectrum through every step we needed to understand them.
 
 **File:** `meter calibration 96k.flac` (96 kHz, 24-bit, stereo). `meter calibration 96k timeline.json` lists every step with its start and end time, if you want to line readings up exactly.

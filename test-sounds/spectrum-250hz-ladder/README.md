@@ -1,5 +1,7 @@
 # Spectrum 250 Hz ladder
 
+**⬇ Download: [EverSignal-test-spectrum-250hz-ladder.zip](https://github.com/malbers/eversignal/releases/download/test-sounds-1/EverSignal-test-spectrum-250hz-ladder.zip)** (0.1 MB). Unzip it onto a USB drive, the internal SSD or a network share, and play it from the Eversolo's own file browser.
+
 Six files, one tone at six levels. Used to work out how tall the spectrum bars should be for a given level, starting with the DMP-A8.
 
 **Files:** `250Hz minus10dB.flac` down to `250Hz minus60dB.flac`, in 10 dB steps. Each is 96 kHz, 24-bit, stereo: 1 second of silence, 20 seconds of tone, 1 second of silence.
