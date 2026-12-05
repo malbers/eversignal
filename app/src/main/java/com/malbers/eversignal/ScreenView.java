@@ -527,11 +527,11 @@ public final class ScreenView extends View {
         final int n = 30;
         text(c, "L", RX, 344, 13, mono500, 0x99F4F1EC, 16);
         text(c, "R", RX, 360, 13, mono500, 0x99F4F1EC, 16);
-        drawLed(c, RX + 18, 334, RW - 18, 12, n, 2, MeterScale.barLit(m.barL(), n), holdSeg(m.holdL(), m.barL(), n));
-        drawLed(c, RX + 18, 350, RW - 18, 12, n, 2, MeterScale.barLit(m.barR(), n), holdSeg(m.holdR(), m.barR(), n));
+        drawLed(c, RX + 18, 334, RW - 18, 12, n, 2, m.scale().barLit(m.barL(), n), holdSeg(m.scale(), m.holdL(), m.barL(), n));
+        drawLed(c, RX + 18, 350, RW - 18, 12, n, 2, m.scale().barLit(m.barR(), n), holdSeg(m.scale(), m.holdR(), m.barR(), n));
         labelV4(c, "PEAK", RX, 382, 0.1f);
         float lw = measure("PEAK", 13, hanken600) + 14;
-        text(c, m.peak() == 0 ? "—" : MeterScale.peakText(m.peak()), RX + lw, 382, 15, mono500, LIGHT, RW - lw - 52);
+        text(c, m.peak() == 0 ? "—" : m.scale().peakText(m.peak()), RX + lw, 382, 15, mono500, LIGHT, RW - lw - 52);
         drawHotLamp(c, RX + RW - 44, 368, 44, 18, 13, m.hot());
         hit(RX, 330, RW, 58, actions::openLevel);
     }
@@ -559,8 +559,8 @@ public final class ScreenView extends View {
         float bw = vw - 140;
         text(c, "L", 16, 112, 18, mono500, 0xBFF4F1EC, 24);
         text(c, "R", 16, 148, 18, mono500, 0xBFF4F1EC, 24);
-        drawLed(c, 48, 92, bw, 28, n, 3, MeterScale.barLit(m.barL(), n), holdSeg(m.holdL(), m.barL(), n));
-        drawLed(c, 48, 128, bw, 28, n, 3, MeterScale.barLit(m.barR(), n), holdSeg(m.holdR(), m.barR(), n));
+        drawLed(c, 48, 92, bw, 28, n, 3, m.scale().barLit(m.barL(), n), holdSeg(m.scale(), m.holdL(), m.barL(), n));
+        drawLed(c, 48, 128, bw, 28, n, 3, m.scale().barLit(m.barR(), n), holdSeg(m.scale(), m.holdR(), m.barR(), n));
         drawHotLamp(c, vw - 16 - 64, 92, 64, 28, 14, m.hotL());
         drawHotLamp(c, vw - 16 - 64, 128, 64, 28, 14, m.hotR());
         float scaleW = bw * (n - 1) / n;   // the HOT segment sits past the last mark
@@ -597,14 +597,14 @@ public final class ScreenView extends View {
         labelV4(c, "HOT COUNT", c2x, 219, 0.1f);
         int pk = m.peak();
         if (pk == 0) text(c, "—", rx, 251, 28, mono500, 0x80F4F1EC, c1);
-        else if (MeterScale.hot(pk)) {
+        else if (m.scale().topsOut() && m.scale().hot(pk)) {
             text(c, "−1 dB", rx, 251, 28, mono500, LIGHT, c1);
             text(c, "or above", rx + measure("−1 dB", 28, mono500) + 6, 251, 16, hanken500, 0xBFF4F1EC, 80);
-        } else if (pk < MeterScale.RAW[0]) {
+        } else if (Double.isInfinite(m.scale().db(pk))) {
             text(c, "below", rx, 251, 16, hanken500, 0xBFF4F1EC, 50);
-            text(c, "−20 dB", rx + measure("below", 16, hanken500) + 6, 251, 28, mono500, LIGHT, c1 - 56);
-        } else text(c, MeterScale.peakText(pk), rx, 251, 28, mono500, LIGHT, c1);
-        text(c, "L " + shortDb(m.peakL()) + " · R " + shortDb(m.peakR()), rx, 271, 13, mono400, 0x99F4F1EC, c1);
+            text(c, m.scale().floorText(), rx + measure("below", 16, hanken500) + 6, 251, 28, mono500, LIGHT, c1 - 56);
+        } else text(c, m.scale().peakText(pk), rx, 251, 28, mono500, LIGHT, c1);
+        text(c, "L " + m.scale().shortText(m.peakL()) + " · R " + m.scale().shortText(m.peakR()), rx, 271, 13, mono400, 0x99F4F1EC, c1);
         int hc = m.hotCountL() + m.hotCountR();
         text(c, String.valueOf(hc), c2x, 251, 28, mono500, hc > 0 ? 0xFFE5604E : LIGHT, 112);
         text(c, "L " + m.hotCountL() + " · R " + m.hotCountR(), c2x, 271, 13, mono400, 0x99F4F1EC, 112);
@@ -645,23 +645,15 @@ public final class ScreenView extends View {
         }
     }
 
-    /** Compact per-channel peak for the PEAK note: "−3.6", ">−1", "<−20". */
-    private static String shortDb(int raw) {
-        if (MeterScale.hot(raw)) return ">−1";
-        double d = MeterScale.db(raw);
-        if (Double.isInfinite(d)) return "<−20";
-        return "−" + String.format(Locale.US, "%.1f", Math.abs(d));
-    }
-
     private void drawHotLamp(Canvas c, float x, float y, float w, float h, float size, boolean on) {
         roundRect(c, x, y, w, h, 4, on ? 0xFFE5604E : 0xFF271513);
         drawCentered(c, "HOT", x, y, w, h, size, mono500, on ? 0xFF0B0A0A : 0xFF6D3129);
     }
 
     /** The peak-hold segment, or -1 when it would sit inside the lit bar. */
-    private static int holdSeg(int hold, int bar, int n) {
-        int h = MeterScale.barLit(hold, n) - 1;
-        return h >= MeterScale.barLit(bar, n) ? h : -1;
+    private static int holdSeg(LevelScale s, int hold, int bar, int n) {
+        int h = s.barLit(hold, n) - 1;
+        return h >= s.barLit(bar, n) ? h : -1;
     }
 
     // LED lens (handoff Meter v1): per zone lit edge/core/base, then off edge/core/base

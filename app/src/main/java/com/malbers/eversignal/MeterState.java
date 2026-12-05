@@ -11,8 +11,11 @@ final class MeterState {
     static final int OFF = 25;                 // the meter's floor (silence, or below -20 dBFS)
     static final long HOLD_MS = 1500, SILENT_MS = 3000;
     static final int MIN_BALANCE_READINGS = 20;
+    static final double SILENT_OTHER_DB = -15;
 
     private String key;
+    /** 1.0.19-beta.1: the model's raw-to-dB scale (A6 table unless the player is a DMP-A8). */
+    private LevelScale scale = LevelScale.A6;
     private long last = -1;
     private int barL = OFF, barR = OFF, holdL = OFF, holdR = OFF;
     private long timerL, timerR;
@@ -46,10 +49,10 @@ final class MeterState {
             // 1.0.18 (M1, measured 12/04): above -1.75 dBFS the raw value jitters 123-127, so counting every
             // not-hot -> hot step ran to hundreds on one steady tone ("160 hot count and going", Michael). A new HOT
             // counts only after the level has dropped to the next meter step (raw <= 116, about -2 dBFS) or lower.
-            if (MeterScale.hot(rawL)) { if (armedL) { hotCountL++; armedL = false; } hotL = true; }
-            else if (rawL <= MeterScale.HOT_REARM) armedL = true;
-            if (MeterScale.hot(rawR)) { if (armedR) { hotCountR++; armedR = false; } hotR = true; }
-            else if (rawR <= MeterScale.HOT_REARM) armedR = true;
+            if (scale.hot(rawL)) { if (armedL) { hotCountL++; armedL = false; } hotL = true; }
+            else if (rawL <= scale.rearm()) armedL = true;
+            if (scale.hot(rawR)) { if (armedR) { hotCountR++; armedR = false; } hotR = true; }
+            else if (rawR <= scale.rearm()) armedR = true;
             prevL = rawL; prevR = rawR;
             balance(now, rawL, rawR);
         }
@@ -73,13 +76,14 @@ final class MeterState {
     }
 
     private void balance(long now, int l, int r) {
-        boolean lIn = l >= MeterScale.RAW[0] && !MeterScale.hot(l), rIn = r >= MeterScale.RAW[0] && !MeterScale.hot(r);
-        if (lIn && rIn) { sumL += MeterScale.db(l); sumR += MeterScale.db(r); balanceN++; }
+        boolean lIn = !scale.belowBar(l) && !scale.hot(l), rIn = !scale.belowBar(r) && !scale.hot(r);
+        if (lIn && rIn) { sumL += scale.db(l); sumR += scale.db(r); balanceN++; }
         // review I2: "silent" holds only while it lasts; a hard-panned passage is not a dead channel
-        if (r < MeterScale.RAW[0] && l >= 45) { if (silentRSince < 0) silentRSince = now; silentR = now - silentRSince >= SILENT_MS; }
-        else if (r >= MeterScale.RAW[0]) { silentRSince = -1; silentR = false; }
-        if (l < MeterScale.RAW[0] && r >= 45) { if (silentLSince < 0) silentLSince = now; silentL = now - silentLSince >= SILENT_MS; }
-        else if (l >= MeterScale.RAW[0]) { silentLSince = -1; silentL = false; }
+        // "the other side is alive" = -15 dBFS or more (raw 45 on the A6 table)
+        if (scale.belowBar(r) && scale.db(l) >= SILENT_OTHER_DB) { if (silentRSince < 0) silentRSince = now; silentR = now - silentRSince >= SILENT_MS; }
+        else if (!scale.belowBar(r)) { silentRSince = -1; silentR = false; }
+        if (scale.belowBar(l) && scale.db(r) >= SILENT_OTHER_DB) { if (silentLSince < 0) silentLSince = now; silentL = now - silentLSince >= SILENT_MS; }
+        else if (!scale.belowBar(l)) { silentLSince = -1; silentL = false; }
     }
 
     private void reset() {
@@ -92,6 +96,14 @@ final class MeterState {
         sumL = sumR = 0; balanceN = 0;
         silentLSince = silentRSince = -1; silentL = silentR = false;
     }
+
+    /** 1.0.19-beta.1: set before update(); a different scale starts the track over. */
+    void setScale(LevelScale s) {
+        if (s == null) s = LevelScale.A6;
+        if (s != scale) { scale = s; reset(); }
+    }
+
+    LevelScale scale() { return scale; }
 
     int barL() { return barL; }
     int barR() { return barR; }

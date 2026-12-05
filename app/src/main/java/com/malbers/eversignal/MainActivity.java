@@ -328,6 +328,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         Track t = last == null ? null : last.track;
         if (t == null) return;
         if (r.l != null) meterSeen = true;
+        meterState.setScale(LevelScale.forModel(t.model));   // 1.0.19-beta.1: the DMP-A8 reads 50 dB, linear
         meterState.update(System.currentTimeMillis(), MeterState.keyFor(t), t.badge == Track.Badge.PAUSED, r.l, r.r, r.spectrum);
         view.setMeter(meterSeen ? meterState : null, true);
     }
