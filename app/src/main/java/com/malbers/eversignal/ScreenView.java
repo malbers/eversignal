@@ -527,13 +527,16 @@ public final class ScreenView extends View {
         final int n = 30;
         text(c, "L", RX, 344, 13, mono500, 0x99F4F1EC, 16);
         text(c, "R", RX, 360, 13, mono500, 0x99F4F1EC, 16);
-        drawLed(c, RX + 18, 334, RW - 18, 12, n, 2, m.scale().barLit(m.barL(), n), holdSeg(m.scale(), m.holdL(), m.barL(), n));
-        drawLed(c, RX + 18, 350, RW - 18, 12, n, 2, m.scale().barLit(m.barR(), n), holdSeg(m.scale(), m.holdR(), m.barR(), n));
+        if (m.frame(System.currentTimeMillis())) postInvalidateOnAnimation();   // 1.0.19-beta.2 (S1): smooth fall
+        drawLed(c, RX + 18, 334, RW - 18, 12, n, 2, m.scale().barLit(m.shownBarL(), n), holdSeg(m.scale(), m.holdL(), m.shownBarL(), n));
+        drawLed(c, RX + 18, 350, RW - 18, 12, n, 2, m.scale().barLit(m.shownBarR(), n), holdSeg(m.scale(), m.holdR(), m.shownBarR(), n));
         labelV4(c, "PEAK", RX, 382, 0.1f);
         float lw = measure("PEAK", 13, hanken600) + 14;
         text(c, m.peak() == 0 ? "—" : m.scale().peakText(m.peak()), RX + lw, 382, 15, mono500, LIGHT, RW - lw - 52);
         drawHotLamp(c, RX + RW - 44, 368, 44, 18, 13, m.hot());
         hit(RX, 330, RW, 58, actions::openLevel);
+        // 1.0.19-beta.2 (Michael): tapping the HOT pill clears PEAK + HOT COUNT; the rest of the meter still opens Level
+        hit(RX + RW - 44, 368, 44, 18, () -> { m.clearPeak(); invalidate(); });
     }
 
     private static final double[] SCALE_MARKS = {-20, -15, -10, -6, -3, -1};
@@ -559,10 +562,13 @@ public final class ScreenView extends View {
         float bw = vw - 140;
         text(c, "L", 16, 112, 18, mono500, 0xBFF4F1EC, 24);
         text(c, "R", 16, 148, 18, mono500, 0xBFF4F1EC, 24);
-        drawLed(c, 48, 92, bw, 28, n, 3, m.scale().barLit(m.barL(), n), holdSeg(m.scale(), m.holdL(), m.barL(), n));
-        drawLed(c, 48, 128, bw, 28, n, 3, m.scale().barLit(m.barR(), n), holdSeg(m.scale(), m.holdR(), m.barR(), n));
+        if (m.frame(System.currentTimeMillis())) postInvalidateOnAnimation();   // 1.0.19-beta.2 (S1): smooth fall
+        drawLed(c, 48, 92, bw, 28, n, 3, m.scale().barLit(m.shownBarL(), n), holdSeg(m.scale(), m.holdL(), m.shownBarL(), n));
+        drawLed(c, 48, 128, bw, 28, n, 3, m.scale().barLit(m.shownBarR(), n), holdSeg(m.scale(), m.holdR(), m.shownBarR(), n));
         drawHotLamp(c, vw - 16 - 64, 92, 64, 28, 14, m.hotL());
         drawHotLamp(c, vw - 16 - 64, 128, 64, 28, 14, m.hotR());
+        // 1.0.19-beta.2 (Michael): either HOT pill clears PEAK + HOT COUNT, like tapping PEAK
+        hit(vw - 16 - 64, 92, 64, 64, () -> { m.clearPeak(); invalidate(); });
         float scaleW = bw * (n - 1) / n;   // the HOT segment sits past the last mark
         for (int i = 0; i < SCALE_MARKS.length; i++) {
             float x = 48 + (float) ((SCALE_MARKS[i] - MeterScale.MIN_DB) / (MeterScale.TOP_DB - MeterScale.MIN_DB)) * scaleW;
@@ -580,13 +586,13 @@ public final class ScreenView extends View {
         int[] sp = m.spec(), hold = m.specHold();
         for (int b = 0; b < 20; b++) {
             float x = sx + b * (cw + colGap);
-            int lit = MeterScale.specLit(sp[b]), h = MeterScale.specLit(hold[b]) - 1;
+            int lit = MeterScale.specLit(m.shownSpec(b)), h = MeterScale.specLit(hold[b]) - 1;
             for (int k = 0; k < 16; k++) {
                 float y = sy + sh - (k + 1) * segH - k * segGap;
                 int zone = k >= 14 ? 2 : k >= 11 ? 1 : 0;
                 ledSegment(c, x, y, cw, segH, zone, k < lit || (k == h && h >= lit));
             }
-            String lab = MeterScale.BANDS[b];
+            String lab = m.scale().bands()[b];   // 1.0.19-beta.2: the A8 has its own bands
             float tw = measure(lab, 13, mono400);
             text(c, lab, x + cw / 2 - tw / 2, (b % 2 == 0 ? 428 : 444) + 12, 13, mono400, 0x99F4F1EC, tw + 2);
         }
@@ -595,6 +601,9 @@ public final class ScreenView extends View {
         float rx = vw - 16 - 288, c1 = (288 - 20) * 1.4f / 2.4f, c2x = rx + c1 + 20;
         labelV4(c, "PEAK", rx, 219, 0.1f);
         labelV4(c, "HOT COUNT", c2x, 219, 0.1f);
+        // 1.0.19-beta.2 (Rich P.): tap PEAK or HOT COUNT to start both over
+        text(c, "tap to clear", rx + measure("PEAK", 13, hanken600) + 14, 219, 12, hanken400, 0x80F4F1EC, c1 - 54);
+        hit(rx, 200, 288, 80, () -> { m.clearPeak(); invalidate(); });
         int pk = m.peak();
         if (pk == 0) text(c, "—", rx, 251, 28, mono500, 0x80F4F1EC, c1);
         else if (m.scale().topsOut() && m.scale().hot(pk)) {

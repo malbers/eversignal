@@ -37,12 +37,13 @@ public class MeterStateTest {
         assertNull("new track resets", m.hotNote(true));
     }
 
-    @Test public void holdFallsAfter1500() {
+    /** 1.0.19-beta.2 tune 7: the L/R peak mark holds 0.9 s (was 1.5 s). */
+    @Test public void holdFallsAfterHoldMs() {
         MeterState m = new MeterState();
         m.update(0, "a", false, 127, 127, SPEC);
-        m.update(1000, "a", false, 79, 79, SPEC);
+        m.update(600, "a", false, 79, 79, SPEC);
         assertEquals(127, m.holdL());
-        m.update(1600, "a", false, 79, 79, SPEC);
+        m.update(1000, "a", false, 79, 79, SPEC);
         assertEquals(79, m.holdL());
     }
 

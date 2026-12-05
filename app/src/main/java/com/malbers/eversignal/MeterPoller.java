@@ -11,7 +11,9 @@ import java.io.FileNotFoundException;
  * main Poller. Firmware without the calls: two "not there" answers in a row and it stops asking for good.
  */
 final class MeterPoller implements Runnable {
-    static final long PERIOD_MS = 66, SLOW_MS = 500;
+    /** 1.0.19-beta.2 (S1): level and spectrum are asked for at the same time, a new round at most every 40 ms
+     *  (was one after the other, every 66 ms: about 9 updates a second on the Gen 1 vs ~22 for the stock screen). */
+    static final long PERIOD_MS = 40, SLOW_MS = 500;
     static final int SLOW_AFTER_ERRORS = 5, UNSUPPORTED_AFTER = 2;
 
     static final class Reading {
@@ -26,6 +28,9 @@ final class MeterPoller implements Runnable {
     private final Api api;
     private final Listener listener;
     private final Object lock = new Object();
+    private final java.util.concurrent.ExecutorService side = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "meter-spectrum"); t.setDaemon(true); return t;
+    });
     private volatile boolean running = true, active, supported = true;
 
     MeterPoller(Api api, Listener listener) { this.api = api; this.listener = listener; }
@@ -36,7 +41,7 @@ final class MeterPoller implements Runnable {
         synchronized (lock) { lock.notifyAll(); }
     }
 
-    void stop() { running = false; synchronized (lock) { lock.notifyAll(); } }
+    void stop() { running = false; side.shutdownNow(); synchronized (lock) { lock.notifyAll(); } }
 
     boolean supported() { return supported; }
 
@@ -73,7 +78,16 @@ final class MeterPoller implements Runnable {
             Reading r;
             MeterProbe.Outcome o;
             try {
-                r = parse(api.text(Api.VU_DATA), api.text(Api.SPECTRUM_DATA));
+                java.util.concurrent.Future<String> spec = side.submit(() -> api.text(Api.SPECTRUM_DATA));
+                String vu;
+                try { vu = api.text(Api.VU_DATA); }
+                catch (Exception e) { spec.cancel(true); throw e; }
+                String sp;
+                try { sp = spec.get(); }
+                catch (java.util.concurrent.ExecutionException e) {
+                    throw e.getCause() instanceof Exception ? (Exception) e.getCause() : e;
+                }
+                r = parse(vu, sp);
                 o = !r.supported ? MeterProbe.Outcome.NOT_THERE : r.valid ? MeterProbe.Outcome.VALID : MeterProbe.Outcome.UNREADABLE;
             } catch (FileNotFoundException e) {   // HTTP 404: the call isn't there
                 r = new Reading(); o = MeterProbe.Outcome.NOT_THERE;

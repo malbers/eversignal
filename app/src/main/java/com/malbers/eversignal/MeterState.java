@@ -9,7 +9,28 @@ import java.util.Locale;
  */
 final class MeterState {
     static final int OFF = 25;                 // the meter's floor (silence, or below -20 dBFS)
-    static final long HOLD_MS = 1500, SILENT_MS = 3000;
+    static final long HOLD_MS = 900, SILENT_MS = 3000;   // 1.0.19-beta.2 tune 7: L/R peak mark 1.5 s -> 0.9 s
+    /** 1.0.19-beta.2 (S1): the spectrum's peak marks drop sooner than the level bars', so it reads as live. */
+    static final long SPEC_HOLD_MS = 600;
+    /** S1: how fast a drawn bar falls back once the level drops (it rises at once). Spectrum: raw units per ms
+     *  (0..60 in 0.15 s); level bars: dB per ms (the -20..-1 window in about 0.15 s). */
+    // F1 tune 3 (Michael: 5x "too jumpy" on the spectrum; his "bar dropping" was the L/R bars): spectrum back to the
+    // first F1 build (3x, 0..60 in 0.25 s), L/R bars keep tune 2 (5x, ~0.15 s).
+    // Tune 4 (Michael: 3x "feels close. A slight speed improvement possible?"): spectrum 4x, 0..60 in ~0.19 s.
+    // Tune 5 (Michael: "L/R bars slightly slow still"): bars 7x, the -20..-1 window in ~0.11 s.
+    // Tune 6 (Michael: rise on drums good, spectrum drop "slightly too fast"): spectrum 3.5x, 0..60 in ~0.21 s.
+    // Tune 7 (Michael: spectrum "still drop slightly too fast. L/R still slow"): spectrum 3.25x, 0..60 in ~0.27 s;
+    // L/R 9x, and the L/R peak mark holds 0.9 s (was 1.5 s: the lingering mark likely read as a slow drop).
+    // Tune 8 (Michael: "Close! Slight more delay on drop. Just a tad."): both a tad slower.
+    // Tune 9 (Michael: spectrum "good let's leave it"; L/R "slow down drop"): L/R 6x.
+    static final double SPEC_FALL_PER_MS = 0.2, BAR_FALL_DB_PER_MS = 0.14;
+    /**
+     * F1 (Michael 2026-12-04, "almost feels like 500ms behind"): measured with 100 ms beeps, the player's own data
+     * rises in ~80 ms but falls over ~0.5 s (spectrum: rises up to 43 per read, falls p95 4 per read). While a
+     * value is falling, the bar is drawn falling SPEC_/BAR_TAIL_SPEED times as far from where the fall began; once the value
+     * stops falling, the bar shows it again. PEAK, HOT and the dB readout always use the player's raw numbers.
+     */
+    static final double SPEC_TAIL_SPEED = 3, BAR_TAIL_SPEED = 6;
     static final int MIN_BALANCE_READINGS = 20;
     static final double SILENT_OTHER_DB = -15;
 
@@ -23,6 +44,47 @@ final class MeterState {
     private boolean hotL, hotR, armedL = true, armedR = true;
     private final int[] spec = new int[20], specHold = new int[20];
     private final long[] specTimer = new long[20];
+    /** S1: what is drawn, which chases the readings at screen rate (rise at once, smooth fall). */
+    private final double[] specShown = new double[20];
+    private double shownL = OFF, shownR = OFF;
+    private long frameAt = -1;
+    /** F1: per value, where the drawn bar is heading (the reading, or lower during the player's slow fall). */
+    private final Tail[] specTail = new Tail[20];
+    private final Tail tailL = new Tail(0, BAR_TAIL_SPEED), tailR = new Tail(0, BAR_TAIL_SPEED);   // 0: below every bar window
+    {
+        for (int i = 0; i < 20; i++) specTail[i] = new Tail(0, SPEC_TAIL_SPEED);
+    }
+
+    /** F1: follows one value reading by reading. While it falls, aims `speed` times as far down. */
+    static final class Tail {
+        private final int floor;
+        private final double speed;
+        private int prev, from, target;
+        private boolean falling;
+
+        Tail(int floor, double speed) { this.floor = floor; this.speed = speed; prev = from = target = floor; }
+
+        void read(int v) {
+            if (v < prev) {
+                if (!falling) { falling = true; from = prev; }
+                target = Math.max(Math.min(floor, v), (int) Math.round(from - speed * (from - v)));
+            } else {
+                falling = false;
+                target = v;
+            }
+            prev = v;
+        }
+
+        int target() { return target; }
+
+        void reset() { prev = from = target = floor; falling = false; }
+    }
+
+    private void readTails() {
+        for (int i = 0; i < 20; i++) specTail[i].read(spec[i]);
+        tailL.read(barL);
+        tailR.read(barR);
+    }
     private double sumL, sumR;
     private int balanceN;
     private long silentLSince = -1, silentRSince = -1;
@@ -39,6 +101,7 @@ final class MeterState {
             timerL = timerR = 0;
             Arrays.fill(spec, 0); Arrays.fill(specHold, 0); Arrays.fill(specTimer, 0);
             silentLSince = silentRSince = -1;
+            readTails();
             return;
         }
         if (rawL == null || rawR == null) {
@@ -57,20 +120,21 @@ final class MeterState {
             balance(now, rawL, rawR);
         }
         long[] t = {timerL};
-        holdL = hold(holdL, barL, t, dt); timerL = t[0];
+        holdL = hold(holdL, barL, t, dt, HOLD_MS); timerL = t[0];
         t[0] = timerR;
-        holdR = hold(holdR, barR, t, dt); timerR = t[0];
+        holdR = hold(holdR, barR, t, dt, HOLD_MS); timerR = t[0];
         if (spectrum == null || spectrum.length != 20) Arrays.fill(spec, 0);
         else System.arraycopy(spectrum, 0, spec, 0, 20);
         for (int i = 0; i < 20; i++) {
             t[0] = specTimer[i];
-            specHold[i] = hold(specHold[i], spec[i], t, dt);
+            specHold[i] = hold(specHold[i], spec[i], t, dt, SPEC_HOLD_MS);
             specTimer[i] = t[0];
         }
+        readTails();
     }
 
-    private static int hold(int hold, int v, long[] timer, long dt) {
-        if (v >= hold) { timer[0] = HOLD_MS; return v; }
+    private static int hold(int hold, int v, long[] timer, long dt, long holdMs) {
+        if (v >= hold) { timer[0] = holdMs; return v; }
         if (timer[0] > 0) { timer[0] -= dt; if (timer[0] > 0) return hold; }
         return v;
     }
@@ -93,8 +157,51 @@ final class MeterState {
         hotL = hotR = false;
         armedL = armedR = true;
         Arrays.fill(spec, 0); Arrays.fill(specHold, 0); Arrays.fill(specTimer, 0);
+        Arrays.fill(specShown, 0); shownL = shownR = OFF; frameAt = -1;
+        for (Tail tl : specTail) tl.reset();
+        tailL.reset(); tailR.reset();
         sumL = sumR = 0; balanceN = 0;
         silentLSince = silentRSince = -1; silentL = silentR = false;
+    }
+
+    /**
+     * 1.0.19-beta.2 (S1, Michael: the stock spectrum is "way more responsive… ours feels laggy"): called once per
+     * drawn frame. Drawn values jump up to a new reading at once and fall back smoothly between readings, so the
+     * meter moves at screen rate instead of in steps at the poll rate. Returns true while anything is still
+     * falling, so the view keeps asking for frames only then.
+     */
+    boolean frame(long now) {
+        long dt = frameAt < 0 ? 0 : Math.max(0, now - frameAt);
+        frameAt = now;
+        boolean moving = false;
+        for (int i = 0; i < 20; i++) {
+            int aim = specTail[i].target();   // F1: lower than the reading while the player's value falls
+            specShown[i] = chase(specShown[i], aim, SPEC_FALL_PER_MS * dt);
+            moving |= specShown[i] > aim;
+        }
+        double barFall = BAR_FALL_DB_PER_MS * scale.rawPerDb() * dt;
+        shownL = chase(shownL, tailL.target(), barFall);
+        shownR = chase(shownR, tailR.target(), barFall);
+        return moving || shownL > tailL.target() || shownR > tailR.target();
+    }
+
+    private static double chase(double shown, int target, double fall) {
+        return target >= shown ? target : Math.max(target, shown - fall);
+    }
+
+    int shownSpec(int i) { return (int) Math.round(specShown[i]); }
+    int shownBarL() { return (int) Math.round(shownL); }
+    int shownBarR() { return (int) Math.round(shownR); }
+
+    /**
+     * 1.0.19-beta.2 (Rich P.): tap PEAK on the Level page to start PEAK and HOT COUNT over without leaving the
+     * track. The live bars, spectrum and balance carry on.
+     */
+    void clearPeak() {
+        peakL = peakR = 0;
+        hotCountL = hotCountR = 0;
+        hotL = hotR = false;
+        armedL = armedR = true;
     }
 
     /** 1.0.19-beta.1: set before update(); a different scale starts the track over. */

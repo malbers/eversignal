@@ -35,6 +35,12 @@ abstract class LevelScale {
     /** Compact per-channel peak for the PEAK note: "−3.6", ">−1", "<−20". */
     abstract String shortText(int raw);
 
+    /** 1.0.19-beta.2 (S1): raw counts per dB, roughly, so the bars fall at the same dB speed on every model. */
+    double rawPerDb() { return 5.0; }   // A6 table: raw 29..127 over -20..-1 dBFS
+
+    /** 1.0.19-beta.2: the 20 spectrum column labels. A6: each band's upper edge, 50 Hz-20 kHz. */
+    String[] bands() { return MeterScale.BANDS; }
+
     /** Under the bar's window (-20 dBFS): lights nothing, counts as no signal for balance. */
     boolean belowBar(int raw) { return db(raw) < MeterScale.MIN_DB; }
 
@@ -70,6 +76,9 @@ abstract class LevelScale {
         }
     };
 
+    static final String[] A8_BANDS = {"40", "46", "54", "64", "76", "90", "105", "125", "150", "175",
+            "205", "245", "290", "340", "405", "480", "565", "670", "790", "935"};
+
     /** The DMP-A8: dBFS = 50 x (raw/127 - 1). */
     static final LevelScale A8 = new LevelScale() {
         static final double RANGE = 50, FLOOR = -45;
@@ -82,6 +91,14 @@ abstract class LevelScale {
         }
         @Override boolean hot(int raw) { return raw >= HOT_RAW; }
         @Override int rearm() { return REARM; }
+        /**
+         * 1.0.19-beta.2, from Rich P.'s sweep video (A8 Gen 2, 2026-12-04, -12 dBFS tones, Level page): the A8's 20
+         * bands run ~40 Hz to ~1 kHz, about 4 per octave (log fit over 13 tones, every one within one column).
+         * Labels are the fitted band CENTRES, rounded; the A6's are upper edges. Bar height is not yet calibrated
+         * for the A8 (a -12 dBFS tone fills a column). Detail: hifi sweep-video-read.md in the COS repo.
+         */
+        @Override String[] bands() { return A8_BANDS; }
+        @Override double rawPerDb() { return 127 / RANGE; }   // 2.54
         @Override boolean topsOut() { return false; }
         @Override String floorText() { return "−45 dB"; }
         @Override String peakText(int raw) {
