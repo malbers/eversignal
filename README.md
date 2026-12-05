@@ -375,6 +375,10 @@ Want new features a few days early? Tap the **gear** and switch on **Beta update
 
 Betas are real releases, signed with the same key, but newer and less tested. If something looks wrong, the feedback page (gear › Send feedback) is the fastest way to tell me.
 
+### Test sounds
+
+Want to see what your Eversolo is really doing, or help test a beta on a model I don't own? The [test sounds](test-sounds/) are the tone files I built while developing EverSignal: a quick meter check, a full meter calibration, peak vs average, and a spectrum ladder. Each set comes with a README on what it tests and what to look for. All generated tones, no commercial music.
+
 ## What's new
 
 **1.0.18** (4 December 2026)
