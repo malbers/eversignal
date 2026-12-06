@@ -487,12 +487,36 @@ public class MainActivity extends Activity implements ScreenView.Actions {
 
     private File drFile() {
         String p = last == null ? null : last.playingFrom;
+        if (ArtLoader.isLocal(p) && DrScan.isIso(p)) {
+            // 1.0.19-beta.8: an SACD ISO track = "<iso>#<n>"; n is the queue entry's "number" (measured 2026-12-05:
+            // the playing id matches the queue item with number 2 = track 2, on Piano Man and The Nylon Curtain)
+            String num = last.queueItem == null ? null : last.queueItem.get("number");
+            try { int n = Integer.parseInt(num); loadIsoTitles(p); return n > 0 ? DrScan.isoTrackFile(new File(p), n) : null; }
+            catch (Exception e) { return null; }
+        }
         return ArtLoader.isLocal(p) && DrScan.isAudio(p) ? new File(p) : null;
+    }
+
+    private final java.util.Set<String> isoTitlesLoaded = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    /** 1.0.19-beta.8: the ISO's track titles from the player's queue, once per ISO (for the DR list). */
+    private void loadIsoTitles(String iso) {
+        if (!isoTitlesLoaded.add(iso)) return;
+        drExec.execute(() -> {
+            try {
+                org.json.JSONArray a = new org.json.JSONObject(api.text(Api.queue(0, 255))).optJSONArray("array");
+                for (int i = 0; a != null && i < a.length(); i++) {
+                    org.json.JSONObject q = a.getJSONObject(i);
+                    if (iso.equals(q.optString("path"))) DrScan.isoTitle(iso, q.optInt("number"), q.optString("title"));
+                }
+                ui.post(this::pushDr);
+            } catch (Exception e) { isoTitlesLoaded.remove(iso); }
+        });
     }
 
     private boolean drDsd() {
         String p = last == null ? null : last.playingFrom;
-        return ArtLoader.isLocal(p) && DrScan.isDsd(p);
+        return ArtLoader.isLocal(p) && DrScan.isDsd(p) && !DrScan.isAudio(p) && drFile() == null;   // beta.8: an ISO track we can't place
     }
 
     /** 1.0.16 (Michael, an .mp2 said "files on the Eversolo only"): a local file of a type DR can't read, e.g. "MP2". */
@@ -519,14 +543,14 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         drTrack = null;
         drTrackWhy = null;
         if (f == null || !canReadFiles()) { if (drAlbum != null && !drAlbum.running) drAlbum = null; pushDr(); return; }
-        boolean sameFolder = f.getParent() != null && f.getParent().equals(oldFolder);
+        boolean sameFolder = DrScan.albumOf(f) != null && DrScan.albumOf(f).getPath().equals(oldFolder);
         if (!(sameFolder && drAlbum != null && drAlbum.running)) drAlbum = null;
         pushDr();
         restoreDrOnce();   // queued first on the single DR executor, so the cache read below already sees it
         final File ff = f;
         drExec.execute(() -> {
             DrScan.Item i = DrScan.cached(ff);
-            DrScan.Album a = DrScan.fromCache(ff.getParentFile());
+            DrScan.Album a = DrScan.fromCache(DrScan.albumOf(ff));
             String w = why(ff);
             ui.post(() -> {
                 if (!key.equals(drFor)) return;
@@ -538,7 +562,37 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         });
     }
 
+    /** 1.0.19-beta.5 (Michael, 2026-12-05): measuring has to pause playback first ("No returns you, and just say we
+     *  need to pause it"). beta.6 (Michael: "let's just pause the music!"): for every format, not only DSD, whenever
+     *  something is playing and there's anything left to decode (a cached result needs no pause). */
+    private File[] needsPause(File f, boolean album, boolean fresh) {
+        Track t = last == null ? null : last.track;
+        if (t == null || t.state != 3 || f == null) return null;
+        // beta.7 (Michael, "agreed with pause rule"): a whole album, or a single DSD track; any other single track
+        // takes seconds, and a prompt for that is just annoying
+        if (!album && !DrScan.isDsdFile(f.getName()) && !DrScan.isIsoTrack(f)) return null;
+        File[] fs = album && DrScan.albumOf(f) != null ? DrScan.tracks(DrScan.albumOf(f)) : new File[]{f};
+        for (File x : fs) if (fresh || (DrScan.cached(x) == null && !DrScan.knownUnreadable(x))) return fs;
+        return null;
+    }
+
+    private void askPause(File[] fs, Runnable measure) {
+        boolean dsd = false;
+        for (File x : fs) if (DrScan.isDsdFile(x.getName()) || DrScan.isIsoTrack(x)) { dsd = true; break; }
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        lines.add("Measuring reads every file in full and works the player hard, so we need to pause playback while it runs.");
+        if (dsd) lines.add("DSD takes longest: Android can't decode it, so EverSignal converts it itself.");
+        view.showNotes("Measuring dynamic range", lines, "Pause and measure", () -> { playPause(); measure.run(); }, "Not now");
+    }
+
     @Override public void measureDrTrack() {
+        File f = drFile();
+        File[] p = needsPause(f, false, false);
+        if (p != null) { askPause(p, this::startDrTrack); return; }
+        startDrTrack();
+    }
+
+    private void startDrTrack() {
         File f = drFile();
         if (f == null || !canReadFiles()) return;
         drCancel = false;
@@ -548,7 +602,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         drExec.execute(() -> {
             DrScan.Item i = DrScan.measureTrack(f, () -> drCancel);
             backupDr();
-            DrScan.Album a = DrScan.fromCache(f.getParentFile());
+            DrScan.Album a = DrScan.fromCache(DrScan.albumOf(f));
             String w = i == null ? why(f) : null;
             ui.post(() -> {
                 drTrackRunning = false;
@@ -560,9 +614,17 @@ public class MainActivity extends Activity implements ScreenView.Actions {
 
     @Override public void measureDrAlbum() {
         File f = drFile();
-        if (f == null || !canReadFiles() || f.getParentFile() == null) return;
+        boolean again = f != null && DrScan.albumOf(f) != null && drAlbum != null && drAlbum.value() != null && DrScan.albumOf(f).getPath().equals(drAlbum.folder);
+        File[] p = needsPause(f, true, again);
+        if (p != null) { askPause(p, this::startDrAlbum); return; }
+        startDrAlbum();
+    }
+
+    private void startDrAlbum() {
+        File f = drFile();
+        if (f == null || !canReadFiles() || DrScan.albumOf(f) == null) return;
         drCancel = false;
-        final File dir = f.getParentFile();
+        final File dir = DrScan.albumOf(f);
         // 1.0.12.13: a complete album = "Measure again": decode everything afresh (Michael wanted to re-run one)
         final boolean fresh = drAlbum != null && drAlbum.value() != null && dir.getPath().equals(drAlbum.folder);
         if (fresh) drTrack = null;
@@ -570,9 +632,9 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             DrScan.measureAlbum(dir, a -> ui.post(() -> {
                 if (drAlbum == null || dir.getPath().equals(drAlbum.folder) || !drAlbum.running) {
                     File now = drFile();
-                    if (now != null && dir.getPath().equals(now.getParent())) {
+                    if (now != null && dir.getPath().equals(DrScan.albumOf(now).getPath())) {
                         drAlbum = a;
-                        for (DrScan.Item i : a.items) if (i.name.equals(now.getName())) drTrack = i;
+                        for (DrScan.Item i : a.items) if (i.name.equals(DrScan.nameOf(now))) drTrack = i;
                     }
                 }
                 pushDr();
@@ -580,7 +642,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             backupDr();
             // 1.0.14 (Pierre C.): the album pass may have found the PLAYING file unreadable: say why on its row
             File now = drFile();
-            String w = now != null && dir.getPath().equals(now.getParent()) ? why(now) : null;
+            String w = now != null && dir.getPath().equals(DrScan.albumOf(now).getPath()) ? why(now) : null;
             ui.post(() -> { if (now != null && now.getPath().equals(drFor)) { drTrackWhy = w; pushDr(); } });
         });
     }

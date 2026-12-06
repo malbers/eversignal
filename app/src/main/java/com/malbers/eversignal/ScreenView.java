@@ -1995,7 +1995,7 @@ public final class ScreenView extends View {
         d.rowsFirst = true;   // 1.0.12.13 (Michael): the results first, the explanation last
         if (drDsd) {   // 1.0.14 (Pierre C.): was the misleading "files on the Eversolo only" message
             d.wrapSize = 13;   // fix8: wrapped, a plain text line was cut off (Michael)
-            d.wrap(null, "DR isn't available for DSD files yet: Android has no DSD decoder to read them with.");
+            d.wrap(null, "Can't tell which track of this SACD ISO is playing yet. Give it a moment, or skip to the next track and back.");
             return d;
         }
         if (drUnsupported != null) {   // 1.0.16 (Michael): was the streams message for an .mp2 on the Eversolo
@@ -2063,6 +2063,9 @@ public final class ScreenView extends View {
         "RMS = the average loudness. The closer to 0, the louder and more squashed. DR is roughly the gap between"
             + " the loud passages and the peaks.",
         "Same method as foobar's DR Meter.",
+        "Playback pauses while it measures: measuring reads every file in full and works the player hard.",
+        "DSD (.dsf, .dff), ALAC and AIFF are read by EverSignal itself, because the player can't decode them for apps."
+            + " DSD and SACD ISO take longest; an ISO is measured as its own album (its stereo area). DST-compressed SACDs can't be measured yet.",
         "Save to Download writes a foobar-style .txt to Files › Storage › Download › EverSignal.",
     };
 

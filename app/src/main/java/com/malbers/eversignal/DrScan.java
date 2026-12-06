@@ -34,7 +34,8 @@ import java.util.Map;
 final class DrScan {
     private DrScan() {}
 
-    static final String[] AUDIO = {".flac", ".wav", ".m4a", ".alac", ".mp3", ".aif", ".aiff", ".aac", ".ogg", ".opus"};
+    static final String[] AUDIO = {".flac", ".wav", ".m4a", ".alac", ".mp3", ".aif", ".aiff", ".aac", ".ogg", ".opus",
+        ".dsf", ".dff"};   // 1.0.19-beta.4: DSD via DsdDecoder (plain Java), SACD ISO still not
 
     static final class Item {
         final String name; final double dr, peakDb, rmsDb;
@@ -107,6 +108,16 @@ final class DrScan {
 
     /** 1.0.14: why a file couldn't be measured, in plain words. Reads only the file header. */
     static String whyUnreadable(File f) {
+        if (isIsoTrack(f)) {
+            SacdIso.Area a = isoArea(isoOf(f));
+            return a != null && a.dst ? "DST-compressed SACD can't be measured yet" : "Couldn't read this SACD track";
+        }
+        if (f != null && isDsdFile(f.getName())) {
+            try { DsdDecoder.readHeader(f); } catch (Exception e) {
+                return e.getMessage() != null && e.getMessage().contains("DST") ? "DST-compressed DSD can't be measured yet" : "Couldn't read this DSD file";
+            }
+            return "Couldn't read this DSD file";
+        }
         return whyForCodec(f != null && M4aCodec.isM4a(f.getName()) ? M4aCodec.sniff(f) : null);
     }
 
@@ -126,7 +137,51 @@ final class DrScan {
         return false;
     }
 
+    // ---- 1.0.19-beta.8: SACD ISO tracks as virtual files "<iso path>#<n>" (n = 1-based track of the measured area)
+
+    static boolean isIso(String n) { return n != null && n.toLowerCase(Locale.US).endsWith(".iso"); }
+
+    static File isoTrackFile(File iso, int n) { return new File(iso.getPath() + "#" + n); }
+
+    static boolean isIsoTrack(File f) { return f != null && f.getPath().matches("(?i).*\\.iso#\\d+$"); }
+
+    static File isoOf(File f) { String p = f.getPath(); return new File(p.substring(0, p.lastIndexOf('#'))); }
+
+    static int isoNumber(File f) { String p = f.getPath(); return Integer.parseInt(p.substring(p.lastIndexOf('#') + 1)); }
+
+    /** Track titles from the player's queue, by "<iso path>#<n>". */
+    private static final Map<String, String> ISO_TITLES = new java.util.concurrent.ConcurrentHashMap<>();
+    static void isoTitle(String isoPath, int n, String title) { if (title != null && !title.isEmpty()) ISO_TITLES.put(isoPath + "#" + n, title); }
+
+    /** What a file is called in the DR list: its file name, or for an ISO track "02 Piano Man". */
+    static String nameOf(File f) {
+        if (!isIsoTrack(f)) return f.getName();
+        int n = isoNumber(f);
+        String title = ISO_TITLES.get(f.getPath());
+        return String.format(Locale.US, "%02d %s", n, title != null ? title : "Track " + n);
+    }
+
+    /** The album a DR file belongs to: its folder, or for an ISO track the ISO itself. */
+    static File albumOf(File f) { return isIsoTrack(f) ? isoOf(f) : f.getParentFile(); }
+
+    private static final Map<String, SacdIso.Area> AREAS = new java.util.concurrent.ConcurrentHashMap<>();
+    static SacdIso.Area isoArea(File iso) {
+        String k = iso.getPath() + "|" + iso.length() + "|" + iso.lastModified();
+        SacdIso.Area a = AREAS.get(k);
+        if (a == null) {
+            try { a = SacdIso.pick(SacdIso.areas(iso)); AREAS.put(k, a); } catch (Exception e) { return null; }
+        }
+        return a;
+    }
+
     static File[] tracks(File dir) {
+        if (dir != null && dir.isFile() && isIso(dir.getName())) {   // an ISO is its own album
+            SacdIso.Area a = isoArea(dir);
+            if (a == null) return new File[0];
+            File[] out = new File[a.tracks.size()];
+            for (int i = 0; i < out.length; i++) out[i] = isoTrackFile(dir, i + 1);
+            return out;
+        }
         File[] f = dir == null ? null : dir.listFiles(x -> x.isFile() && isAudio(x.getName()) && !x.getName().startsWith("."));
         if (f == null) return new File[0];
         Arrays.sort(f, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
@@ -266,14 +321,17 @@ final class DrScan {
         return null;
     }
 
-    private static String key(File f) { return f.getAbsolutePath() + "|" + f.length() + "|" + f.lastModified(); }
+    private static String key(File f) {
+        if (isIsoTrack(f)) { File i = isoOf(f); return i.getAbsolutePath() + "|" + i.length() + "|" + i.lastModified() + "#" + isoNumber(f); }
+        return f.getAbsolutePath() + "|" + f.length() + "|" + f.lastModified();
+    }
 
     /** 1.0.12.14: an unreadable file is remembered too (DR = -999), so a complete album stays complete after a restart. */
     private static final double UNREADABLE = -999;
 
     static synchronized Item cached(File f) {
         double[] v = cache == null || f == null ? null : cache.get(key(f));
-        return v == null || v[0] == UNREADABLE ? null : new Item(f.getName(), v[0], v[1], v[2]);
+        return v == null || v[0] == UNREADABLE ? null : new Item(nameOf(f), v[0], v[1], v[2]);
     }
 
     static synchronized boolean knownUnreadable(File f) {
@@ -304,7 +362,7 @@ final class DrScan {
         for (File f : fs) {
             Item i = cached(f);
             if (i != null) { a.items.add(i); a.done++; }
-            else if (knownUnreadable(f)) { a.failed++; a.done++; a.failedNames.add(f.getName()); if (a.failWhy == null) a.failWhy = whyUnreadable(f); }
+            else if (knownUnreadable(f)) { a.failed++; a.done++; a.failedNames.add(nameOf(f)); if (a.failWhy == null) a.failWhy = whyUnreadable(f); }
         }
         return a;
     }
@@ -322,7 +380,7 @@ final class DrScan {
         if (i != null) return i;
         if (!fresh && knownUnreadable(f)) return null;
         i = decode(f, cancel);
-        if (!cancel.get()) put(f, i != null ? i : new Item(f.getName(), UNREADABLE, 0, 0));
+        if (!cancel.get()) put(f, i != null ? i : new Item(nameOf(f), UNREADABLE, 0, 0));
         return cancel.get() ? null : i;
     }
 
@@ -348,7 +406,7 @@ final class DrScan {
         for (File f : fs) {
             Item c = fresh ? null : cached(f);
             if (c != null) { a.items.add(c); a.done++; }
-            else if (!fresh && knownUnreadable(f)) { a.failed++; a.done++; a.failedNames.add(f.getName()); if (a.failWhy == null) a.failWhy = whyUnreadable(f); }
+            else if (!fresh && knownUnreadable(f)) { a.failed++; a.done++; a.failedNames.add(nameOf(f)); if (a.failWhy == null) a.failWhy = whyUnreadable(f); }
             else todo.add(f);
         }
         p.update(a);
@@ -356,7 +414,7 @@ final class DrScan {
             if (cancel.get()) break;
             Item i = measureTrack(f, cancel, fresh);
             if (cancel.get()) break;
-            if (i != null) a.items.add(slot(a.items, i.name), i); else { a.failed++; a.failedNames.add(f.getName()); if (a.failWhy == null) a.failWhy = whyUnreadable(f); }
+            if (i != null) a.items.add(slot(a.items, i.name), i); else { a.failed++; a.failedNames.add(nameOf(f)); if (a.failWhy == null) a.failWhy = whyUnreadable(f); }
             a.done++;
             p.update(a);
         }
@@ -365,7 +423,83 @@ final class DrScan {
         return a;
     }
 
+    /** 1.0.19-beta.4: .dsf / .dff, decoded by DsdDecoder (SACD ISO is not). */
+    static boolean isDsdFile(String n) {
+        if (n == null) return false;
+        String l = n.toLowerCase(Locale.US);
+        return l.endsWith(".dsf") || l.endsWith(".dff");
+    }
+
+    static Item decodeDsd(File f, Cancelled cancel) {
+        try {
+            DsdDecoder.Info info = DsdDecoder.readHeader(f);
+            DrMeter dr = new DrMeter(info.channels, info.outRate);
+            if (!DsdDecoder.decode(f, info, dr::feed, cancel::get)) return null;
+            DrMeter.Result r = dr.finish();
+            return r == null ? null : new Item(nameOf(f), r.dr, r.peakDb, r.rmsDb);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 1.0.19-beta.6: AIFF is read by AiffReader (the A6 has no AIFF extractor). */
+    static boolean isAiffFile(String n) {
+        if (n == null) return false;
+        String l = n.toLowerCase(Locale.US);
+        return l.endsWith(".aif") || l.endsWith(".aiff");
+    }
+
+    static Item decodeAiff(File f, Cancelled cancel) {
+        try {
+            AiffReader.Info info = AiffReader.readHeader(f);
+            DrMeter dr = new DrMeter(info.channels, info.rate);
+            if (!AiffReader.decode(f, info, dr::feed, cancel::get)) return null;
+            DrMeter.Result r = dr.finish();
+            return r == null ? null : new Item(nameOf(f), r.dr, r.peakDb, r.rmsDb);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 1.0.19-beta.6: ALAC (.m4a holding "alac", or .alac), decoded by AlacDecoder (the A6 has no ALAC decoder). */
+    static boolean isAlacFile(File f) {
+        String l = f.getName().toLowerCase(Locale.US);
+        return l.endsWith(".alac") || (M4aCodec.isM4a(f.getName()) && "alac".equals(M4aCodec.sniff(f)));
+    }
+
+    static Item decodeAlac(File f, Cancelled cancel) {
+        try {
+            AlacDecoder.Info info = AlacDecoder.readHeader(f);
+            DrMeter dr = new DrMeter(info.channels, info.rate);
+            if (!AlacDecoder.decode(f, info, dr::feed, cancel::get)) return null;
+            DrMeter.Result r = dr.finish();
+            return r == null ? null : new Item(nameOf(f), r.dr, r.peakDb, r.rmsDb);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    static Item decodeIsoTrack(File f, Cancelled cancel) {
+        File iso = isoOf(f);
+        SacdIso.Area a = isoArea(iso);
+        int n = isoNumber(f);
+        if (a == null || a.dst || n < 1 || n > a.tracks.size()) return null;
+        DrMeter[] dr = new DrMeter[1];
+        try (DsdDecoder.Engine eng = new DsdDecoder.Engine(a.channels, a.dsdRate, (x, k) -> dr[0].feed(x, k))) {
+            dr[0] = new DrMeter(a.channels, eng.outRate);
+            if (!SacdIso.decodeTrack(iso, a, n - 1, eng, cancel::get)) return null;
+            DrMeter.Result r = dr[0].finish();
+            return r == null ? null : new Item(nameOf(f), r.dr, r.peakDb, r.rmsDb);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     static Item decode(File f, Cancelled cancel) {
+        if (isIsoTrack(f)) return decodeIsoTrack(f, cancel);
+        if (isDsdFile(f.getName())) return decodeDsd(f, cancel);
+        if (isAlacFile(f)) return decodeAlac(f, cancel);
+        if (isAiffFile(f.getName())) return decodeAiff(f, cancel);
         MediaExtractor ex = new MediaExtractor();
         MediaCodec codec = null;
         try {
@@ -431,7 +565,7 @@ final class DrScan {
             }
             if (cancel.get()) return null;
             DrMeter.Result r = dr.finish();
-            return r == null ? null : new Item(f.getName(), r.dr, r.peakDb, r.rmsDb);
+            return r == null ? null : new Item(nameOf(f), r.dr, r.peakDb, r.rmsDb);
         } catch (Exception e) {
             return null;
         } finally {

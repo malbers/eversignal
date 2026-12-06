@@ -18,7 +18,10 @@ public final class ReleaseNotes {
 
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
-        {"1.0.19", "2026-12-04",
+        {"1.0.19", "2026-12-05",
+            "Dynamic range for DSD! DSF, DFF and SACD ISO files can now be measured. Android can't decode DSD, so EverSignal converts it itself, and the results match foobar track for track (checked on a real SACD). An SACD ISO is measured as its own album, from its stereo area. DST-compressed SACDs can't be measured yet. Thanks to Pierre C. for asking.",
+            "ALAC and AIFF too! Apple Lossless (.m4a) and AIFF files, which the player can't decode for apps, now measure as well, sample for sample the same as on a computer.",
+            "Measuring pauses the music. A whole album, or a DSD track, works the player hard, so EverSignal asks first: Pause and measure, or Not now. A single track of anything else just measures.",
             "DMP-A8 owners: the level meter reads right! The A8's meter covers 50 dB in a straight line, where the A6's covers about 20, so EverSignal showed levels too high: a −10 dB tone read −3.3. Now −10 reads −10, HOT lights at the same level as on the A6 (about −2 dB), and PEAK shows the real number, from −45 to 0 dB. Thanks to Rich P. for measuring it, tone by tone.",
             "DMP-A8 owners: the spectrum is labelled right! Rich P. filmed a full test sweep on his A8 Gen 2, and it showed the A8's 20 bars cover about 40 Hz to 1 kHz, where the A6's run from 50 Hz to 20 kHz. The bars now carry the A8's own labels. Their height isn't calibrated for the A8 yet, so a loud passage can fill a bar to the top.",
             "Tap to clear! Tap PEAK, HOT COUNT or a HOT light to start PEAK and the HOT count over, without leaving the track. Works on the Level page and on Simple's HOT light. Thanks to Rich P. for the idea.",
