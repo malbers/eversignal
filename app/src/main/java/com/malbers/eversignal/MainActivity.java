@@ -587,7 +587,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         boolean dsd = false;
         for (File x : fs) if (DrScan.isDsdFile(x.getName()) || DrScan.isIsoTrack(x)) { dsd = true; break; }
         java.util.List<String> lines = new java.util.ArrayList<>();
-        lines.add("Measuring reads every file in full and works the player hard, so we need to pause playback while it runs.");
+        lines.add("Measuring reads every file in full, so playback pauses while it runs. One job at a time is quicker.");
         if (dsd) lines.add("DSD takes longest: Android can't decode it, so EverSignal converts it itself.");
         view.showNotes("Measuring dynamic range", lines, "Pause and measure", () -> { playPause(); measure.run(); }, "Not now");
     }
