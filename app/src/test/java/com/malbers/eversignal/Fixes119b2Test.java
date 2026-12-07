@@ -97,14 +97,16 @@ public class Fixes119b2Test {
         assertEquals("PEAK still reads the raw top", 127, m.peak());
     }
 
-    @Test public void spectrumPeakMarkHoldsShorterThanTheBars() {
+    /** 1.0.19-beta.10 (S2, the stock screen): a peak mark holds 0.3 s, then drifts down; it no longer snaps. */
+    @Test public void spectrumPeakMarkDriftsDown() {
         MeterState m = new MeterState();
         m.update(0, "a", false, 127, 127, spec(50));
+        m.update(200, "a", false, 79, 79, spec(10));
+        assertEquals("held", 50, m.specHold()[0]);
         m.update(500, "a", false, 79, 79, spec(10));
-        assertEquals(50, m.specHold()[0]);
-        m.update(700, "a", false, 79, 79, spec(10));
-        assertEquals("spectrum mark gone after ~0.6 s", 10, m.specHold()[0]);
-        assertEquals("level bar mark still held", 127, m.holdL());
+        assertEquals("200 ms past the hold: 50 - 0.027 x 200", 45, m.specHold()[0]);
+        m.update(3000, "a", false, 79, 79, spec(10));
+        assertEquals("settles on the bar, never below", 10, m.specHold()[0]);
     }
 
     @Test public void idleFrameDoesNotAskForMore() {
@@ -117,7 +119,8 @@ public class Fixes119b2Test {
     // ---- F1 (Michael 2026-12-04): the player's own data falls slowly (~0.5 s tail, measured with beeps). While
     // its value is falling, EverSignal drops the bar 3x as fast; once it stops falling, the bar shows it again.
 
-    @Test public void tailFallsFasterThanThePlayersData() {
+    /** 1.0.19-beta.10 (S2, the stock screen): the bars follow the player's own fall, no longer 3x ahead of it. */
+    @Test public void barsFollowThePlayersFall() {
         MeterState m = new MeterState();
         m.update(0, "a", false, 79, 79, spec(60));
         m.frame(0);
@@ -125,7 +128,7 @@ public class Fixes119b2Test {
         m.update(94, "a", false, 79, 79, spec(52));
         m.update(141, "a", false, 79, 79, spec(48));
         m.frame(300);
-        assertTrue("well below the player's 48: " + m.shownSpec(0), m.shownSpec(0) <= 24);
+        assertEquals("on the player's 48, not below it", 48, m.shownSpec(0));
     }
 
     @Test public void heldNoteStaysPut() {
@@ -135,26 +138,27 @@ public class Fixes119b2Test {
         assertFalse(m.frame(400));
     }
 
-    @Test public void tailEndsAndTheBarComesBackToTheData() {
+    /** S2: between readings the drawn bar glides down to the new reading instead of jumping. */
+    @Test public void barGlidesDownToTheReading() {
         MeterState m = new MeterState();
         m.update(0, "a", false, 79, 79, spec(50));
+        m.frame(0);
         m.update(47, "a", false, 79, 79, spec(40));
-        m.frame(47);
+        m.frame(40);   // 40 ms of glide at SPEC_FALL_PER_MS (0.2 a ms): 50 -> 42
+        assertTrue("on its way down: " + m.shownSpec(0), m.shownSpec(0) > 40 && m.shownSpec(0) < 50);
         m.frame(400);
-        assertTrue("dropped during the tail", m.shownSpec(0) < 40);
-        m.update(447, "a", false, 79, 79, spec(40));   // the level held: no longer a tail
-        m.frame(447);
         assertEquals(40, m.shownSpec(0));
     }
 
-    @Test public void levelBarTailFallsFasterToo() {
+    /** S2: the L/R bars follow the player too. */
+    @Test public void levelBarFollowsThePlayer() {
         MeterState m = new MeterState();
         m.update(0, "a", false, 100, 100, SPEC);
         m.frame(0);
         m.update(47, "a", false, 95, 95, SPEC);
         m.update(94, "a", false, 90, 90, SPEC);
         m.frame(300);
-        assertTrue("below the player's 90: " + m.shownBarL(), m.shownBarL() < 85);
+        assertEquals("on the player's 90", 90, m.shownBarL());
         assertEquals("PEAK untouched", 100, m.peak());
     }
 }

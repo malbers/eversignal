@@ -19,6 +19,8 @@ public final class ReleaseNotes {
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
         {"1.0.19", "2026-12-05",
+            "Smoother and cooler! EverSignal now draws on the Eversolo's graphics chip instead of its processor. Scrolling titles, zoom, lyrics and the meters all move more smoothly, and EverSignal uses a fraction of the processor it did, so the player runs cooler. We found it while measuring the A6's temperatures.",
+            "Meters that move like the Eversolo's own! The level bars and spectrum now fall the way the player's own screen does, and the peak marks drift down instead of snapping. Pause, and the bars drop cleanly to zero.",
             "Dynamic range for DSD! DSF, DFF and SACD ISO files can now be measured. Android can't decode DSD, so EverSignal converts it itself, and the results match foobar track for track (checked on a real SACD). An SACD ISO is measured as its own album, from its stereo area. DST-compressed SACDs can't be measured yet. Thanks to Pierre C. for asking.",
             "ALAC and AIFF too! Apple Lossless (.m4a) and AIFF files, which the player can't decode for apps, now measure as well, sample for sample the same as on a computer.",
             "Measuring pauses the music. A whole album, or a DSD track, works the player hard, so EverSignal asks first: Pause and measure, or Not now. A single track of anything else just measures.",

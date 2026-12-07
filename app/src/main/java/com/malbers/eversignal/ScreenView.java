@@ -281,7 +281,8 @@ public final class ScreenView extends View {
     public ScreenView(Context ctx, Actions actions) {
         super(ctx);
         this.actions = actions;
-        setLayerType(LAYER_TYPE_SOFTWARE, null); // for the cover shadow blur
+        // 1.0.19-beta.10: drawn on the GPU (was LAYER_TYPE_SOFTWARE "for the cover shadow blur": the whole screen
+        // painted by the CPU, ~70 ms a frame, EverSignal the busiest app on an idle A6). The shadow is now a cached bitmap.
         hanken400 = hanken(ctx, 400);
         hanken500 = hanken(ctx, 500);
         hanken600 = hanken(ctx, 600);
@@ -311,7 +312,7 @@ public final class ScreenView extends View {
     public void setMeter(MeterState m, boolean supported) {
         meter = m; meterSupported = supported;
         if (!supported && page == LEVEL_PAGE) page = 0;   // older firmware: the page goes away
-        invalidate();
+        meterFrame();   // 1.0.19-beta.10: capped (was invalidate() on every reading)
     }
     private boolean showMeter() { return meterSupported && meter != null; }
     /** Whether the meter would be on screen now, so MeterPoller asks the player only then. */
@@ -380,6 +381,7 @@ public final class ScreenView extends View {
     // ================================================================ frame
 
     @Override protected void onDraw(Canvas c) {
+        lastFrameAt = android.os.SystemClock.uptimeMillis();   // 1.0.19-beta.10: for the meters' 30 fps cap
         float w = getWidth(), h = getHeight();
         // The A6 already excludes its sidebar from our window (measured on 0.2.0 screenshots, 2026-11-15), so the
         // design's 900 dp content area maps onto the WHOLE view; reserving another 60 dp left a blank strip.
@@ -408,7 +410,7 @@ public final class ScreenView extends View {
             if (info != null && now < infoUntil) drawInfo(c);
             if (toast != null && now < toastUntil) drawToast(c);
             // 1.0.13.1: vsync frames only while the label fades or the title scrolls (a 33 ms timer stuttered)
-            if (vAnim) postInvalidateOnAnimation(); else postInvalidateDelayed(250);
+            if (vAnim) postInvalidateOnAnimation(); else redrawIn(250);
             return;
         }
 
@@ -427,8 +429,21 @@ public final class ScreenView extends View {
             || (info != null && now < infoUntil);
         boolean simpleTitle = !detail && sn != null && sn.track != null;
         if (simpleTitle && sAnim) postInvalidateOnAnimation();          // fix4: the Simple title is scrolling
-        else if (animate) postInvalidateDelayed(200);
-        else if (simpleTitle && sWakeAt > now) postInvalidateDelayed(Math.min(sWakeAt - now + 16, 10000));   // paused: wake for the next scroll
+        else if (animate) redrawIn(200);
+        else if (simpleTitle && sWakeAt > now) redrawIn(Math.min(sWakeAt - now + 16, 10000));   // paused: wake for the next scroll
+    }
+
+    // 1.0.19-beta.10: every delayed redraw goes through ONE booked Runnable (see RedrawClock): they used to pile up
+    private final RedrawClock redrawClock = new RedrawClock();
+    private final Runnable redrawTick = () -> { redrawClock.fired(); invalidate(); };
+    // 1.0.19-beta.10 (F1, Michael): the meters animate at most RedrawClock.METER_FRAME_MS apart (~30 a second). On the
+    // GPU they ran ~41 a second on Simple: 68% of a core and 68.8 °C with DSD playing, about the 75 °C throttle point in
+    // a summer room. The player only sends ~25 readings a second anyway.
+    private long lastFrameAt;
+    private void meterFrame() { redrawIn(RedrawClock.meterWait(lastFrameAt, android.os.SystemClock.uptimeMillis())); }
+
+    private void redrawIn(long ms) {
+        if (redrawClock.book(android.os.SystemClock.uptimeMillis(), ms)) { removeCallbacks(redrawTick); postDelayed(redrawTick, ms); }
     }
 
     private float X(float d) { return ox + d * s; }
@@ -588,7 +603,7 @@ public final class ScreenView extends View {
         final int n = 30;
         text(c, "L", RX, 344, 13, mono500, 0x99F4F1EC, 16);
         text(c, "R", RX, 360, 13, mono500, 0x99F4F1EC, 16);
-        if (m.frame(System.currentTimeMillis())) postInvalidateOnAnimation();   // 1.0.19-beta.2 (S1): smooth fall
+        if (m.frame(System.currentTimeMillis())) meterFrame();   // 1.0.19-beta.2 (S1): smooth fall; beta.10: at most 30 a second
         drawLed(c, RX + 18, 334, RW - 18, 12, n, 2, m.scale().barLit(m.shownBarL(), n), holdSeg(m.scale(), m.holdL(), m.shownBarL(), n));
         drawLed(c, RX + 18, 350, RW - 18, 12, n, 2, m.scale().barLit(m.shownBarR(), n), holdSeg(m.scale(), m.holdR(), m.shownBarR(), n));
         labelV4(c, "PEAK", RX, 382, 0.1f);
@@ -623,7 +638,7 @@ public final class ScreenView extends View {
         float bw = vw - 140;
         text(c, "L", 16, 112, 18, mono500, 0xBFF4F1EC, 24);
         text(c, "R", 16, 148, 18, mono500, 0xBFF4F1EC, 24);
-        if (m.frame(System.currentTimeMillis())) postInvalidateOnAnimation();   // 1.0.19-beta.2 (S1): smooth fall
+        if (m.frame(System.currentTimeMillis())) meterFrame();   // 1.0.19-beta.2 (S1): smooth fall; beta.10: at most 30 a second
         drawLed(c, 48, 92, bw, 28, n, 3, m.scale().barLit(m.shownBarL(), n), holdSeg(m.scale(), m.holdL(), m.shownBarL(), n));
         drawLed(c, 48, 128, bw, 28, n, 3, m.scale().barLit(m.shownBarR(), n), holdSeg(m.scale(), m.holdR(), m.shownBarR(), n));
         drawHotLamp(c, vw - 16 - 64, 92, 64, 28, 14, m.hotL());
@@ -1157,7 +1172,7 @@ public final class ScreenView extends View {
     private int pulse(int col) {
         double ph = (System.currentTimeMillis() % 1200) / 1200.0;
         int a = (int) (90 + 165 * (0.5 + 0.5 * Math.cos(ph * 2 * Math.PI)));
-        postInvalidateDelayed(50);
+        redrawIn(50);
         return (col & 0x00FFFFFF) | (a << 24);
     }
 
@@ -2327,13 +2342,35 @@ public final class ScreenView extends View {
 
     // ================================================================ shared pieces
 
+    // 1.0.19-beta.10: the cover shadow (a blurred dark rounded rect, as before) drawn once into a bitmap in software,
+    // where BlurMaskFilter always works, then reused every frame on the GPU. One per size; Simple uses two.
+    private final java.util.HashMap<String, Bitmap> shadows = new java.util.HashMap<>();
+
+    static float shadowPad(float blurPx) { return (float) Math.ceil(blurPx * 2); }
+
+    private Bitmap shadowBitmap(float w, float h, float radius, float blur) {
+        String key = Math.round(w) + "x" + Math.round(h) + "r" + Math.round(radius) + "b" + Math.round(blur);
+        Bitmap bm = shadows.get(key);
+        if (bm != null) return bm;
+        float pad = shadowPad(blur);
+        bm = Bitmap.createBitmap(Math.round(w + 2 * pad), Math.round(h + 2 * pad), Bitmap.Config.ARGB_8888);
+        Canvas sc = new Canvas(bm);
+        Paint sp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        sp.setColor(0x8C000000);
+        sp.setMaskFilter(new BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL));
+        sc.drawRoundRect(new RectF(pad, pad, pad + w, pad + h), radius, radius, sp);
+        if (shadows.size() > 6) shadows.clear();   // sizes only change with the layout; keep it small
+        shadows.put(key, bm);
+        return bm;
+    }
+
     private void drawCover(Canvas c, Bitmap b, float x, float y, float size, float radius, boolean shadow) {
         RectF r = new RectF(X(x), Y(y), X(x + size), Y(y + size));
         if (shadow) {
-            p.reset(); p.setAntiAlias(true); p.setColor(0x8C000000);
-            p.setMaskFilter(new BlurMaskFilter(30 * s, BlurMaskFilter.Blur.NORMAL));
-            c.drawRoundRect(new RectF(r.left, r.top + 24 * s, r.right, r.bottom + 24 * s), radius * s, radius * s, p);
-            p.setMaskFilter(null);
+            Bitmap sb = shadowBitmap(r.width(), r.height(), radius * s, 30 * s);
+            float pad = shadowPad(30 * s);
+            p.reset(); p.setFilterBitmap(true);
+            c.drawBitmap(sb, r.left - pad, r.top + 24 * s - pad, p);
         }
         p.reset(); p.setAntiAlias(true);
         if (b != null) {
@@ -3132,7 +3169,7 @@ public final class ScreenView extends View {
 
         float prog = fbProgress(now);
         boolean animating = now - fbAt < FB_ANIM;
-        if (animating) postInvalidateDelayed(16);
+        if (animating) redrawIn(16);
         if (prog < 1f) drawSettingsColumns(c, now, px, pw, !fbOpen && !animating);
         if (prog > 0f) {
             c.save();
@@ -3214,7 +3251,7 @@ public final class ScreenView extends View {
         ay += 76;
         rowDivider(c, c2, ay, colW);
         boolean armed = now < resetArmedUntil, done = now < resetDoneUntil;
-        if (armed || done) postInvalidateDelayed(200);
+        if (armed || done) redrawIn(200);
         String rl = done ? "Cleared" : armed ? "Tap to confirm" : "Reset";
         float rbw = Math.max(92, measure(rl, 15, hanken600) + 32 + (done ? 22 : 0));
         String rdesc = done ? "Today's stats are cleared." : armed ? "Tap again to clear today's stats." : "Clears the Session panel on the Detail screen.";
@@ -3242,7 +3279,7 @@ public final class ScreenView extends View {
     /** Check for updates: idle, Checking… (pulsing blue dot), Up to date (green check), "x available" (tan, tap updates). */
     private void drawCheckButton(Canvas c, long now, float x, float y, float w, boolean live) {
         String cl = checkLabel != null && now < checkLabelUntil ? checkLabel : null;
-        if (cl != null) postInvalidateDelayed(100);
+        if (cl != null) redrawIn(100);
         if (cl == null) { button(c, "Check for updates", x, y, w, BTN_STROKE, LIGHT, live ? actions::checkUpdates : null); return; }
         // 1.0.18 (Michael): "Install x" after a download is tappable like "x available", so Settings installs in-app
         // the way the Simple pill does (fix13), instead of leaving people to find the APK in Download

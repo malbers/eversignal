@@ -333,7 +333,10 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         if (t == null) return;
         if (r.l != null) meterSeen = true;
         meterState.setScale(LevelScale.forModel(t.model));   // 1.0.19-beta.1: the DMP-A8 reads 50 dB, linear
-        meterState.update(System.currentTimeMillis(), MeterState.keyFor(t), t.badge == Track.Badge.PAUSED, r.l, r.r, r.spectrum);
+        // 1.0.19-beta.10 (Michael's pause video: bars bounced -15/-10 then froze at -12 dB for over a second): any
+        // not-playing state counts as paused at once (was the PAUSED badge only, which lags), so the bars glide to empty
+        // instead of drawing the player's last, frozen readings.
+        meterState.update(System.currentTimeMillis(), MeterState.keyFor(t), t.state != 3 || t.badge == Track.Badge.PAUSED, r.l, r.r, r.spectrum);
         view.setMeter(meterSeen ? meterState : null, true);
     }
 
