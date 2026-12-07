@@ -2,20 +2,41 @@ package com.malbers.eversignal;
 
 import static org.junit.Assert.*;
 
+import org.junit.After;
 import org.junit.Test;
 
 /** 1.0.19-beta.3: bigger full-screen lyrics (Michael, from the couch), long lines shrink to fit. */
 public class LyricSizeTest {
-    @Test public void twiceTheOldSizes() {
-        assertEquals(68f, LyricSize.CUR, 0f);
-        assertEquals(44f, LyricSize.CTX, 0f);
-        assertEquals(48f, LyricSize.PLAIN, 0f);
+    @After public void backToDefault() { LyricSize.setLarge(true); }
+
+    @Test public void largeIsTheDefault() {
+        assertTrue(LyricSize.large());
+    }
+
+    @Test public void largeIsTwiceTheOldSizes() {
+        LyricSize.setLarge(true);
+        assertEquals(68f, LyricSize.cur(), 0f);
+        assertEquals(44f, LyricSize.ctx(), 0f);
+        assertEquals(48f, LyricSize.plain(), 0f);
+    }
+
+    /** 1.0.19 (Pierre C., reading on a PC mirror): Settings › Large lyrics off = the pre-beta.3 sizes. */
+    @Test public void normalIsTheOldSizes() {
+        LyricSize.setLarge(false);
+        assertFalse(LyricSize.large());
+        assertEquals(34f, LyricSize.cur(), 0f);
+        assertEquals(22f, LyricSize.ctx(), 0f);
+        assertEquals(24f, LyricSize.plain(), 0f);
+        assertEquals(8f, LyricSize.pad(), 0f);
     }
 
     @Test public void neverSmallerThanBefore() {
-        assertTrue(LyricSize.CUR >= LyricSize.CUR_MIN);
-        assertTrue(LyricSize.CTX >= LyricSize.CTX_MIN);
-        assertTrue(LyricSize.PLAIN >= LyricSize.PLAIN_MIN);
+        for (boolean large : new boolean[] { true, false }) {
+            LyricSize.setLarge(large);
+            assertTrue(LyricSize.cur() >= LyricSize.CUR_MIN);
+            assertTrue(LyricSize.ctx() >= LyricSize.CTX_MIN);
+            assertTrue(LyricSize.plain() >= LyricSize.PLAIN_MIN);
+        }
     }
 
     @Test public void aLineThatFitsKeepsItsSize() {
@@ -49,6 +70,14 @@ public class LyricSizeTest {
         assertFalse("no key", v.track(null, 4000));
     }
 
+    /** 1.0.19 (Pierre C.): LYRICS / COVER dims but never disappears, so it can always be tapped. */
+    @Test public void buttonsDimButNeverVanish() {
+        assertEquals(ViewerChrome.BUTTON_DIM, ViewerChrome.buttonAlpha(0f), 0f);
+        assertEquals(1f, ViewerChrome.buttonAlpha(1f), 0f);
+        assertEquals(0.8f, ViewerChrome.buttonAlpha(0.8f), 0f);
+        assertTrue(ViewerChrome.BUTTON_DIM > 0f && ViewerChrome.BUTTON_DIM < 0.5f);
+    }
+
     @Test public void chromeFirstTrackIsNotANewTrack() {
         ViewerChrome v = new ViewerChrome();
         v.reset(null);
@@ -56,8 +85,11 @@ public class LyricSizeTest {
     }
 
     @Test public void rowsHoldTheirText() {
-        assertTrue(LyricSize.CTX_ROW > LyricSize.CTX);
-        assertTrue(LyricSize.PLAIN_ROW > LyricSize.PLAIN);
-        assertTrue(LyricSize.curRow(LyricSize.CUR) > LyricSize.CUR);
+        for (boolean large : new boolean[] { true, false }) {
+            LyricSize.setLarge(large);
+            assertTrue(LyricSize.ctxRow() > LyricSize.ctx());
+            assertTrue(LyricSize.plainRow() > LyricSize.plain());
+            assertTrue(LyricSize.curRow(LyricSize.cur()) > LyricSize.cur());
+        }
     }
 }

@@ -43,6 +43,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         view.setStayOn(stayOn());
         view.setFrame(prefs().getBoolean("frame", true));
         view.setBeta(prefs().getBoolean("beta", false));
+        view.setLyricsLarge(prefs().getBoolean("lyrics_large", true));
         view.setSlideSecs(prefs().getInt("slide_s", 10));
         view.setFilesAllowed(hasFilePermission(), filesOn());
         DrScan.init(getFilesDir());
@@ -320,7 +321,10 @@ public class MainActivity extends Activity implements ScreenView.Actions {
 
     /** Polls the meter only while it is on screen (checked on every snapshot, ~2x a second, and on resume/pause). */
     private void meterActive() {
-        if (meterPoller != null) meterPoller.setActive(view.meterVisible(resumed));
+        if (meterPoller == null) return;
+        Track t = last == null ? null : last.track;
+        meterPoller.setPlaying(t != null && t.state == 3);   // 1.0.19: idle = one meter read a second
+        meterPoller.setActive(view.meterVisible(resumed));
     }
 
     private void onMeter(MeterPoller.Reading r) {
@@ -592,7 +596,17 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         startDrTrack();
     }
 
-    private void startDrTrack() {
+    /** 1.0.19-beta.9 (Michael): "Re-measure track", for a lone FLAC or MP3 too: ignore the saved result, decode again. */
+    @Override public void remeasureDrTrack() {
+        File f = drFile();
+        File[] p = needsPause(f, false, true);
+        if (p != null) { askPause(p, () -> startDrTrack(true)); return; }
+        startDrTrack(true);
+    }
+
+    private void startDrTrack() { startDrTrack(false); }
+
+    private void startDrTrack(boolean fresh) {
         File f = drFile();
         if (f == null || !canReadFiles()) return;
         drCancel = false;
@@ -600,7 +614,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         pushDr();
         final String key = f.getPath();
         drExec.execute(() -> {
-            DrScan.Item i = DrScan.measureTrack(f, () -> drCancel);
+            DrScan.Item i = DrScan.measureTrack(f, () -> drCancel, fresh);
             backupDr();
             DrScan.Album a = DrScan.fromCache(DrScan.albumOf(f));
             String w = i == null ? why(f) : null;
@@ -954,6 +968,13 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         view.setBeta(on);
         showUpdate();
         checkUpdates();
+    }
+
+    /** 1.0.19 (Pierre C.): Settings › Large lyrics. On by default (the beta.3 couch size). */
+    @Override public void toggleLyricsSize() {
+        boolean on = !prefs().getBoolean("lyrics_large", true);
+        prefs().edit().putBoolean("lyrics_large", on).apply();
+        view.setLyricsLarge(on);
     }
 
     @Override public void toggleFrame() {

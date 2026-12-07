@@ -162,6 +162,9 @@ final class DrScan {
     }
 
     /** The album a DR file belongs to: its folder, or for an ISO track the ISO itself. */
+    /** 1.0.19-beta.9 (Václav H.'s "(1 tracks)"): "1 track", "2 tracks". */
+    static String trackCount(int n) { return n + (n == 1 ? " track" : " tracks"); }
+
     static File albumOf(File f) { return isIsoTrack(f) ? isoOf(f) : f.getParentFile(); }
 
     private static final Map<String, SacdIso.Area> AREAS = new java.util.concurrent.ConcurrentHashMap<>();

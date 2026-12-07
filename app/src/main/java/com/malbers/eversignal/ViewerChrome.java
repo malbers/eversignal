@@ -9,6 +9,27 @@ package com.malbers.eversignal;
  */
 final class ViewerChrome {
     static final long FADE_MS = 600;
+    /**
+     * 1.0.19 (Pierre C. + Michael 2026-12-06: the LYRICS / COVER button vanished, and a tap then left the view): the
+     * buttons never fade out completely. They dim to this and stay tappable; the stats line and dots still go.
+     */
+    static final float BUTTON_DIM = 0.35f;
+
+    /** The buttons' alpha for a chrome alpha: never below BUTTON_DIM. */
+    static float buttonAlpha(float chromeAlpha) { return Math.max(BUTTON_DIM, chromeAlpha); }
+
+    /**
+     * 1.0.19-beta.9 (Pierre C. 12/02: "doesn't stay on the screen long enough"; Michael 12/03: "thicker and keeping it
+     * on screen longer"): the lyrics seek bar shows BAR_SHOW_MS after a touch, then fades to BUTTON_DIM, never gone.
+     */
+    static final long BAR_SHOW_MS = 6000;
+
+    static float barAlpha(long sinceTouch) {
+        if (sinceTouch < BAR_SHOW_MS) return 1f;
+        float k = (sinceTouch - BAR_SHOW_MS) / (float) FADE_MS;
+        if (k >= 1f) return BUTTON_DIM;   // exact, so the redraw loop sees it settled
+        return 1f - k * (1f - BUTTON_DIM);
+    }
 
     private boolean shown = true;
     private long changedAt;          // 0 = long ago: fully shown, no fade-in on open

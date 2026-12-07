@@ -14,6 +14,17 @@ final class MeterPoller implements Runnable {
     /** 1.0.19-beta.2 (S1): level and spectrum are asked for at the same time, a new round at most every 40 ms
      *  (was one after the other, every 66 ms: about 9 updates a second on the Gen 1 vs ~22 for the stock screen). */
     static final long PERIOD_MS = 40, SLOW_MS = 500;
+    /**
+     * 1.0.19 (heat check 2026-12-06, Michael: "I like the proposal"): with EverSignal open and nothing playing it still
+     * asked ~25 times a second and was the busiest process on the A6 (~25% of a core). Not playing = once a second,
+     * enough to show silence; play wakes it at once (setPlaying notifies, the wait is on the lock).
+     */
+    static final long IDLE_MS = 1000;
+
+    static long periodFor(boolean slow, boolean playing) {
+        if (!playing) return IDLE_MS;
+        return slow ? SLOW_MS : PERIOD_MS;
+    }
     static final int SLOW_AFTER_ERRORS = 5, UNSUPPORTED_AFTER = 2;
 
     static final class Reading {
@@ -31,13 +42,20 @@ final class MeterPoller implements Runnable {
     private final java.util.concurrent.ExecutorService side = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "meter-spectrum"); t.setDaemon(true); return t;
     });
-    private volatile boolean running = true, active, supported = true;
+    private volatile boolean running = true, active, supported = true, playing = true;
 
     MeterPoller(Api api, Listener listener) { this.api = api; this.listener = listener; }
 
     void setActive(boolean on) {
         if (active == on) return;
         active = on;
+        synchronized (lock) { lock.notifyAll(); }
+    }
+
+    /** The player's state, from the main Poller (~2x a second). Starting to play wakes the meter at once. */
+    void setPlaying(boolean on) {
+        if (playing == on) return;
+        playing = on;
         synchronized (lock) { lock.notifyAll(); }
     }
 
@@ -98,8 +116,12 @@ final class MeterPoller implements Runnable {
             supported = probe.supported();
             r.supported = supported;
             if (running && active) listener.onMeter(r);
-            long wait = (probe.slow() ? SLOW_MS : PERIOD_MS) - (System.currentTimeMillis() - t0);
-            if (wait > 0) try { Thread.sleep(wait); } catch (InterruptedException e) { return; }
+            boolean wasPlaying = playing;
+            long wait = periodFor(probe.slow(), wasPlaying) - (System.currentTimeMillis() - t0);
+            if (wait > 0) synchronized (lock) {
+                // idle: wait on the lock so setPlaying(true) cuts the 1 s wait short
+                if (playing == wasPlaying) try { lock.wait(wait); } catch (InterruptedException e) { return; }
+            }
         }
     }
 }
