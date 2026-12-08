@@ -43,8 +43,8 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             prefs().edit().putBoolean("crash_new", false).apply();
             // Michael: stays up with an OK (a 9 s toast was easy to miss)
             ui.postDelayed(() -> view.showMessage("EverSignal closed unexpectedly last time.",
-                "To tell me, tap the gear, then Feedback, and scan the code with your phone. The form already has a short note of what went wrong; add what you were doing and press Submit.",
-                "The full report stays on the player, in Download › EverSignal, in case I ask for it."), 500);
+                "To send me the crash report, tap the gear, then Feedback, and scan the code with your phone. The report is already filled in: add what you were doing and press Submit.",
+                "A copy is also saved in Download › EverSignal."), 500);
         }
         // fix9 (Michael 2026-11-23): a fresh open always starts on Simple. Landing in Detail was jarring, and opening
         // Settings saves "detail" too, so a peek at the gear decided the next launch. Switching back to the app (no

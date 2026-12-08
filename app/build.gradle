@@ -10,8 +10,8 @@ android {
         applicationId 'com.malbers.eversignal'
         minSdk 26
         targetSdk 29
-        versionCode 1811
-        versionName '1.0.19-beta.11'
+        versionCode 1812
+        versionName '1.0.19-beta.12'
     }
 
     buildFeatures { buildConfig true }

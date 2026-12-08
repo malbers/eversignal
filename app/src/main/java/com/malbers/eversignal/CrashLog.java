@@ -16,8 +16,14 @@ final class CrashLog {
     private CrashLog() {}
 
     static final String PKG = "com.malbers.eversignal.";
-    /** The summary stays short: every character in the Feedback link makes the QR code's blocks smaller. */
-    static final int SUMMARY_MAX = 110;
+    /**
+     * beta.12 (Michael, F1): the Feedback code carries the crash report itself, not a one-liner, so a scan and Submit
+     * sends it. Capped: every character in the link makes the QR code's blocks smaller (error correction L).
+     */
+    static final int SUMMARY_MAX = 360;
+    /** How many of EverSignal's own stack lines go in the report. */
+    static final int OUR_FRAMES = 6;
+    static final int MESSAGE_MAX = 60;
 
     /** The deepest cause: that's where it actually broke, not the wrapper Android adds around it. */
     static Throwable root(Throwable t) {
@@ -37,14 +43,41 @@ final class CrashLog {
         return null;
     }
 
-    /** One line for the Feedback link, e.g. "NullPointerException at ScreenView.trackPage:1403 (detail p1 cols3)". */
+    /** A stack line as Class.method:line, our package prefix dropped, other packages kept short (last class name). */
+    static String frame(StackTraceElement e) {
+        String c = e.getClassName();
+        c = c.startsWith(PKG) ? c.substring(PKG.length()) : c.substring(c.lastIndexOf('.') + 1);
+        return c + "." + e.getMethodName() + ":" + e.getLineNumber();
+    }
+
+    /**
+     * The crash report for the Feedback link: the error, its message, where it was thrown, then EverSignal's own lines
+     * that led there, and the screen. E.g.
+     * "NullPointerException: x | at HashMap.get:10 | ScreenView.trackPage:1403 ScreenView.drawStatsPage:1700 | detail p1 cols3"
+     */
     static String summary(Throwable t, String where) {
         Throwable r = root(t);
-        String frame = ourFrame(r);
-        if (frame == null) frame = ourFrame(t);
         StringBuilder b = new StringBuilder(r.getClass().getSimpleName());
-        if (frame != null) b.append(" at ").append(frame);
-        if (where != null && !where.isEmpty()) b.append(" (").append(where).append(')');
+        String msg = r.getMessage();
+        if (msg != null && !msg.trim().isEmpty()) {
+            msg = msg.trim().replaceAll("\\s+", " ");
+            b.append(": ").append(msg.length() > MESSAGE_MAX ? msg.substring(0, MESSAGE_MAX) : msg);
+        }
+        StackTraceElement[] st = r.getStackTrace();
+        if (st.length > 0) b.append(" | at ").append(frame(st[0]));
+        StringBuilder ours = new StringBuilder();
+        int n = 0;
+        for (Throwable x : new Throwable[]{r, t}) {          // our lines from the root cause; if none, from the wrapper
+            if (n > 0) break;
+            StackTraceElement[] xs = x.getStackTrace();
+            for (int i = (x == r ? 1 : 0); i < xs.length && n < OUR_FRAMES; i++) {
+                if (!xs[i].getClassName().startsWith(PKG)) continue;
+                ours.append(n == 0 ? "" : " ").append(frame(xs[i]));
+                n++;
+            }
+        }
+        if (n > 0) b.append(" | ").append(ours);
+        if (where != null && !where.isEmpty()) b.append(" | ").append(where);
         String s = b.toString();
         return s.length() > SUMMARY_MAX ? s.substring(0, SUMMARY_MAX) : s;
     }
