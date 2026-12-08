@@ -136,7 +136,7 @@ final class MeterState {
         t[0] = timerR;
         holdR = hold(holdR, barR, t, dt, HOLD_MS, barPeakFall); timerR = t[0];
         if (spectrum == null || spectrum.length != 20) Arrays.fill(spec, 0);
-        else System.arraycopy(spectrum, 0, spec, 0, 20);
+        else for (int i = 0; i < 20; i++) spec[i] = scale.spectrum(spectrum[i]);   // 1.0.19-beta.11: A8 heights
         for (int i = 0; i < 20; i++) {
             t[0] = specTimer[i];
             specHold[i] = hold(specHold[i], spec[i], t, dt, SPEC_HOLD_MS, SPEC_PEAK_FALL_PER_MS);

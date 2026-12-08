@@ -41,6 +41,12 @@ abstract class LevelScale {
     /** 1.0.19-beta.2: the 20 spectrum column labels. A6: each band's upper edge, 50 Hz-20 kHz. */
     String[] bands() { return MeterScale.BANDS; }
 
+    /**
+     * 1.0.19-beta.11: one getSpectrumData value (0..60) as the A6 would show the same level, so a column's height
+     * means the same dBFS on every model. A6: unchanged (its own scale is the reference).
+     */
+    int spectrum(int raw) { return raw; }
+
     /** Under the bar's window (-20 dBFS): lights nothing, counts as no signal for balance. */
     boolean belowBar(int raw) { return db(raw) < MeterScale.MIN_DB; }
 
@@ -94,10 +100,25 @@ abstract class LevelScale {
         /**
          * 1.0.19-beta.2, from Rich P.'s sweep video (A8 Gen 2, 2026-12-04, -12 dBFS tones, Level page): the A8's 20
          * bands run ~40 Hz to ~1 kHz, about 4 per octave (log fit over 13 tones, every one within one column).
-         * Labels are the fitted band CENTRES, rounded; the A6's are upper edges. Bar height is not yet calibrated
-         * for the A8 (a -12 dBFS tone fills a column). Detail: hifi sweep-video-read.md in the COS repo.
+         * Labels are the fitted band CENTRES, rounded; the A6's are upper edges. Bar height: see spectrum() below
+         * (1.0.19-beta.11). Detail: hifi sweep-video-read.md in the COS repo.
          */
         @Override String[] bands() { return A8_BANDS; }
+
+        /**
+         * 1.0.19-beta.11, from Rich P.'s 250 Hz ladder (A8 Gen 2, 2026-12-07, getSpectrumData of the 250 Hz column):
+         * -20/-30/-40/-50 dBFS = 48/34/20/6, so raw = 1.4 x dBFS + 76 (exact on all four), top 60 at about -11 dBFS,
+         * 0 at or below about -54. The A6 (calibration 2026-11-30, 1 kHz) reads about 64 + 1.1 x dBFS. So: A8 raw ->
+         * dBFS -> the A6 height for that level. A full A8 column (60) lands at 51: its data stops near -11 dBFS,
+         * so the top of the column can't be reached on an A8. One frequency on one unit; other bands assumed alike.
+         */
+        static final double SPEC_PER_DB = 1.4, SPEC_AT_0 = 76, A6_SPEC_PER_DB = 1.1, A6_SPEC_AT_0 = 64;
+        @Override int spectrum(int raw) {
+            if (raw <= 0) return 0;
+            double d = (Math.min(raw, 60) - SPEC_AT_0) / SPEC_PER_DB;
+            long h = Math.round(A6_SPEC_AT_0 + A6_SPEC_PER_DB * d);
+            return (int) Math.max(0, Math.min(60, h));
+        }
         @Override double rawPerDb() { return 127 / RANGE; }   // 2.54
         @Override boolean topsOut() { return false; }
         @Override String floorText() { return "−45 dB"; }

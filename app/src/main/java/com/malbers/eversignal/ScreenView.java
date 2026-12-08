@@ -361,6 +361,14 @@ public final class ScreenView extends View {
     /** 1.0.11: last update download outcome ("1.0.11 failed 1006"), carried in the feedback QR. */
     private String downloadDiag;
     public void setDownloadDiag(String d) { downloadDiag = d; }
+    /** 1.0.19-beta.11: the last crash in this version (CrashLog.summary), added to the Feedback link. */
+    private String crashSummary;
+    public void setCrashSummary(String c) { crashSummary = c; }
+    /** Where the screen was when it crashed, for the crash report: e.g. "detail p1 cols3". */
+    public String crashWhere() {
+        if (!detail) return "simple";
+        return "detail p" + page + " cols" + columns() + (viewer != null ? " viewer" : "");
+    }
     static final int UPDATE_OFFER = 0xFF5FD08B, UPDATE_BUSY = 0xFFD9B48A, UPDATE_FAILED = 0xFFE8806A;
 
     /** Pill with the label inside; tap runs actions.update(). Width is capped so it can't reach the credit. */
@@ -2587,6 +2595,20 @@ public final class ScreenView extends View {
                 hit(sx, 20, sw, 34, () -> actions.saveLyrics());
             }
         }
+        // 1.0.19-beta.11 (B2, Michael's idea; Pierre C.'s taps closing the picture over a mirror): while zoomed, a FIT
+        // pill top right takes you back to the whole picture without relying on a double-tap. Dimmed with the other
+        // buttons (the chrome hides while zoomed), always tappable.
+        if (zoom.zoomed() && !lyricsShown && viewer != null) {
+            String ft = "FIT";
+            float fw = measure(ft, 14, hanken600) + 28, fx = vw - 20 - fw;
+            roundRect(c, fx, 20, fw, 34, 17, 0xA6000000); strokeRect(c, fx, 20, fw, 34, 17, 0x59FFFFFF, 1);
+            drawCentered(c, ft, fx, 20, fw, 34, 14, hanken600, LIGHT);
+            hit(fx, 20, fw, 34, () -> {
+                zoom.reset(); zDetail.clear();
+                vNextAt = System.currentTimeMillis() + slideMs();   // a full interval before the slideshow moves on
+                invalidate();
+            });
+        }
     }
 
     private void drawViewerChrome(Canvas c, Poller.Snapshot sn, long now, int n, boolean lyricsShown, float ca) {
@@ -2898,7 +2920,9 @@ public final class ScreenView extends View {
             lyrViewMid = view;
             for (int i = 0; i < n; i++) {
                 float y = mid + lt[i] - view;
-                if (y + lh[i] < top || y > bottom) continue;
+                // 1.0.19-beta.11 (B3, Pierre C.: the seek bar sat on the last line): only lines that fit above the
+                // bottom are drawn, so nothing runs under the bar
+                if (y + lh[i] < top || y + lh[i] > bottom) continue;
                 if (i == cur) {
                     float ry = y;
                     for (String r : curRows) { drawCentered(c, r, cx, ry, w, curRow, curSize, hanken600, Color.WHITE); ry += curRow; }
@@ -3323,7 +3347,7 @@ public final class ScreenView extends View {
         String model = v(m, "model"), dis = v(m, "disModel"), fw = v(m, "firmware");
         String choice = FeedbackLink.modelChoice(dis, model);
         String screen = screenSize();
-        String details = FeedbackLink.details(BuildConfig.VERSION_NAME, model, dis, fw, v(m, "androidversion"), screen, appArea(), downloadDiag);
+        String details = FeedbackLink.details(BuildConfig.VERSION_NAME, model, dis, fw, v(m, "androidversion"), screen, appArea(), downloadDiag, crashSummary);
         String url = FeedbackLink.url(choice, fw, details);
 
         // text block

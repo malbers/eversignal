@@ -35,6 +35,17 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         api = new Api(host());
         view = new ScreenView(this, this);
         view.setDownloadDiag(prefs().getString("dl_diag", null));
+        live = this;
+        installCrashLog();
+        view.setCrashSummary(CrashLog.forFeedback(prefs().getString("crash_summary", null),
+            prefs().getString("crash_version", null), BuildConfig.VERSION_NAME));
+        if (prefs().getBoolean("crash_new", false)) {   // once, on the next open after a crash
+            prefs().edit().putBoolean("crash_new", false).apply();
+            // Michael: stays up with an OK (a 9 s toast was easy to miss)
+            ui.postDelayed(() -> view.showMessage("EverSignal closed unexpectedly last time.",
+                "To tell me, tap the gear, then Feedback, and scan the code with your phone. The form already has a short note of what went wrong; add what you were doing and press Submit.",
+                "The full report stays on the player, in Download › EverSignal, in case I ask for it."), 500);
+        }
         // fix9 (Michael 2026-11-23): a fresh open always starts on Simple. Landing in Detail was jarring, and opening
         // Settings saves "detail" too, so a peek at the gear decided the next launch. Switching back to the app (no
         // new onCreate) or Android recreating it (b != null) keeps the screen you were on.
@@ -394,6 +405,48 @@ public class MainActivity extends Activity implements ScreenView.Actions {
     // ---------------------------------------------------------------- album art (1.0.12)
 
     private volatile Poller.Snapshot last;
+
+    /** 1.0.19-beta.11: the activity on screen, so the crash handler can say where it was. */
+    private static volatile MainActivity live;
+    private static boolean crashLogInstalled;
+
+    /**
+     * 1.0.19-beta.11 (Michael, Justin's A8 crash): when EverSignal closes by itself, save what went wrong, then let
+     * Android close it exactly as before. A text file in Download/EverSignal, plus a one-line summary kept for the
+     * Feedback QR code. Nothing is sent from the player.
+     */
+    private void installCrashLog() {
+        if (crashLogInstalled) return;
+        crashLogInstalled = true;
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        final android.content.SharedPreferences p = prefs();
+        Thread.setDefaultUncaughtExceptionHandler((th, ex) -> {
+            try {
+                MainActivity a = live;
+                String where = null, device = null;
+                try { if (a != null && a.view != null) where = a.view.crashWhere(); } catch (Throwable ignored) { }
+                try {
+                    Poller.Snapshot s = a == null ? null : a.last;
+                    java.util.Map<String, String> m = s == null ? null : s.modelRaw;
+                    if (m != null) device = Flat.str(m, "disModel") + " / " + Flat.str(m, "model") + ", firmware "
+                        + Flat.str(m, "firmware") + ", Android " + android.os.Build.VERSION.RELEASE;
+                } catch (Throwable ignored) { }
+                long now = System.currentTimeMillis();
+                // commit(), not apply(): the process is about to end
+                p.edit().putString("crash_summary", CrashLog.summary(ex, where))
+                    .putString("crash_version", BuildConfig.VERSION_NAME).putBoolean("crash_new", true).commit();
+                if (a != null && android.os.Build.VERSION.SDK_INT >= 29) {
+                    String text = CrashLog.report(ex, now, BuildConfig.VERSION_NAME, device, where), name = CrashLog.fileName(now);
+                    try { a.saveText(name, text, Environment.DIRECTORY_DOWNLOADS + "/EverSignal"); }
+                    catch (Throwable e1) { try { a.saveText(name, text, Environment.DIRECTORY_DOWNLOADS); } catch (Throwable ignored) { } }
+                }
+            } catch (Throwable ignored) {
+                // never let the crash log hide the crash
+            }
+            if (prev != null) prev.uncaughtException(th, ex);
+            else { android.os.Process.killProcess(android.os.Process.myPid()); System.exit(10); }
+        });
+    }
     private final ExecutorService artExec = Executors.newSingleThreadExecutor();
     private static final String READ = android.Manifest.permission.READ_EXTERNAL_STORAGE;
 
