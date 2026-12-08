@@ -6,6 +6,9 @@
 
 **See every bit of your music, from the file to your DAC.** A free, read-only Android app that runs right on your Eversolo streamer: the DMP-A6, DMP-A6 Master, DMP-A8, DMP-T8, DMP-T10 and Play ([full list](#what-devices-does-it-work-on)).
 
+> [!TIP]
+> **Own a DMP-A8, T8, T10, A10 or Play? I'm looking for beta testers!** I test on a DMP-A6 Gen 1 and Gen 2, so every fix for the other models so far came from owners trying test builds and telling me what they saw. To join, turn on **Beta updates** in EverSignal's Settings (the gear), or install the newest one from the [beta releases](https://github.com/malbers/eversignal/releases). Then tell me how it goes with **Send feedback**, in Settings too.
+
 Are you a streaming nerd? Do you check the sample rate before the song title? Ever wondered whether that 24-bit TIDAL track really reaches your DAC untouched, or what your Eversolo is quietly doing to it on the way? **This player is for you.**
 
 EverSignal is a now-playing screen for Eversolo streamers that shows the whole signal path at a glance and tells you, in plain words, whether it's **bit-perfect**. Then it goes further: it measures how much your masters were compressed, and shows your album art the way the booklet meant it.
