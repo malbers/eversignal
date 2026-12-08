@@ -2014,6 +2014,17 @@ public final class ScreenView extends View {
     }
 
     private static Set<String> set(String... keys) { return new java.util.HashSet<>(java.util.Arrays.asList(keys)); }
+    /**
+     * 1.0.19-beta.13 (Justin, DMP-A8 crash on Qobuz / Spotify): the bitrate in Mbps for the Compression row, the
+     * library's exact figure first, else the player's, else null. Plain ifs on purpose: the old one-line ternary mixed
+     * a double and a Double, so Java unboxed the null and threw when a lossless stream had neither figure.
+     */
+    static Double bitrateMbps(Double exactBps, Double playerBps) {
+        if (exactBps != null) return exactBps / 1e6;
+        if (playerBps != null) return playerBps / 1e6;
+        return null;
+    }
+
     private static String nz(String v) { return v == null || "0".equals(v) || "-1".equals(v) ? null : v; }
 
     /** 1.0.12.12: Dynamic Range (Pierre C.). Two buttons (Michael): this track, or the whole album folder. */
@@ -2165,7 +2176,7 @@ public final class ScreenView extends View {
             .row("Modified", Raw.date(v(q, "modifiedTime")));
         if (t.rateHz != null && t.bits != null && t.channels != null && !t.dsd && !t.lossy) {
             double raw = t.rateHz * t.bits * t.channels / 1e6;
-            Double br = sn.exactBps != null ? sn.exactBps / 1e6 : t.bitrateBps == null ? null : t.bitrateBps / 1e6;
+            Double br = bitrateMbps(sn.exactBps, t.bitrateBps);   // beta.13: was a ternary that unboxed a null (Justin's A8 crash)
             file.row("Uncompressed rate", String.format(Locale.US, "%.2f Mbps", raw));
             if (br != null && br > 0 && br < raw) file.row("Compression", Math.round(100 - br * 100 / raw) + "% smaller than uncompressed (lossless)");
         }
@@ -3717,6 +3728,13 @@ public final class ScreenView extends View {
                     // 1.0.19-beta.3: zoomed. A drag ends (fetch the sharp part); a double tap goes back to fitted; a
                     // single tap does nothing, so reading a booklet never closes it by accident.
                     if (zPanning) { zPanning = false; zoomSettled(); return true; }
+                    // beta.13 (Michael: "the FIT button on zoom doesn't seem to work"): a tap on a button acts while
+                    // zoomed too. This branch returned before the button check, so FIT was drawn but never tapped.
+                    for (int i = hits.size() - 1; i >= 0; i--) {
+                        RectF r = (RectF) hits.get(i)[0];
+                        RectF big = new RectF(r.left - 6 * s, r.top - 6 * s, r.right + 6 * s, r.bottom + 6 * s);
+                        if (big.contains(e.getX(), e.getY())) { lastTapAt = 0; ((Runnable) hits.get(i)[1]).run(); performClick(); return true; }
+                    }
                     long now = System.currentTimeMillis();
                     if (now - lastTapAt < DOUBLE_TAP_MS && Math.hypot(e.getX() - lastTapX, e.getY() - lastTapY) < 40 * s) {
                         lastTapAt = 0; zoom.reset(); zoomSettled();

@@ -82,8 +82,42 @@ final class CrashLog {
         return s.length() > SUMMARY_MAX ? s.substring(0, SUMMARY_MAX) : s;
     }
 
+    static final int TITLE_MAX = 40;
+
+    /**
+     * beta.13 (Michael): what was playing, so a crash on one source or format shows it, e.g.
+     * "Qobuz FLAC 24/96 lossless, no library entry, no bitrate | Song - Artist". Short on purpose (QR code).
+     */
+    static String playing(String source, String container, Double rateHz, Double bits, boolean dsd, boolean lossy,
+                          boolean libraryEntry, Double playerBps, String title, String artist) {
+        StringBuilder b = new StringBuilder(source == null || source.isEmpty() ? "unknown source" : source);
+        if (container != null && !container.isEmpty()) b.append(' ').append(container);
+        if (bits != null && rateHz != null && !dsd) {
+            b.append(' ').append(Math.round(bits)).append('/');
+            double k = rateHz / 1000.0;
+            b.append(k == Math.rint(k) ? String.valueOf((long) k) : String.format(Locale.US, "%.1f", k));
+        }
+        b.append(dsd ? " DSD" : lossy ? " lossy" : " lossless");
+        if (!libraryEntry) b.append(", no library entry");
+        b.append(playerBps == null ? ", no bitrate" : String.format(Locale.US, ", %d kbps", Math.round(playerBps / 1000)));
+        String song = (title == null ? "" : title) + (artist == null || artist.isEmpty() ? "" : " - " + artist);
+        if (!song.isEmpty()) b.append(" | ").append(song.length() > TITLE_MAX ? song.substring(0, TITLE_MAX) + "…" : song);
+        return b.toString();
+    }
+
+    /** The crash summary plus what was playing, both capped together for the Feedback link. */
+    static String withPlaying(String summary, String playing) {
+        if (playing == null || playing.isEmpty()) return summary;
+        String s = summary + " || " + playing;
+        return s.length() > SUMMARY_MAX + 100 ? s.substring(0, SUMMARY_MAX + 100) : s;
+    }
+
     /** The full text file: when, which version, on what, which screen, then the whole stack trace. */
     static String report(Throwable t, long whenMs, String version, String device, String where) {
+        return report(t, whenMs, version, device, where, null);
+    }
+
+    static String report(Throwable t, long whenMs, String version, String device, String where, String playing) {
         StringWriter sw = new StringWriter();
         try (PrintWriter pw = new PrintWriter(sw)) {
             pw.println("EverSignal crash report");
@@ -91,6 +125,7 @@ final class CrashLog {
             pw.println("Version: " + version);
             if (device != null) pw.println("Device: " + device);
             if (where != null) pw.println("Screen: " + where);
+            if (playing != null) pw.println("Playing: " + playing);
             pw.println("Summary: " + summary(t, where));
             pw.println();
             t.printStackTrace(pw);

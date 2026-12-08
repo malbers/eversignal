@@ -431,12 +431,22 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                     if (m != null) device = Flat.str(m, "disModel") + " / " + Flat.str(m, "model") + ", firmware "
                         + Flat.str(m, "firmware") + ", Android " + android.os.Build.VERSION.RELEASE;
                 } catch (Throwable ignored) { }
+                String playing = null;
+                try {   // beta.13 (Michael): source, format, bitrate and song, so a crash on one stream type shows it
+                    Poller.Snapshot s = a == null ? null : a.last;
+                    Track t = s == null ? null : s.track;
+                    if (t != null) {
+                        String src = t.ownPlayer ? (t.service == null ? "Local library" : Track.pretty(t.service)) : t.playerLabel;
+                        playing = CrashLog.playing(src, t.container != null ? t.container : t.codec, t.rateHz, t.bits, t.dsd, t.lossy,
+                            s.queueItem != null && Flat.str(s.queueItem, "fileName") != null, t.bitrateBps, t.title, t.artist);
+                    }
+                } catch (Throwable ignored) { }
                 long now = System.currentTimeMillis();
                 // commit(), not apply(): the process is about to end
-                p.edit().putString("crash_summary", CrashLog.summary(ex, where))
+                p.edit().putString("crash_summary", CrashLog.withPlaying(CrashLog.summary(ex, where), playing))
                     .putString("crash_version", BuildConfig.VERSION_NAME).putBoolean("crash_new", true).commit();
                 if (a != null && android.os.Build.VERSION.SDK_INT >= 29) {
-                    String text = CrashLog.report(ex, now, BuildConfig.VERSION_NAME, device, where), name = CrashLog.fileName(now);
+                    String text = CrashLog.report(ex, now, BuildConfig.VERSION_NAME, device, where, playing), name = CrashLog.fileName(now);
                     try { a.saveText(name, text, Environment.DIRECTORY_DOWNLOADS + "/EverSignal"); }
                     catch (Throwable e1) { try { a.saveText(name, text, Environment.DIRECTORY_DOWNLOADS); } catch (Throwable ignored) { } }
                 }
