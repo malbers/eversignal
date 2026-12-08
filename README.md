@@ -14,11 +14,11 @@ Are you a streaming nerd? Do you check the sample rate before the song title? Ev
 EverSignal is a now-playing screen for Eversolo streamers that shows the whole signal path at a glance and tells you, in plain words, whether it's **bit-perfect**. Then it goes further: it measures how much your masters were compressed, and shows your album art the way the booklet meant it.
 
 - **Bit-perfect verdict and signal path:** Source → Processing → Output → Port, with the step that changes your music shown in amber.
-- **Dynamic Range:** DR, peak and loudness per track and per album, measured on the Eversolo itself, with the same numbers as foobar's DR Meter.
-- **Full-Screen Album Mode:** every picture for the album, booklet scans included, plus lyrics in time with the music.
+- **[Dynamic Range](#dynamic-range-dr):** DR, peak and loudness per track and per album, measured on the Eversolo itself, with the same numbers as foobar's DR Meter.
+- **[Full-Screen Album Mode](#full-screen-album-mode):** every picture for the album, booklet scans included, plus lyrics in time with the music.
 - **Apps checked too:** Apple Music and other apps on the Eversolo, including whether the EOS setting is letting their sample rate through.
-- **Level meter:** how hot the output runs, whether it hits the top of the scale, left/right balance and a spectrum (firmware 1.6.40 or newer).
-- **Five pages of stats** for everything else the player reports, six with the Level page.
+- **[Level meter](#level-meter):** how hot the output runs, whether it hits the top of the scale, left/right balance and a spectrum (firmware 1.6.40 or newer).
+- **[Five pages of stats](#detail)** for everything else the player reports, six with the Level page.
 
 **▶ Watch it in action (1 minute):** *Magical Mystery Tour* played from the library. EverSignal checks the signal path and calls it Bit-perfect at CD quality, then a tap on the cover opens Full-Screen Album Mode with all 7 pictures for the album, disc included.
 
@@ -35,6 +35,13 @@ Your music keeps playing exactly as before; EverSignal just shows you what's goi
 - [Why did I build this?](#why-did-i-build-this)
 - [What people are saying](#what-people-are-saying)
 - [What you get](#what-you-get)
+  - [Simple](#simple)
+  - [Detail](#detail)
+  - [Level meter](#level-meter)
+  - [Dynamic range (DR)](#dynamic-range-dr)
+  - [Full-Screen Album Mode](#full-screen-album-mode)
+  - [Lyrics](#lyrics)
+  - [Settings](#settings)
 - [How to use it](#how-to-use-it)
 - [What "Bit-perfect" means here](#what-bit-perfect-means-here)
 - [What it never does](#what-it-never-does)
@@ -103,9 +110,11 @@ That's what it's for: the player knows what it's doing to your music, it just do
 
 ## What you get
 
-### Simple: the couch view
+**Jump to:** [Simple](#simple) · [Detail](#detail) · [Level meter](#level-meter) · [Dynamic range (DR)](#dynamic-range-dr) · [Full-Screen Album Mode](#full-screen-album-mode) · [Lyrics](#lyrics) · [Settings](#settings)
 
-Big, readable from across the room:
+### Simple
+
+**The couch view.** Big, readable from across the room:
 
 - **Verdict badge:** Bit-perfect, Resampled, EQ active and more, with the quality next to it (CD quality, Hi-res, DSD) and the format: rate, bit depth, channels, and the track's **DR** once you've measured it. Tap the badge to see why.
 - **Signal path:** Source → Processing → Output → Port. Green while your music passes untouched; the step that changes it turns amber.
@@ -123,9 +132,9 @@ Big, readable from across the room:
 
 ![Tap the badge: Lossy (Dolby Atmos), why, and what it takes to get Bit-perfect](docs/screenshots/1g-badge-panel.jpg)
 
-### Detail: stats for nerds
+### Detail
 
-Tap **Detail**, then swipe left or right through five pages (six on firmware 1.6.40 or newer):
+**Stats for nerds.** Tap **Detail**, then swipe left or right through five pages (six on firmware 1.6.40 or newer):
 
 | Page | What's on it |
 |---|---|
@@ -136,7 +145,25 @@ Tap **Detail**, then swipe left or right through five pages (six on firmware 1.6
 | 5. Inputs, outputs & volume | Every input and output, output settings, volume |
 | 6. Level | Level meter, peak, how often it hit the top (HOT count), left/right balance for this track, spectrum (left channel) |
 
-### Level: is it too hot, and are both channels there?
+Each page scrolls. Top and scrolled views:
+
+| Page | Top | Scrolled |
+|---|---|---|
+| **1 Overview** | ![Detail page 1](docs/screenshots/2-detail-1.jpg) | ![Detail page 1, scrolled](docs/screenshots/2-detail-1b.jpg) |
+| **2 Track & file** | ![Detail page 2](docs/screenshots/2-detail-2.jpg) | |
+| **3 Queue & playback** | ![Detail page 3](docs/screenshots/2-detail-3.jpg) | ![Detail page 3, scrolled](docs/screenshots/2-detail-3b.jpg) |
+| **4 Device** | ![Detail page 4](docs/screenshots/2-detail-4.jpg) | ![Detail page 4, scrolled](docs/screenshots/2-detail-4b.jpg) |
+| **5 Inputs, outputs & volume** | ![Detail page 5](docs/screenshots/2-detail-5.jpg) | ![Detail page 5, scrolled](docs/screenshots/2-detail-5b.jpg) |
+
+**▶ Watch it (2 minutes):** all five Detail pages while *Magical Mystery Tour* plays, including measuring the track's dynamic range (DR11, which then shows on the Simple screen too), and the Settings screen at the end. MAC addresses are blurred.
+
+https://github.com/user-attachments/assets/fe0807f4-1d64-4df3-bfb6-6f8e861ea74f
+
+Missing info shows as N/A, so you can see what each source reports.
+
+### Level meter
+
+**Is it too hot, and are both channels there?** Tap the meter under the cover on Simple, or swipe to the last Detail page.
 
 **Needs Eversolo firmware 1.6.40 or newer** (a public beta as of December 2026). On older firmware the player doesn't report levels, so the meter doesn't appear. Check yours in Settings › About.
 
@@ -156,13 +183,9 @@ https://github.com/user-attachments/assets/f04539bb-cf4d-48de-9194-b0146bf42087
 
 ![The Level page: levels with HOT, the spectrum, peak, HOT count and balance](docs/screenshots/2-detail-6-level.jpg)
 
-**▶ Watch it (2 minutes):** all five Detail pages while *Magical Mystery Tour* plays, including measuring the track's dynamic range (DR11, which then shows on the Simple screen too), and the Settings screen at the end. MAC addresses are blurred.
+### Dynamic range (DR)
 
-https://github.com/user-attachments/assets/fe0807f4-1d64-4df3-bfb6-6f8e861ea74f
-
-Missing info shows as N/A, so you can see what each source reports.
-
-### Dynamic range: how squashed is your master?
+**How squashed is your master?** It needs **File access** on in [Settings](#settings), since EverSignal reads the music file itself.
 
 New in 1.0.13. On Detail page 2 (Track & file), tap **Measure track** or **Measure album**. EverSignal reads your files right on the Eversolo and shows each track's **DR**, **peak** and **RMS**, plus the album's DR. It's the same method as foobar2000's DR Meter, and on the same file it gives the same numbers.
 
@@ -194,19 +217,23 @@ Tap the cover to see every picture for the album, booklet scans included, full s
 > "I think booklets are an essential part of the experience… Until now, this feature hadn't been available on the DMP A6. And now, thanks to you, it's available, and I'm enjoying it immensely. … So far, I'm not aware of any competitor that offers something similar."<br>
 > **Václav H.**
 
-**No booklet scans?** [AddMyCoverArt](https://github.com/malbers/addmycoverart) can find them. Open an album, tap **Find more art**, and it fetches the back cover, booklet pages, disc and tray from the Cover Art Archive into the album's `Scan` folder. Open Full-Screen Album Mode and they're there.
+**No cover, or no booklet scans?** [AddMyCoverArt](https://github.com/malbers/addmycoverart), my other free app, fills the album folder for you: it adds a missing cover, and **Find more art** fetches the back cover, booklet pages, disc and tray from the Cover Art Archive into the album's `Scan` folder. Full-Screen Album Mode shows whatever is in that folder, so once they're there, you see them here.
 
-**Lyrics:** if a track has an `.lrc` file with the same name next to it, a **LYRICS** button appears in Full-Screen Album Mode and shows the words big, in time with the music. Thanks to Pierre C.
+### Lyrics
+
+If a track has an `.lrc` file with the same name next to it, a **LYRICS** button appears in Full-Screen Album Mode and shows the words big, in time with the music. Thanks to Pierre C.
 
 **No .lrc file? Fetch them.** Tap **LYRICS**, then **Fetch lyrics**, and EverSignal looks the song up on [LRCLIB](https://lrclib.net), a free, open lyrics library, with synced lyrics when they exist. It works for streams too. For your own files it searches by the title and artist stored in the file, so a file name like "01.Run-Around-Blues Traveler" doesn't get in the way; with no tags it leaves off the track number and uses the artist folder. Synced lyrics win over plain text. Fetched lyrics stay in EverSignal's own storage, so next time they're just there. Only your tap sends anything: the song's artist, title, album and length.
 
 **Keep them with your music.** Tap **SAVE LYRICS** next to **COVER** and EverSignal saves the lyrics as an `.lrc` file in **Download › EverSignal › Lyrics**, named after the song. A box tells you where it went and which album folder to copy it into, so it sits next to the song for good. SACD ISOs and CUE albums get one file per song, and lyrics without timings are saved as plain text (`.txt`). EverSignal never writes into your music folders itself: copying the file over is yours to do. From 1.0.18. Thanks to Pierre C.
 
+**Jump around.** Tap a line of synced lyrics to jump to it, or drag the lyrics to read ahead without the music moving. A thin bar under the lyrics lets you tap anywhere in the song. From 1.0.16.
+
 ![Lyrics in Full-Screen Album Mode](docs/screenshots/4-fullscreen-lyrics.jpg)
 
-### Settings & about: the gear
+### Settings
 
-Tap the **gear** at the top (next to VU) for the Settings & about page. Tap it again to go back.
+**Settings & about: the gear.** Tap the **gear** at the top (next to VU) for the Settings & about page. Tap it again to go back.
 
 ![Settings & about](docs/screenshots/3-settings-v1013.jpg)
 
@@ -216,16 +243,6 @@ Tap the **gear** at the top (next to VU) for the Settings & about page. Tap it a
 - **Stay in front**: an on/off switch (see [How to use it](#how-to-use-it)).
 - **File access**: on/off. Off means EverSignal reads no files at all: no folder art, lyrics or DR, just the player's own cover.
 - **Today's listening stats**: Reset clears the Session panel on Detail page 1. Tap Reset, then tap again to confirm. They also clear on their own at midnight.
-
-Each page scrolls. Top and scrolled views:
-
-| Page | Top | Scrolled |
-|---|---|---|
-| **1 Overview** | ![Detail page 1](docs/screenshots/2-detail-1.jpg) | ![Detail page 1, scrolled](docs/screenshots/2-detail-1b.jpg) |
-| **2 Track & file** | ![Detail page 2](docs/screenshots/2-detail-2.jpg) | |
-| **3 Queue & playback** | ![Detail page 3](docs/screenshots/2-detail-3.jpg) | ![Detail page 3, scrolled](docs/screenshots/2-detail-3b.jpg) |
-| **4 Device** | ![Detail page 4](docs/screenshots/2-detail-4.jpg) | ![Detail page 4, scrolled](docs/screenshots/2-detail-4b.jpg) |
-| **5 Inputs, outputs & volume** | ![Detail page 5](docs/screenshots/2-detail-5.jpg) | ![Detail page 5, scrolled](docs/screenshots/2-detail-5b.jpg) |
 
 ## How to use it
 
