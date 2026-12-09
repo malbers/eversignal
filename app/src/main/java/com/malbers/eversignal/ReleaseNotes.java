@@ -18,6 +18,17 @@ public final class ReleaseNotes {
 
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
+        {"1.0.20", "2026-12-09",
+            "## Full-screen mode",
+            "A tap no longer closes full screen! Tap the picture to bring the controls back. To leave, tap ✕ at the top left, or Back on the Eversolo. Thanks to Pierre C.",
+            "One ZOOM button! FIT is gone. The button at the top right zooms in 2x on the centre, and tapped again shows the whole picture. Pinch and double-tap still work.",
+            "Easier to tap from a phone! The buttons look the same, but the ✕ and ZOOM can be tapped well around them, right out to the screen edges. Handy when you control the Eversolo from its app's Screen page.",
+            "Skip through a track in cover view! A seek bar sits above the stats line. Tap where you want to go.",
+            "No lyrics? You get the cover. A track without lyrics now shows its cover, big, with a small note instead of an empty screen.",
+            "## Dynamic range",
+            "DST-compressed SACD tracks now say \"DST not supported\" instead of \"can't read\".",
+            "Saved files all go to one place: Download/EverSignal.",
+            "No file access? The dynamic range page now has an Open Settings button to allow it."},
         {"1.0.19", "2026-12-09",
             "Big release! Thank you to Pierre C., Václav H., Rich P., Justin P. and Ola L. Most of what's below came from your feedback, so keep it coming!",
             "## Dynamic range",
