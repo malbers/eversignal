@@ -55,6 +55,7 @@ Your music keeps playing exactly as before; EverSignal just shows you what's goi
 - [Tested on](#tested-on)
 - [More from the community](#more-from-the-community)
 - [Feedback](#feedback)
+- [Donate](#donate)
 - [Building from source](#building-from-source)
 - [Credits](#credits)
 - [Licence](#licence)
@@ -634,6 +635,10 @@ More from the Eversolo Facebook groups:
 ## Feedback
 
 Found a bug, have an idea, or tried it on another Eversolo model? Easiest: tap the **gear** and scan the QR code with your phone. Or **[tell me here](https://docs.google.com/forms/d/e/1FAIpQLSdaQcFaXOcaRyZr520Lxir_NmPKtZG6aojfJ15XBwSbSB9ffQ/viewform)**. It's a short form, no account needed, and I read every one. If you're on GitHub, you can also [open an issue](https://github.com/malbers/eversignal/issues). A screenshot of the Detail pages helps a lot (blur the Device page first).
+
+## Donate
+
+EverSignal is free. If it has become part of how you listen and you'd like to say thanks, you can [buy me a coffee](https://paypal.me/malberseversolo). Not a PayPal person? [Subscribing to my YouTube channel](https://www.youtube.com/@malbers?sub_confirmation=1) helps too. Thank you!
 
 ## Building from source
 
