@@ -339,6 +339,9 @@ If one of these is not true, the badge says which one (Resampled, EQ active, Vol
 
 [**Download the latest EverSignal**](https://github.com/malbers/eversignal/releases/latest): on the release page, click `EverSignal-<version>.apk` under **Assets**. This link always opens the newest version.
 
+Release Cycle - My goal is to release a new update about once a week, while it's new I'm doing it twice a week right now (Wednesdays/Fridays) but slowing down.
+Beta Cycles - Beta's might release daily if not multiple times a day as I debug issues with users (if you want to join the beta releases - you can enable this in settings). Thank you, looking for users with non-A6s to help test - I only have an A6.
+
 Download it to your laptop or desktop, not to the Eversolo. The next section shows how to get it onto the Eversolo.
 
 ## How to Install
