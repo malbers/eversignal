@@ -2674,9 +2674,9 @@ public final class ScreenView extends View {
         boolean inst = amcaInstalled;
         String title = noArt ? "Add the art" : "Just the cover?";
         String body = noArt
-            ? "AddMyCoverArt finds the cover, back, booklet and disc for this album and saves them next to the music."
-            : inst ? "AddMyCoverArt can find the back cover, booklet and disc for this album. They show up right here."
-            : "AddMyCoverArt finds the back cover, booklet and disc for this album and saves them next to the music. They show up right here.";
+            ? "AddMyCoverArt, another free app I made, finds the cover, back, booklet and disc for this album and saves them next to the music."
+            : inst ? "AddMyCoverArt, my other app, can find the back cover, booklet and disc for this album. They show up right here."
+            : "AddMyCoverArt, another free app I made, finds the back cover, booklet and disc for this album and saves them next to the music. They show up right here.";
         // Michael (test 4): "make the QR code bigger, so it's better to scan via phone": 230 / 210 (was 170 / 160), a
         // wider white border (the quiet zone a phone needs to lock on), and a wider card so the text keeps its room
         float qs = noArt ? 210 : 230;
