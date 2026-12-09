@@ -34,7 +34,7 @@ Your music keeps playing exactly as before; EverSignal just shows you what's goi
 
 - [Why did I build this?](#why-did-i-build-this)
 - [What people are saying](#what-people-are-saying)
-- [What you get](#what-you-get)
+- [What you get/Features](#what-you-get-features)
   - [Simple](#simple)
   - [Detail](#detail)
   - [Level meter](#level-meter)
@@ -108,7 +108,7 @@ That's what it's for: the player knows what it's doing to your music, it just do
 
 **[See more comments ↓](#more-from-the-community)**
 
-## What you get
+## What you get/Features
 
 **Jump to:** [Simple](#simple) · [Detail](#detail) · [Level meter](#level-meter) · [Dynamic range (DR)](#dynamic-range-dr) · [Full-Screen Album Mode](#full-screen-album-mode) · [Lyrics](#lyrics) · [Settings](#settings)
 
