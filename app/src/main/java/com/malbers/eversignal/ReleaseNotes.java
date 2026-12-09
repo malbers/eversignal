@@ -22,7 +22,7 @@ public final class ReleaseNotes {
             "## Full-screen mode",
             "A tap no longer closes full screen! Tap the picture to bring the controls back. To leave, tap ✕ at the top left, or Back on the Eversolo. Thanks to Pierre C.",
             "Nothing in the way of your art! Left alone, the buttons now disappear completely. One tap brings them back.",
-            "One ZOOM button! FIT is gone. The button at the top right zooms in 2x on the centre, and tapped again shows the whole picture. Pinch and double-tap still work. While you're zoomed in, the slideshow waits, and Back takes you out of the zoom before it leaves full screen.",
+            "One ZOOM button! FIT is gone. The button at the top right zooms in 2x on the centre, and tapped again shows the whole picture. Pinch and double-tap still work. While you're zoomed in, the slideshow waits, and Back takes you out of the zoom before it leaves full screen. This one's for you, Václav H. No more squinting at the liner notes.",
             "Easier to tap from a phone! The buttons look the same, but the ✕ and ZOOM can be tapped well around them, right out to the screen edges. Handy when you control the Eversolo from its app's Screen page.",
             "COVER is now ART. With lyrics up, the button that takes you back to the pictures says ART, since it shows booklet pages too.",
             "Skip through a track in cover view! A seek bar sits above the stats line. Tap where you want to go.",
