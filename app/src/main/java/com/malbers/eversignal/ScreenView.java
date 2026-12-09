@@ -2053,6 +2053,9 @@ public final class ScreenView extends View {
         if (!filesAllowed || !filesOn) {
             d.wrapSize = 13;
             d.wrap(null, "Needs File access (Settings), to read the music file.");
+            // 1.0.20 (Ola L., D1b: "Didn't find that setting at first"): a button straight to Settings, not just the words
+            d.buttonsTop = true;
+            d.button("Open Settings", actions::openSettings);
             return d;
         }
         DrScan.Album a = drAlbum;
@@ -2079,7 +2082,8 @@ public final class ScreenView extends View {
                 d.text.add(shortN.get(k) + "\t" + String.format(Locale.US, "DR%d · %.1f / %.1f dB", i.rounded(), i.peakDb, i.rmsDb));
             }
             // 1.0.14 (Pierre C.): files that couldn't be read are listed too, instead of silently missing
-            for (int k = 0; k < rows.failedNames.size(); k++) d.text.add(shortN.get(rows.items.size() + k) + "\tcan't read");
+            // 1.0.20: a DST file's row says "DST not supported" (Václav H.), a real failure still says "can't read"
+            for (int k = 0; k < rows.failedNames.size(); k++) d.text.add(shortN.get(rows.items.size() + k) + "\t" + rows.failedLabels.get(k));
         }
         // 1.0.15-beta.3 (Michael, Pierre C. "too much text"): the explanation moved behind the Info button, and the
         // buttons sit right under the results instead of below the list

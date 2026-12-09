@@ -138,6 +138,16 @@ final class CrashLog {
         return "EverSignal crash " + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date(whenMs)) + ".txt";
     }
 
+    /**
+     * 1.0.20: appended to a report that had to fall back to plain Download (Michael's 12/08 crash did), so it says why
+     * Download/EverSignal refused it. Never throws.
+     */
+    static String fallbackNote(Throwable e) {
+        String why = e == null ? "unknown" : e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
+        if (why.length() > 200) why = why.substring(0, 200) + "…";
+        return "\nNote: saved in Download because Download/EverSignal failed three times (" + why + ").\n";
+    }
+
     /** The summary only counts for the version that crashed: after an update it would point at code that's gone. */
     static String forFeedback(String savedSummary, String savedVersion, String currentVersion) {
         if (savedSummary == null || savedSummary.isEmpty()) return null;

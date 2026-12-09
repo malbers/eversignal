@@ -53,7 +53,19 @@ final class DrScan {
         final List<Item> items = new java.util.concurrent.CopyOnWriteArrayList<>();
         final List<String> failedNames = new java.util.concurrent.CopyOnWriteArrayList<>();   // 1.0.14 (Pierre C.): name the files that can't be read
         String failWhy;                                         // fix14: why the first unreadable file failed (plain words)
+        // 1.0.20 (Václav H., Era "The Mass", DST64: every row said "can't read" and read like an error): the short
+        // reason per unreadable file, keyed by name. Missing = a real read failure, shown as "can't read".
+        final java.util.Map<String, String> failedLabel = new java.util.concurrent.ConcurrentHashMap<>();
         Album(String folder) { this.folder = folder; }
+
+        /** 1.0.20: one unreadable file: counted, named, and given its short row label ("DST not supported"). */
+        void addFailed(File f) {
+            String n = nameOf(f), why = whyUnreadable(f);
+            failed++;
+            failedNames.add(n);
+            if (failWhy == null) failWhy = why;
+            failedLabel.put(n, rowLabel(why));
+        }
         /** Album DR = the rounded average of the tracks' rounded DRs, as foobar's album "Official DR value". Null until all are in. */
         Integer value() {
             List<Item> it = new ArrayList<>(items);   // one snapshot: the size and the sum come from the same list
@@ -66,8 +78,9 @@ final class DrScan {
         /** One consistent view for one draw: the rows and their short names always match in count. */
         static final class Rows {
             final List<Item> items; final List<String> failedNames; final List<String> shortNames;
-            Rows(List<Item> items, List<String> failedNames, List<String> shortNames) {
-                this.items = items; this.failedNames = failedNames; this.shortNames = shortNames;
+            final List<String> failedLabels;   // 1.0.20: same order as failedNames
+            Rows(List<Item> items, List<String> failedNames, List<String> shortNames, List<String> failedLabels) {
+                this.items = items; this.failedNames = failedNames; this.shortNames = shortNames; this.failedLabels = failedLabels;
             }
         }
 
@@ -77,7 +90,9 @@ final class DrScan {
             List<String> names = new ArrayList<>();
             for (Item i : it) names.add(i.name);
             names.addAll(fn);
-            return new Rows(it, fn, shortNames(names));
+            List<String> labels = new ArrayList<>();
+            for (String n : fn) { String l = failedLabel.get(n); labels.add(l != null ? l : CANT_READ); }
+            return new Rows(it, fn, shortNames(names), labels);
         }
     }
 
@@ -109,7 +124,10 @@ final class DrScan {
         b.append(line).append(String.format(Locale.US, "%-8s %10s %11s    %s%n", "DR", "Peak", "RMS", "Track")).append(line);
         List<String[]> rows = new ArrayList<>();
         for (Item i : a.items) rows.add(new String[]{i.name, String.format(Locale.US, "DR%-6d %7.2f dB %8.2f dB    ", i.rounded(), i.peakDb, i.rmsDb)});
-        for (String n : a.failedNames) rows.add(new String[]{n, String.format(Locale.US, "%-31s", "can't read")});
+        for (String n : a.failedNames) {
+            String l = a.failedLabel.get(n);
+            rows.add(new String[]{n, String.format(Locale.US, "%-31s", l != null ? l : CANT_READ)});
+        }
         rows.sort((x, y) -> x[0].compareToIgnoreCase(y[0]));
         for (String[] r : rows) b.append(r[1]).append(r[0]).append('\n');
         b.append(line);
@@ -124,6 +142,16 @@ final class DrScan {
         if (n == null) return false;
         String l = n.toLowerCase(Locale.US);
         return l.endsWith(".dsf") || l.endsWith(".dff") || l.endsWith(".iso");   // 1.0.15: SACD ISO (Michael, Ultra)
+    }
+
+    static final String CANT_READ = "can't read";
+
+    /**
+     * 1.0.20 (Václav H. + Michael: plain "DST" is fuzzy): the short label on a file's row in the DR list. A DST-compressed
+     * file is a known limit, not a broken file, so its row says so; anything else keeps "can't read".
+     */
+    static String rowLabel(String why) {
+        return why != null && why.startsWith("DST-compressed") ? "DST not supported" : CANT_READ;
     }
 
     /** 1.0.14: why a file couldn't be measured, in plain words. Reads only the file header. */
@@ -385,7 +413,7 @@ final class DrScan {
         for (File f : fs) {
             Item i = cached(f);
             if (i != null) { a.items.add(i); a.done++; }
-            else if (knownUnreadable(f)) { a.failed++; a.done++; a.failedNames.add(nameOf(f)); if (a.failWhy == null) a.failWhy = whyUnreadable(f); }
+            else if (knownUnreadable(f)) { a.addFailed(f); a.done++; }
         }
         return a;
     }
@@ -429,7 +457,7 @@ final class DrScan {
         for (File f : fs) {
             Item c = fresh ? null : cached(f);
             if (c != null) { a.items.add(c); a.done++; }
-            else if (!fresh && knownUnreadable(f)) { a.failed++; a.done++; a.failedNames.add(nameOf(f)); if (a.failWhy == null) a.failWhy = whyUnreadable(f); }
+            else if (!fresh && knownUnreadable(f)) { a.addFailed(f); a.done++; }
             else todo.add(f);
         }
         p.update(a);
@@ -437,7 +465,7 @@ final class DrScan {
             if (cancel.get()) break;
             Item i = measureTrack(f, cancel, fresh);
             if (cancel.get()) break;
-            if (i != null) a.items.add(slot(a.items, i.name), i); else { a.failed++; a.failedNames.add(nameOf(f)); if (a.failWhy == null) a.failWhy = whyUnreadable(f); }
+            if (i != null) a.items.add(slot(a.items, i.name), i); else { a.addFailed(f); }
             a.done++;
             p.update(a);
         }

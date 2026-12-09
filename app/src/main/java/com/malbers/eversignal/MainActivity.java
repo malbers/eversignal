@@ -447,8 +447,13 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                     .putString("crash_version", BuildConfig.VERSION_NAME).putBoolean("crash_new", true).commit();
                 if (a != null && android.os.Build.VERSION.SDK_INT >= 29) {
                     String text = CrashLog.report(ex, now, BuildConfig.VERSION_NAME, device, where, playing), name = CrashLog.fileName(now);
-                    try { a.saveText(name, text, Environment.DIRECTORY_DOWNLOADS + "/EverSignal"); }
-                    catch (Throwable e1) { try { a.saveText(name, text, Environment.DIRECTORY_DOWNLOADS); } catch (Throwable ignored) { } }
+                    // 1.0.20 (Michael's 12/08 crash report landed in plain Download): same retries as every other
+                    // save, so it goes to Download/EverSignal; only if that fails three times does it fall back, and
+                    // then the report says why, so the next one can be fixed.
+                    try { a.saveOurs(name, text, null, "text/plain"); }
+                    catch (Throwable e1) {
+                        try { a.saveText(name, text + CrashLog.fallbackNote(e1), Environment.DIRECTORY_DOWNLOADS); } catch (Throwable ignored) { }
+                    }
                 }
             } catch (Throwable ignored) {
                 // never let the crash log hide the crash
@@ -755,7 +760,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                     o.write(json.getBytes(StandardCharsets.UTF_8));
                 }
             } else {
-                saveText(DrScan.BACKUP_PREFIX + ".json", json, rel, "application/json");
+                saveOurs(DrScan.BACKUP_PREFIX + ".json", json, null, "application/json");   // 1.0.20: three tries, never plain Download
             }
             DrScan.backedUp();
         } catch (Exception ignored) { }   // a backup that fails is retried after the next measure
@@ -775,6 +780,28 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             if (DrScan.needBackupNow(dir) || imported > 0) backupDr();
             if (imported > 0) ui.post(() -> { drFor = null; followDr(); view.toast(imported + " DR result" + (imported == 1 ? "" : "s") + " taken from saved DR logs", 4000); });
         });
+    }
+
+    /** 1.0.20 (Michael: "anything we write should go to the same place"): EverSignal's own folder in Download. */
+    static final String OUR_DIR = Environment.DIRECTORY_DOWNLOADS + "/EverSignal";
+
+    /**
+     * 1.0.20: the one way EverSignal writes a file: into Download/EverSignal (or sub, a folder inside it). fix11: the
+     * A6's storage can lag behind a folder it just made, so the first save of a session failed with ENOENT while the
+     * next one worked. So: try, wait, try again, and once more. Returns the folder it landed in; throws the first
+     * error if all three failed (the caller decides whether plain Download is an acceptable last resort).
+     */
+    private String saveOurs(String name, String text, String sub, String mime) throws Exception {
+        String rel = sub == null || sub.isEmpty() ? OUR_DIR : OUR_DIR + "/" + sub;
+        Exception first = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                if (attempt > 0) Thread.sleep(600L * attempt);
+                saveText(name, text, rel, mime);
+                return rel;
+            } catch (Exception e) { if (first == null) first = e; }
+        }
+        throw first;
     }
 
     /** fix11: one MediaStore write into Download/<rel>; on any failure the half-made entry is removed. */
@@ -835,17 +862,20 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                 // fix11: the FIRST save of a session failed with ENOENT on Michael's A6 (twice) while the next one
                 // worked: the A6's storage lags behind a just-made entry. So: try, wait, try again, then fall back
                 // to plain Download, which always exists.
-                String sub = Environment.DIRECTORY_DOWNLOADS + "/EverSignal";
+                // 1.0.20: the shared save (Download/EverSignal, three tries); plain Download only as the last resort
                 Exception last = null;
                 msg = null;
-                for (int attempt = 0; attempt < 3 && msg == null; attempt++) {
-                    String rel = attempt < 2 ? sub : Environment.DIRECTORY_DOWNLOADS;
+                try {
+                    saveOurs(name, text, null, "text/plain");
+                    msg = "Saved: Download › EverSignal › " + name;
+                    where = "Files › Storage › Download › EverSignal";
+                } catch (Exception e) {
+                    last = e;
                     try {
-                        if (attempt > 0) Thread.sleep(600);
-                        saveText(name, text, rel);
-                        msg = "Saved: " + (attempt < 2 ? "Download › EverSignal › " : "Download › ") + name;
-                        where = (attempt < 2 ? "Files › Storage › Download › EverSignal" : "Files › Storage › Download");
-                    } catch (Exception e) { last = e; }
+                        saveText(name, text, Environment.DIRECTORY_DOWNLOADS);
+                        msg = "Saved: Download › " + name;
+                        where = "Files › Storage › Download";
+                    } catch (Exception e2) { last = e2; }
                 }
                 if (msg == null) {
                     String why = last == null || last.getMessage() == null ? "unknown" : last.getMessage();
@@ -960,17 +990,19 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                 already = true;
                 where = "Files › Storage › Download › EverSignal › Lyrics › " + folder;
             } else {
-                // same pattern as the DR log (fix11): try, wait, try again, then fall back to plain Download
-                String sub = Environment.DIRECTORY_DOWNLOADS + "/EverSignal/Lyrics/" + folder;
+                // 1.0.20: the shared save (Download/EverSignal/Lyrics/<folder>, three tries); plain Download last resort
+                // octet-stream: a text/plain type can make Android add ".txt" to the .lrc name
+                String mime = timed ? "application/octet-stream" : "text/plain";
                 Exception lastErr = null;
-                for (int attempt = 0; attempt < 3 && where == null; attempt++) {
-                    String rel = attempt < 2 ? sub : Environment.DIRECTORY_DOWNLOADS;
+                try {
+                    saveOurs(name, text, "Lyrics/" + folder, mime);
+                    where = "Files › Storage › Download › EverSignal › Lyrics › " + folder;
+                } catch (Exception e) {
+                    lastErr = e;
                     try {
-                        if (attempt > 0) Thread.sleep(600);
-                        // octet-stream: a text/plain type can make Android add ".txt" to the .lrc name
-                        saveText(name, text, rel, timed ? "application/octet-stream" : "text/plain");
-                        where = attempt < 2 ? "Files › Storage › Download › EverSignal › Lyrics › " + folder : "Files › Storage › Download";
-                    } catch (Exception e) { lastErr = e; }
+                        saveText(name, text, Environment.DIRECTORY_DOWNLOADS, mime);
+                        where = "Files › Storage › Download";
+                    } catch (Exception e2) { lastErr = e2; }
                 }
                 if (where == null) {
                     String why = lastErr == null || lastErr.getMessage() == null ? "unknown" : lastErr.getMessage();
