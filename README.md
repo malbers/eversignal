@@ -65,6 +65,8 @@ Your music keeps playing exactly as before; EverSignal just shows you what's goi
 I always wanted to know what my DMP-A6 actually sends to my DAC. Is that TIDAL track really bit-perfect, or is something resampling it on the way? The player knows, it just doesn't show you. I was curious how much I could pull right on the device, and it turned out to be a lot. So I built a free app for it.
 
 > **Made by Michael Albers.** I make honest videos about budget audio equipment, including a lot of Eversolo DMP-A6 how-tos. If you like this app, come find more on my YouTube channel: **[youtube.com/@malbers](https://www.youtube.com/@malbers)**
+>
+> **Enjoying EverSignal?** It's free. If you'd like to support it, you can [buy me a coffee](https://paypal.me/malberseversolo) or [subscribe to the channel](https://www.youtube.com/@malbers?sub_confirmation=1). Either one keeps me going. Thank you!
 
 | The stock player screen | The same track in EverSignal |
 |---|---|
@@ -663,3 +665,5 @@ Two more free apps for the DMP-A6:
 - **[FixMyRips](https://github.com/malbers/fixmyrips)** fixes the tags the Eversolo CD Ripper leaves broken, and tells you from your phone whether a CD is already ripped.
 
 And the videos that go with all three: **[youtube.com/@malbers](https://www.youtube.com/@malbers)**
+
+If these apps are useful to you, a [coffee](https://paypal.me/malberseversolo) or a [subscribe](https://www.youtube.com/@malbers?sub_confirmation=1) helps me keep building them. Thank you!
