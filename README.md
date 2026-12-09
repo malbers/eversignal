@@ -66,7 +66,7 @@ I always wanted to know what my DMP-A6 actually sends to my DAC. Is that TIDAL t
 
 > **Made by Michael Albers.** I make honest videos about budget audio equipment, including a lot of Eversolo DMP-A6 how-tos. If you like this app, come find more on my YouTube channel: **[youtube.com/@malbers](https://www.youtube.com/@malbers)**
 >
-> **Enjoying EverSignal?** It's free. If you'd like to support it, you can [buy me a coffee](https://paypal.me/malberseversolo) or [subscribe to the channel](https://www.youtube.com/@malbers?sub_confirmation=1). Either one keeps me going. Thank you!
+> **Enjoying EverSignal?** It's free. If you'd like to support it, you can [buy me a coffee](https://paypal.me/malberseversolo) or [subscribe to my YouTube channel](https://www.youtube.com/@malbers?sub_confirmation=1). Either one keeps me going. Thank you!
 
 | The stock player screen | The same track in EverSignal |
 |---|---|
