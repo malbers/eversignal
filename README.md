@@ -17,7 +17,7 @@ EverSignal is a now-playing screen for Eversolo streamers that shows the whole s
 - **[Dynamic Range](#dynamic-range-dr):** DR, peak and loudness per track and per album, measured on the Eversolo itself, with the same numbers as foobar's DR Meter.
 - **[Full-Screen Album Mode](#full-screen-album-mode):** every picture for the album, booklet scans included, plus lyrics in time with the music.
 - **Apps checked too:** Apple Music and other apps on the Eversolo, including whether the EOS setting is letting their sample rate through.
-- **[Level meter](#level-meter):** how hot the output runs, whether it hits the top of the scale, left/right balance and a spectrum (firmware 1.6.40 or newer on the A6, 1.2.15 or newer on the A8).
+- **[Level meter](#level-meter):** how hot the output runs, whether it hits the top of the scale, left/right balance and a spectrum (firmware 1.6.40 or newer, or 1.2.15 or newer on the DMP-A8 Gen 2 and T10).
 - **[Five pages of stats](#detail)** for everything else the player reports, six with the Level page.
 
 **▶ Watch it in action (1 minute):** *Magical Mystery Tour* played from the library. EverSignal checks the signal path and calls it Bit-perfect at CD quality, then a tap on the cover opens Full-Screen Album Mode with all 7 pictures for the album, disc included.
@@ -26,7 +26,7 @@ https://github.com/user-attachments/assets/c1869368-19e8-4e4a-8ed3-7eeb2c798256
 
 Your music keeps playing exactly as before; EverSignal just shows you what's going on.
 
-**It only reads your music. It never changes it.** No settings changed, nothing in your library edited, no file in your music folders touched. The only things it ever asks the player to do are the buttons you tap: play/pause, next, previous, and the VU screen. On firmware with the level meter (1.6.40 or newer on the A6, 1.2.15 or newer on the A8), the level meter asks the player to measure levels while the meter is on screen (two read-only calls), and stops asking when it isn't.
+**It only reads your music. It never changes it.** No settings changed, nothing in your library edited, no file in your music folders touched. The only things it ever asks the player to do are the buttons you tap: play/pause, next, previous, and the VU screen. On firmware with the level meter (1.6.40 or newer, or 1.2.15 or newer on the DMP-A8 Gen 2 and T10), the level meter asks the player to measure levels while the meter is on screen (two read-only calls), and stops asking when it isn't.
 
 [![Downloads to date](https://img.shields.io/github/downloads/malbers/eversignal/total?label=downloads%20to%20date&color=2ea043)](https://github.com/malbers/eversignal/releases)
 
@@ -121,7 +121,7 @@ That's what it's for: the player knows what it's doing to your music, it just do
 - **Stats row:** bitrate, file size and input.
 - **Source:** TIDAL, Apple Music, Amazon Music, AirPlay, or Library for your own files.
 - **Controls:** play/pause, next, previous, up next, **VU** for the Eversolo's own meters, and **EQ** to open the Eversolo's EQ app (lit like the EQ active badge when EQ is on).
-- **Level meter** (firmware 1.6.40 or newer on the A6, 1.2.15 or newer on the A8): left and right levels under the cover, the peak, and **HOT** when the output hits the top of the scale. Tap the meter for the Level page; tap the HOT light to start the HOT count over.
+- **Level meter** (firmware 1.6.40 or newer, or 1.2.15 or newer on the DMP-A8 Gen 2 and T10): left and right levels under the cover, the peak, and **HOT** when the output hits the top of the scale. Tap the meter for the Level page; tap the HOT light to start the HOT count over.
 - **made by @malbers:** opens my YouTube channel.
 
 | MQA from the library, sent to the DAC | EQ on: no longer bit-perfect, and it says so |
@@ -165,7 +165,14 @@ Missing info shows as N/A, so you can see what each source reports.
 
 **Is it too hot, and are both channels there?** Tap the meter under the cover on Simple, or swipe to the last Detail page.
 
-**Needs Eversolo firmware 1.6.40 or newer on the DMP-A6, and 1.2.15 or newer on the DMP-A8** (both public betas as of December 2026). If your player is on an older version, wait for the next regular update, or turn on beta in the Eversolo's own updates. On older firmware the player doesn't report levels, so the meter doesn't appear. Check yours in Settings › About.
+**Needs Eversolo firmware 1.6.40 or newer, or 1.2.15 or newer on the DMP-A8 Gen 2 and T10** (both public betas as of December 2026). Eversolo runs two firmware lines, so the right number depends on your model, not on which is higher:
+
+| Your model | Firmware with the meter | Earlier release |
+|---|---|---|
+| DMP-A6 (Gen 1, Gen 2, Master), original DMP-A8, DMP-A10, Play, DMP-T8 | 1.6.40 or newer | 1.6.15 |
+| DMP-A8 Gen 2 (and Master Gen 2), DMP-T10 | 1.2.15 or newer | 1.1.90 |
+
+If your player is on an older version, wait for the next regular update, or turn on beta in the Eversolo's own updates. On older firmware the player doesn't report levels, so the meter doesn't appear. Check yours in Settings › About.
 
 New in 1.0.17. The meter under the cover shows the left and right levels as the music plays, the peak, and **HOT** when the output hits the top of the scale. Tap it, or swipe to Detail page 6, for the full Level page: the peak, how many times it hit the top, the left/right balance for this track (with a note when one side is lower), and a spectrum of the left channel.
 
@@ -173,7 +180,7 @@ It's a debugging meter: it shows what the player itself reports, and it only ask
 
 **Tap to clear.** Tap PEAK, HOT COUNT or a HOT light to start the peak and the HOT count over without leaving the track. Works on the Level page and on Simple's HOT light. Thanks to Rich P.
 
-**DMP-A8: its own scale, from 1.0.19.** The A8 reports levels differently from the A6: its meter covers about 50 dB in a straight line, where the A6's covers about 20, and its 20 spectrum bars run from about 40 Hz to 1 kHz instead of 50 Hz to 20 kHz. EverSignal now reads the A8 on its own scale, so a −10 dB tone reads −10, HOT lights at the same level as on the A6, and the spectrum carries the A8's own labels. The A8's spectrum data stops at about −11 dB, so there the bars never quite reach the top. Thanks to Rich P. for measuring it tone by tone. The DMP-T10 reads on the A6's scale, checked by an owner with a test tone.
+**DMP-A8 Gen 2: its own scale, from 1.0.19.** The A8 Gen 2 reports levels differently from the A6: its meter covers about 50 dB in a straight line, where the A6's covers about 20, and its 20 spectrum bars run from about 40 Hz to 1 kHz instead of 50 Hz to 20 kHz. EverSignal now reads the A8 on its own scale, so a −10 dB tone reads −10, HOT lights at the same level as on the A6, and the spectrum carries the A8's own labels. The A8's spectrum data stops at about −11 dB, so there the bars never quite reach the top. Thanks to Rich P. for measuring it tone by tone. The DMP-T10 reads on the A6's scale, checked by an owner with a test tone. The original DMP-A8 (on the 1.6.x firmware) hasn't been checked yet; if you own one, a quick test tone report through Send feedback would help.
 
 **It reads after the EQ.** Checked with test tones on firmware 1.6.40: with the Eversolo's EQ boosting 1 kHz by 6 dB, the meter followed the EQ curve. So when an EQ boost pushes the output to the top, HOT shows it. The fix is **EQ GAIN**, just above Graphic EQ on the Eversolo's EQ page: it lowers everything before the EQ bands, and it doesn't move on its own when you boost. A brand-new EQ preset starts at EQ GAIN −5 dB, which is built-in headroom; set it to 0 and a boost can reach the top.
 
