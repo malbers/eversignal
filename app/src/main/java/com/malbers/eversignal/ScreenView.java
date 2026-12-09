@@ -2677,11 +2677,14 @@ public final class ScreenView extends View {
             ? "AddMyCoverArt finds the cover, back, booklet and disc for this album and saves them next to the music."
             : inst ? "AddMyCoverArt can find the back cover, booklet and disc for this album. They show up right here."
             : "AddMyCoverArt finds the back cover, booklet and disc for this album and saves them next to the music. They show up right here.";
-        float w = inst ? 540 : 680, h = noArt ? (inst ? 250 : 300) : (inst ? 290 : 330);
+        // Michael (test 4): "make the QR code bigger, so it's better to scan via phone": 230 / 210 (was 170 / 160), a
+        // wider white border (the quiet zone a phone needs to lock on), and a wider card so the text keeps its room
+        float qs = noArt ? 210 : 230;
+        float w = inst ? 540 : 740, h = noArt ? (inst ? 250 : 300) : (inst ? 290 : 330);
         float x = (vw - w) / 2, y = noArt ? 84 : (inst ? 78 : 58);
         roundRect(c, x, y, w, h, 16, 0xFF1B1A19);
         strokeRect(c, x + 0.5f, y + 0.5f, w - 1, h - 1, 16, 0x24FFFFFF, 1);
-        float tx = x + 36, textW = w - 72 - (inst ? 0 : 206);
+        float tx = x + 36, textW = w - 72 - (inst ? 0 : qs + 36);
         float ty = y + 34 + 24;
         text(c, title, tx, ty, noArt ? 24 : 26, hanken600, Color.WHITE, textW);
         float by = ty + 12;
@@ -2706,12 +2709,12 @@ public final class ScreenView extends View {
             drawCentered(c, bt, bx, bty, bw, 44, 16, hanken600, 0xFF0B0A0A);
             hit(bx - 4, bty - 6, bw + 8, 56, actions::openCoverApp);
         } else {
-            float qs = noArt ? 160 : 170, qx = x + w - 36 - qs, qy = y + 34;
+            float qx = x + w - 36 - qs, qy = y + 30;
             roundRect(c, qx, qy, qs, qs, 8, Color.WHITE);
             Bitmap q = qrBitmap(AMCA_URL);
             if (q != null) {
                 p.reset(); p.setFilterBitmap(false);
-                c.drawBitmap(q, null, new RectF(X(qx + 12), Y(qy + 12), X(qx + qs - 12), Y(qy + qs - 12)), p);
+                c.drawBitmap(q, null, new RectF(X(qx + 16), Y(qy + 16), X(qx + qs - 16), Y(qy + qs - 16)), p);
             }
             float cy = qy + qs + 8;
             for (String line : wrap("Scan with your phone to get AddMyCoverArt", 13, hanken400, qs)) {
