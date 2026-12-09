@@ -17,7 +17,7 @@ EverSignal is a now-playing screen for Eversolo streamers that shows the whole s
 - **[Dynamic Range](#dynamic-range-dr):** DR, peak and loudness per track and per album, measured on the Eversolo itself, with the same numbers as foobar's DR Meter.
 - **[Full-Screen Album Mode](#full-screen-album-mode):** every picture for the album, booklet scans included, plus lyrics in time with the music.
 - **Apps checked too:** Apple Music and other apps on the Eversolo, including whether the EOS setting is letting their sample rate through.
-- **[Level meter](#level-meter):** how hot the output runs, whether it hits the top of the scale, left/right balance and a spectrum (firmware 1.6.40 or newer).
+- **[Level meter](#level-meter):** how hot the output runs, whether it hits the top of the scale, left/right balance and a spectrum (firmware 1.6.40 or newer on the A6, 1.2.15 or newer on the A8).
 - **[Five pages of stats](#detail)** for everything else the player reports, six with the Level page.
 
 **▶ Watch it in action (1 minute):** *Magical Mystery Tour* played from the library. EverSignal checks the signal path and calls it Bit-perfect at CD quality, then a tap on the cover opens Full-Screen Album Mode with all 7 pictures for the album, disc included.
@@ -165,7 +165,7 @@ Missing info shows as N/A, so you can see what each source reports.
 
 **Is it too hot, and are both channels there?** Tap the meter under the cover on Simple, or swipe to the last Detail page.
 
-**Needs Eversolo firmware 1.6.40 or newer** (a public beta as of December 2026). On older firmware the player doesn't report levels, so the meter doesn't appear. Check yours in Settings › About.
+**Needs Eversolo firmware 1.6.40 or newer on the DMP-A6, and 1.2.15 or newer on the DMP-A8** (both public betas as of December 2026). If your player is on an older version, wait for the next regular update, or turn on beta in the Eversolo's own updates. On older firmware the player doesn't report levels, so the meter doesn't appear. Check yours in Settings › About.
 
 New in 1.0.17. The meter under the cover shows the left and right levels as the music plays, the peak, and **HOT** when the output hits the top of the scale. Tap it, or swipe to Detail page 6, for the full Level page: the peak, how many times it hit the top, the left/right balance for this track (with a note when one side is lower), and a spectrum of the left channel.
 
