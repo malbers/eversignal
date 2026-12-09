@@ -48,16 +48,36 @@ final class DrScan {
         final String folder;
         int total, done, failed;
         boolean running;
-        final List<Item> items = new ArrayList<>();
-        final List<String> failedNames = new ArrayList<>();   // 1.0.14 (Pierre C.): name the files that can't be read
+        // 1.0.19 (Michael's crash, Blood, Sweat & Tears, track 7): the measuring thread adds to these while the screen
+        // draws them, so they are copy-on-write (safe to read while one is added) and the screen draws from rows().
+        final List<Item> items = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<String> failedNames = new java.util.concurrent.CopyOnWriteArrayList<>();   // 1.0.14 (Pierre C.): name the files that can't be read
         String failWhy;                                         // fix14: why the first unreadable file failed (plain words)
         Album(String folder) { this.folder = folder; }
         /** Album DR = the rounded average of the tracks' rounded DRs, as foobar's album "Official DR value". Null until all are in. */
         Integer value() {
-            if (items.isEmpty() || items.size() + failed < total) return null;
+            List<Item> it = new ArrayList<>(items);   // one snapshot: the size and the sum come from the same list
+            if (it.isEmpty() || it.size() + failed < total) return null;
             double s = 0;
-            for (Item i : items) s += i.rounded();
-            return (int) Math.round(s / items.size());
+            for (Item i : it) s += i.rounded();
+            return (int) Math.round(s / it.size());
+        }
+
+        /** One consistent view for one draw: the rows and their short names always match in count. */
+        static final class Rows {
+            final List<Item> items; final List<String> failedNames; final List<String> shortNames;
+            Rows(List<Item> items, List<String> failedNames, List<String> shortNames) {
+                this.items = items; this.failedNames = failedNames; this.shortNames = shortNames;
+            }
+        }
+
+        Rows rows() {
+            List<Item> it = new ArrayList<>(items);
+            List<String> fn = new ArrayList<>(failedNames);
+            List<String> names = new ArrayList<>();
+            for (Item i : it) names.add(i.name);
+            names.addAll(fn);
+            return new Rows(it, fn, shortNames(names));
         }
     }
 

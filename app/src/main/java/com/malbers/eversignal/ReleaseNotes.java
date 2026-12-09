@@ -18,22 +18,33 @@ public final class ReleaseNotes {
 
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
-        {"1.0.19", "2026-12-05",
+        {"1.0.19", "2026-12-09",
+            "Big release! Thank you to Pierre C., Václav H., Rich P., Justin P. and Ola L. Most of what's below came from your feedback, so keep it coming!",
+            "## Dynamic range",
             "Dynamic range for DSD! DSF, DFF and SACD ISO files can now be measured. Android can't decode DSD, so EverSignal converts it itself, and the results match foobar track for track (checked on a real SACD). An SACD ISO is measured as its own album, from its stereo area. DST-compressed SACDs can't be measured yet. Thanks to Pierre C. for asking.",
             "ALAC and AIFF too! Apple Lossless (.m4a) and AIFF files, which the player can't decode for apps, now measure as well, sample for sample the same as on a computer.",
             "Measuring pauses the music. A whole album, or a DSD track, reads every file in full, so EverSignal pauses playback first and lets the player do one job at a time. It's quicker that way too. You choose: Pause and measure, or Not now. A single track of anything else just measures.",
-            "Smoother and cooler! EverSignal now draws on the Eversolo's GPU instead of its CPU. Scrolling titles, zoom, lyrics and the meters all move more smoothly, and EverSignal uses a fraction of the CPU it did, so the player runs cooler. With nothing playing, the level meter now checks the player once a second instead of about 25 times, and jumps back to full speed the moment you press play. We found all this while measuring the A6's temperatures. Thanks to Pierre C. for pushing on it.",
-            "Meters that move like the Eversolo's own! The spectrum and level bars jump with the music and fall the way the player's own screen does, and the peak marks drift down instead of snapping. Pause, and the bars drop cleanly to zero.",
-            "Lyrics you can read from the couch! Full-screen lyrics are twice as big, the current line stands out, and long lines shrink to fit instead of losing words. Reading on a nearby screen or a PC? Switch off Large lyrics in Settings for the normal size. The LYRICS, COVER and SAVE LYRICS buttons now dim instead of disappearing, so they're always there to tap, and the bar under the lyrics is thicker and dims instead of vanishing, so a tap on it always jumps. Tap any lyric line to jump there too. Thanks to Pierre C.",
-            "Pinch to zoom! In full screen, spread two fingers on a cover or booklet page to zoom in, then drag with one finger to look around. To see the whole picture again, double-tap, or tap FIT at the top right. Zoomed pictures stay sharp: EverSignal reads the part you're looking at from the original file. Leave it alone and the slideshow moves on as usual. Václav, this one is for you.",
             "Re-measure track! A track you already measured gets a Re-measure track button, handy when a folder holds just one FLAC or MP3. The album button reads Re-measure album, and a one-track album now says \"1 track\". Thanks to Václav H. for spotting that one.",
-            "Fixed a crash on lossless streams! Swiping to the Track & file page while Qobuz or Spotify Lossless played could close EverSignal, seen on a DMP-A8. Found the same evening thanks to Justin P., who sent the first crash report through the new Feedback code.",
-            "Crash reports! If EverSignal ever closes by itself, it tells you the next time you open it. Scan the Feedback code (gear › Feedback) with your phone: the crash report is already filled in, so just add what you were doing and press Submit. A copy is also saved in Download › EverSignal. Nothing is sent on its own.",
-            "Small fixes: FIT works while a picture is zoomed in, the last lyric line no longer sits under the bar at the bottom (thanks to Pierre C.), and the badge no longer gets stuck on \"Checking…\" on some files.",
+            "## Lyrics",
+            "Lyrics you can read from the couch! Full-screen lyrics are twice as big, the current line stands out, and long lines shrink to fit instead of losing words. Reading on a nearby screen or a PC? Switch off Large lyrics in Settings for the normal size. The LYRICS, COVER and SAVE LYRICS buttons now dim instead of disappearing, so they're always there to tap, and the bar under the lyrics is thicker and dims instead of vanishing, so a tap on it always jumps. Tap any lyric line to jump there too. Thanks to Pierre C.",
+            "## Full-screen mode",
+            "Pinch to zoom! In full screen, spread two fingers on a cover or booklet page to zoom in, then drag with one finger to look around. To see the whole picture again, double-tap, or tap FIT at the top right. Zoomed pictures stay sharp: EverSignal reads the part you're looking at from the original file. Leave it alone and the slideshow moves on as usual. Václav, this one is for you.",
+            "## Performance",
+            "Smoother and cooler! EverSignal now draws on the Eversolo's GPU instead of its CPU. Scrolling titles, zoom, lyrics and the meters all move more smoothly, and EverSignal uses a fraction of the CPU it did, so the player runs cooler. With nothing playing, the level meter now checks the player once a second instead of about 25 times, and jumps back to full speed the moment you press play. We found all this while measuring the A6's temperatures. Thanks to Pierre C. for pushing on it.",
+            "## Level meter",
+            "Meters that move like the Eversolo's own! The spectrum and level bars jump with the music and fall the way the player's own screen does, and the peak marks drift down instead of snapping. Pause, and the bars drop cleanly to zero.",
             "Tap to clear! Tap PEAK, HOT COUNT or a HOT light to start PEAK and the HOT count over, without leaving the track. Works on the Level page and on Simple's HOT light. Thanks to Rich P. for the idea.",
             "DMP-A8 owners: the level meter reads right! The A8's meter covers 50 dB in a straight line, where the A6's covers about 20, so EverSignal showed levels too high: a −10 dB tone read −3.3. Now −10 reads −10, HOT lights at the same level as on the A6 (about −2 dB), and PEAK shows the real number, from −45 to 0 dB. Thanks to Rich P. for measuring it, tone by tone.",
             "DMP-A8 owners: the spectrum is labelled right! Rich P. filmed a full test sweep on his A8 Gen 2, and it showed the A8's 20 bars cover about 40 Hz to 1 kHz, where the A6's run from 50 Hz to 20 kHz. The bars now carry the A8's own labels. And thanks to Rich's test-tone ladder, their height now means the same level as on the A6. The A8's spectrum data stops at about −11 dB, so on an A8 the bars never quite reach the top.",
-            "A8 owners, can you check yours? I measured an A8 Gen 2 and expect every A8 to work the same way, Gen 1 included. This beta's page on GitHub (github.com/malbers/eversignal, Releases) has a short test tone: 1 kHz at −10 dB. Turn your volume way down first: a steady tone is much louder than music at the same setting, and hard on ears and tweeters. The meter reads before the volume control, so PEAK shows the same number even when it's barely audible. Copy it to a USB stick or your music share, play it, and look at PEAK on the Level page: it should read about −10 dB. Then tap the gear and scan the Feedback code to tell me what you saw, right or wrong. It fills in your model and firmware for you."},
+            "## Reliability",
+            "Fixed a crash on lossless streams! Swiping to the Track & file page while Qobuz or Spotify Lossless played could close EverSignal, seen on a DMP-A8. Found the same evening thanks to Justin P., who sent the first crash report through the new Feedback code.",
+            "Fixed a crash while measuring an album! If a track finished measuring at the exact moment the screen redrew, EverSignal could close. Rare, but it's been there since dynamic range arrived, and the new crash report caught it right away.",
+            "Crash reports! If EverSignal ever closes by itself, it tells you the next time you open it. Scan the Feedback code (gear › Feedback) with your phone: the crash report is already filled in, so just add what you were doing and press Submit. A copy is also saved in Download › EverSignal. Nothing is sent on its own.",
+            "## Small fixes",
+            "Pop-up messages now stay on screen for at least 5 seconds.",
+            "Settings now says File access is what DR needs. Thanks to Ola L.",
+            "The last lyric line no longer sits under the bar at the bottom. Thanks to Pierre C.",
+            "The badge no longer gets stuck on \"Checking…\" on some files."},
         {"1.0.18", "2026-12-04",
             "HOT now tells you why! We measured it: the level meter reads after the Eversolo's EQ. So when a track hits the top while EQ is on, the Level page says so and points you at EQ GAIN, the setting that gives you headroom. Thanks to Rich P. for asking where the meter reads.",
             "DMP-A8 and A10 owners: the volume verdict is right now! On the A8 and A10 the XLR/RCA volume is analog, set after the DAC, so turning it down doesn't change the samples. EverSignal no longer says \"Volume −20 dB\" or tells you to use passthrough there: it shows the real verdict, with \"analog volume\" under it. USB, optical, coax and HDMI are unchanged. Thanks to Rich P. and Nuno B.",
@@ -137,7 +148,7 @@ public final class ReleaseNotes {
         List<String> out = new ArrayList<>();
         for (String[] n : NOTES) {
             out.add("# " + n[0] + "  ·  " + n[1]);
-            for (int i = 2; i < n.length; i++) out.add("• " + n[i]);
+            for (int i = 2; i < n.length; i++) out.add(n[i].startsWith("## ") ? n[i] : "• " + n[i]);   // 1.0.19: "## " = group title
         }
         return out;
     }
@@ -151,11 +162,16 @@ public final class ReleaseNotes {
         List<String> bullets = new ArrayList<>(), para = new ArrayList<>();
         if (md == null) return bullets;
         boolean paraDone = false;
-        for (String raw : md.replace("\r", "").split("\n")) {
-            String line = raw.trim();
+        String[] lines = md.replace("\r", "").split("\n");
+        for (int k = 0; k < lines.length; k++) {
+            String raw = lines[k], line = raw.trim();
             if (line.startsWith("- ") || line.startsWith("* ")) {
                 String t = clean(line.substring(2));
-                if (!t.isEmpty()) bullets.add("• " + t);
+                // 1.0.19: a top-level bullet followed by indented sub-bullets is a group title
+                boolean group = raw.equals(line) && k + 1 < lines.length && !lines[k + 1].isEmpty()
+                    && Character.isWhitespace(lines[k + 1].charAt(0))
+                    && (lines[k + 1].trim().startsWith("- ") || lines[k + 1].trim().startsWith("* "));
+                if (!t.isEmpty()) bullets.add((group ? "## " : "• ") + t);
             } else if (line.isEmpty()) {
                 if (!para.isEmpty()) paraDone = true;
             } else if (!paraDone && !line.startsWith("#")) {

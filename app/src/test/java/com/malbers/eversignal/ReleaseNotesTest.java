@@ -11,7 +11,21 @@ public class ReleaseNotesTest {
         List<String> all = ReleaseNotes.all();
         assertTrue(all.get(0).startsWith("# 1.0.19"));
         assertTrue(all.stream().anyMatch(l -> l.startsWith("# 1.0.2 ")));
-        assertTrue(all.stream().allMatch(l -> l.startsWith("# ") || l.startsWith("• ")));
+        assertTrue(all.stream().allMatch(l -> l.startsWith("# ") || l.startsWith("## ") || l.startsWith("• ")));
+    }
+
+    /** 1.0.19 (Michael): notes are grouped; a "## " item is a group title, not a bullet. */
+    @Test public void groupTitlesPassThroughWithoutBullet() {
+        List<String> all = ReleaseNotes.all();
+        assertTrue(all.contains("## Dynamic range"));
+        assertFalse(all.contains("• ## Dynamic range"));
+    }
+
+    @Test public void markdownGroupBecomesTitleAndSubBulletsStay() {
+        String md = "**1.0.19** (9 December 2026)\n- **Big release!** Thanks.\n- **Dynamic range**\n"
+            + "  - **DSD!** Measured.\n  - ALAC too.\n- **Lyrics**\n  - **Big lyrics!** Couch.\n";
+        assertEquals(List.of("• Big release! Thanks.", "## Dynamic range", "• DSD! Measured.", "• ALAC too.",
+            "## Lyrics", "• Big lyrics! Couch."), ReleaseNotes.fromMarkdown(md));
     }
 
     @Test public void bundledVersionsAreNewestFirst() {

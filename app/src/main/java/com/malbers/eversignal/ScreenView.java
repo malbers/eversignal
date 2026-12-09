@@ -352,7 +352,9 @@ public final class ScreenView extends View {
     public void closeDialog() { if (notes != null) closeNotes(); else { info = null; invalidate(); } }
 
     public void toast(String text) { toast(text, 1600); }
-    public void toast(String text, long ms) { toast = text; toastUntil = System.currentTimeMillis() + ms; invalidate(); }
+    /** 1.0.19 (Michael, owner feedback): every pop-up stays at least 5 s, so there's time to read it. */
+    static final long MIN_TOAST_MS = 5000;
+    public void toast(String text, long ms) { toast = text; toastUntil = System.currentTimeMillis() + Math.max(ms, MIN_TOAST_MS); invalidate(); }
 
     /** The update pill: null hides it; colour says the state (offer / downloading / saved / failed). */
     private String update;
@@ -1277,6 +1279,8 @@ public final class ScreenView extends View {
         for (String line : notes) {
             if (line.startsWith("# ")) {
                 rows.add(new Object[]{line.substring(2), 17f, hanken600, ACCENT, rows.isEmpty() ? 0f : 14f});
+            } else if (line.startsWith("## ")) {   // 1.0.19: group title inside a release
+                rows.add(new Object[]{line.substring(3), 16f, hanken600, 0xFFFFFFFF, rows.isEmpty() ? 0f : 8f});
             } else {
                 boolean bullet = line.startsWith("\u2022 ");
                 String body = bullet ? line.substring(2) : line;
@@ -2065,17 +2069,17 @@ public final class ScreenView extends View {
         else av = "not measured (" + DrScan.trackCount(a.total) + ")";
         d.row("Album", av);
         // 1.0.15-beta.3 (Michael + Pierre C.): a single measured track is listed too (was hidden until two)
-        if (a != null && (!a.items.isEmpty() || !a.failedNames.isEmpty())) {
-            List<String> names = new ArrayList<>();
-            for (DrScan.Item i : a.items) names.add(i.name);
-            names.addAll(a.failedNames);
-            List<String> shortN = DrScan.shortNames(names);
-            for (int k = 0; k < a.items.size(); k++) {
-                DrScan.Item i = a.items.get(k);
+        // 1.0.19 (Michael's crash, track 7 of Blood, Sweat & Tears): one snapshot per draw. The old code read the live
+        // lists twice, and a track that finished in between asked for a name that wasn't built (Index 5, Size 5).
+        DrScan.Album.Rows rows = a == null ? null : a.rows();
+        if (rows != null && (!rows.items.isEmpty() || !rows.failedNames.isEmpty())) {
+            List<String> shortN = rows.shortNames;
+            for (int k = 0; k < rows.items.size(); k++) {
+                DrScan.Item i = rows.items.get(k);
                 d.text.add(shortN.get(k) + "\t" + String.format(Locale.US, "DR%d · %.1f / %.1f dB", i.rounded(), i.peakDb, i.rmsDb));
             }
             // 1.0.14 (Pierre C.): files that couldn't be read are listed too, instead of silently missing
-            for (int k = 0; k < a.failedNames.size(); k++) d.text.add(shortN.get(a.items.size() + k) + "\tcan't read");
+            for (int k = 0; k < rows.failedNames.size(); k++) d.text.add(shortN.get(rows.items.size() + k) + "\tcan't read");
         }
         // 1.0.15-beta.3 (Michael, Pierre C. "too much text"): the explanation moved behind the Info button, and the
         // buttons sit right under the results instead of below the list
@@ -3274,13 +3278,13 @@ public final class ScreenView extends View {
         ay += 76;
         rowDivider(c, c2, ay, colW);
         if (filesAllowed) {   // 1.0.12-5: a real On/Off switch once Android has granted it
-            String fdesc = filesOn ? "Reads album art and lyrics files. Never changes anything."
+            String fdesc = filesOn ? "Needed for DR, album art and lyrics files. Never changes anything."   // 1.0.19: name DR (Ola L.)
                 : "Off: reads no files. To remove the permission too, use Android Settings › Apps.";
             rowText(c, "File access", fdesc, c2, ay, 76, colW - 52 - 14);
             drawSwitch(c, c2 + colW - 52, ay + 22, filesOn, live ? actions::toggleFiles : null);
         } else {
             float aw = Math.max(92, measure("Allow", 15, hanken600) + 32);
-            rowText(c, "File access", "Reads album art and lyrics files. Never changes anything.", c2, ay, 76, colW - aw - 14);
+            rowText(c, "File access", "Needed for DR, album art and lyrics files. Never changes anything.", c2, ay, 76, colW - aw - 14);
             button(c, "Allow", c2 + colW - aw, ay + 16, aw, BTN_STROKE, LIGHT, live ? actions::allowFiles : null);
         }
         ay += 76;
