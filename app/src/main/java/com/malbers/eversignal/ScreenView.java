@@ -71,6 +71,8 @@ public final class ScreenView extends View {
         void exportDr();
         void fetchLyrics();   // 1.0.16-beta.7: ask LRCLIB for the playing track's lyrics (only on tap)
         void saveLyrics();    // 1.0.18-beta.2 (Pierre C.): fetched lyrics → Download/EverSignal/Lyrics (only on tap)
+        boolean coverAppInstalled();   // 1.0.20 (More art card): is AddMyCoverArt on this player?
+        void openCoverApp();           // 1.0.20: open AddMyCoverArt on the playing album
     }
 
     // 1.0.12: full-screen album art viewer. Flips on its own every SLIDE_MS; a swipe steps; a tap or Back closes.
@@ -90,6 +92,7 @@ public final class ScreenView extends View {
         if (viewer != null) viewer.close();
         viewer = a; vIdx = 0;
         lyricHue = 0; btnWakeAt = 0;
+        vPromo = false; amcaInstalled = actions.coverAppInstalled();   // 1.0.20 (More art card)
         zoom.reset(); zDetail.clear();
         long now = System.currentTimeMillis();
         vNextAt = now + slideMs(); vChangedAt = now;
@@ -100,7 +103,22 @@ public final class ScreenView extends View {
     private final ViewerChrome vChrome = new ViewerChrome();
     public boolean viewerOpen() { return viewer != null; }
     public String viewerFolder() { return viewer == null ? null : viewer.folder; }
-    public void closeViewer() { if (viewer != null) { viewer.close(); viewer = null; zoom.reset(); zDetail.clear(); invalidate(); } }
+    public void closeViewer() { if (viewer != null) { viewer.close(); viewer = null; vPromo = false; zoom.reset(); zDetail.clear(); invalidate(); } }
+
+    // ---- 1.0.20 (Michael 12/09, the More Art Promo design page, M1 + M3 + M4 + M5): an album with only a cover, or no
+    // art, points to AddMyCoverArt, which finds the back cover, booklet and disc. Never in the way: a hint that fades
+    // on open (M1), a card only on a swipe (M3/M4: QR to its page, or Open when it is installed), and the card in place
+    // of the empty "No album art" screen (M5). Only for albums in a local folder, the only ones AddMyCoverArt can fill.
+    static final String AMCA_URL = "https://github.com/malbers/addmycoverart";
+    static final String PROMO_HINT = "Just the cover \u00b7 swipe for more art \u203a";
+    static final long PROMO_MS = 60_000;   // the card stays this long, time to scan the QR, then back to the cover
+    private boolean vPromo;                // the card is up instead of the one picture
+    private boolean amcaInstalled;         // checked when full screen opens
+
+    /** A swipe on this album shows the card: one picture, from a local folder, no lyrics up, not zoomed. */
+    static boolean promoSwipe(int pictures, boolean localFolder, boolean lyricsOn, boolean zoomed) {
+        return pictures == 1 && localFolder && !lyricsOn && !zoomed;
+    }
 
     /**
      * 1.0.20 (Q1, Michael's device test: "in zoomed in view only, back should return to zoomed out view (last step)"):
@@ -164,7 +182,7 @@ public final class ScreenView extends View {
     }
 
     /** Zoom only works on a drawn picture with lyrics off and no dialog up. */
-    private boolean canZoom() { return viewer != null && vF != null && vA != null && !lyricsOn && info == null; }
+    private boolean canZoom() { return viewer != null && !vPromo && vF != null && vA != null && !lyricsOn && info == null; }
 
     /** A zoom gesture ended: hide the chrome, hold the slideshow, and fetch the sharp version of what is visible. */
     private void zoomSettled() {
@@ -219,6 +237,15 @@ public final class ScreenView extends View {
      */
     public void viewerStep(int d) {
         if (viewer == null) return;
+        if (promoSwipe(viewer.size(), viewer.folder != null, lyricsOn, zoom.zoomed())) {   // 1.0.20: cover <-> card
+            long now = System.currentTimeMillis();
+            vPromo = !vPromo;
+            vNextAt = now + (vPromo ? PROMO_MS : slideMs());
+            vChangedAt = now;
+            vChrome.show(now);
+            invalidate();
+            return;
+        }
         step(d);
         vChrome.show(System.currentTimeMillis());
     }
@@ -2522,7 +2549,7 @@ public final class ScreenView extends View {
         // and zoom back out). Every way out of the zoom (ZOOM, double tap, pinch in, Back) restarts the interval.
         if (zoom.zoomed()) vChrome.hide(now);
         if (n >= 1 && now >= vNextAt && !lyricsShown && !zoom.zoomed()) {
-            if (n > 1) step(1); else { vNextAt = now + slideMs(); zoom.reset(); zDetail.clear(); }
+            if (n > 1) step(1); else { vNextAt = now + slideMs(); zoom.reset(); zDetail.clear(); vPromo = false; }
             vChrome.hide(now);
         }
         // 1.0.19-beta.3 (Michael: "Lyrics should work like album, after a while hide the rest so just lyrics show"):
@@ -2541,7 +2568,9 @@ public final class ScreenView extends View {
 
         // 408 with the stats line, 468 without. 1.0.20 (A3): 392 when the cover view also shows its seek bar.
         float top = 12, bottom = 468 - (coverBar(sn, lyricsShown) ? 76 : 60) * ca, l = 16, r = vw - 16;
-        if (b != null) {
+        if (vPromo && !lyricsShown) {
+            drawArtPromo(c, false);   // 1.0.20 (M3/M4): the card, after a swipe
+        } else if (b != null) {
             float aw = r - l, ah = bottom - top;
             float sc = Math.min(aw / b.getWidth(), ah / b.getHeight());
             float w = b.getWidth() * sc, h = b.getHeight() * sc, x = l + (aw - w) / 2, y = top + (ah - h) / 2;
@@ -2568,6 +2597,10 @@ public final class ScreenView extends View {
                 p.reset(); p.setAntiAlias(true); p.setFilterBitmap(true);
                 c.drawBitmap(b, null, new RectF(X(x), Y(y), X(x + w), Y(y + h)), p);
             }
+        } else if (n == 0 && viewer.folder != null && !lyricsShown) {
+            // 1.0.20 (M5): no art at all, so the card fills the empty screen, no swipe needed
+            drawCentered(c, "No album art for this track", 0, 38, vw, 30, 18, hanken500, 0x99FFFFFF);
+            drawArtPromo(c, true);
         } else if (n == 0) {
             drawCentered(c, "No album art for this track", 0, 200, vw, 30, 18, hanken500, 0x99FFFFFF);
         }
@@ -2634,6 +2667,62 @@ public final class ScreenView extends View {
     }
 
     /**
+     * 1.0.20: the More art card (design page "More Art Promo"). noArt = M5, the album has no picture at all; else M3
+     * (AddMyCoverArt not installed: a QR to its page, scanned with a phone, like Feedback) or M4 (installed: Open).
+     */
+    private void drawArtPromo(Canvas c, boolean noArt) {
+        boolean inst = amcaInstalled;
+        String title = noArt ? "Add the art" : "Just the cover?";
+        String body = noArt
+            ? "AddMyCoverArt finds the cover, back, booklet and disc for this album and saves them next to the music."
+            : inst ? "AddMyCoverArt can find the back cover, booklet and disc for this album. They show up right here."
+            : "AddMyCoverArt finds the back cover, booklet and disc for this album and saves them next to the music. They show up right here.";
+        float w = inst ? 540 : 680, h = noArt ? (inst ? 250 : 300) : (inst ? 290 : 330);
+        float x = (vw - w) / 2, y = noArt ? 84 : (inst ? 78 : 58);
+        roundRect(c, x, y, w, h, 16, 0xFF1B1A19);
+        strokeRect(c, x + 0.5f, y + 0.5f, w - 1, h - 1, 16, 0x24FFFFFF, 1);
+        float tx = x + 36, textW = w - 72 - (inst ? 0 : 206);
+        float ty = y + 34 + 24;
+        text(c, title, tx, ty, noArt ? 24 : 26, hanken600, Color.WHITE, textW);
+        float by = ty + 12;
+        for (String line : wrap(body, 17, hanken400, textW)) { by += 26; text(c, line, tx, by, 17, hanken400, 0xD9FFFFFF, textW); }
+        if (!noArt && !inst) {   // what it adds, as outlines: back, booklet, disc
+            float sx = tx, sy = by + 20;
+            String[] names = {"BACK", "BOOKLET", "DISC"};
+            for (int i = 0; i < 3; i++) {
+                if (i < 2) strokeRect(c, sx, sy, 62, 62, 4, 0x66FFFFFF, 1);
+                else {
+                    p.reset(); p.setAntiAlias(true); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(s); p.setColor(0x66FFFFFF);
+                    c.drawCircle(X(sx + 31), Y(sy + 31), 31 * s, p);
+                }
+                drawCentered(c, names[i], sx, i < 2 ? sy + 40 : sy + 22, 62, 18, 10, mono500, 0xB3FFFFFF);
+                sx += 72;
+            }
+        }
+        if (inst) {
+            String bt = "Open AddMyCoverArt";
+            float bw = measure(bt, 16, hanken600) + 44, bx = tx, bty = by + 24;
+            roundRect(c, bx, bty, bw, 44, 22, ACCENT);
+            drawCentered(c, bt, bx, bty, bw, 44, 16, hanken600, 0xFF0B0A0A);
+            hit(bx - 4, bty - 6, bw + 8, 56, actions::openCoverApp);
+        } else {
+            float qs = noArt ? 160 : 170, qx = x + w - 36 - qs, qy = y + 34;
+            roundRect(c, qx, qy, qs, qs, 8, Color.WHITE);
+            Bitmap q = qrBitmap(AMCA_URL);
+            if (q != null) {
+                p.reset(); p.setFilterBitmap(false);
+                c.drawBitmap(q, null, new RectF(X(qx + 12), Y(qy + 12), X(qx + qs - 12), Y(qy + qs - 12)), p);
+            }
+            float cy = qy + qs + 8;
+            for (String line : wrap("Scan with your phone to get AddMyCoverArt", 13, hanken400, qs)) {
+                drawCentered(c, line, qx, cy, qs, 18, 13, hanken400, 0xB3FFFFFF);
+                cy += 18;
+            }
+        }
+        if (!noArt) text(c, "Swipe back for the cover", tx, y + h - 26, 13, hanken400, 0x99FFFFFF, textW);
+    }
+
+    /**
      * 1.0.16-beta.7 (Michael, I4): under "No lyrics", a pill that asks LRCLIB. Only a tap sends anything; the state
      * says what happened (looking, not found, no connection: tap again to retry).
      */
@@ -2665,7 +2754,7 @@ public final class ScreenView extends View {
         roundRect(c, 20, 20, 34, 34, 17, 0xA6000000); strokeRect(c, 20, 20, 34, 34, 17, 0x59FFFFFF, 1);
         drawIcon(c, 30, 30, 1f, 2f, ICON_CLOSE);
         if (live) hit(0, 0, 68, 68, this::closeViewer);
-        if (lyrics != null || lyricsOn || lyricsFetch != FETCH_NONE) {
+        if (!vPromo && (lyrics != null || lyricsOn || lyricsFetch != FETCH_NONE)) {   // 1.0.20: not over the card
             // 1.0.14 (Pierre C. #843): the button names where a tap TAKES you. With lyrics up it reads COVER, so
             // "No lyrics" never sits next to a "LYRICS" button and the way back to the art is obvious.
             // 1.0.20 (Q2, Michael + Pierre C.): COVER → ART; the view flips through booklet pages too, not only the cover
@@ -2778,6 +2867,14 @@ public final class ScreenView extends View {
     private void drawViewerChrome(Canvas c, Poller.Snapshot sn, long now, int n, boolean lyricsShown, float ca) {
         boolean live = ca > 0.5f;   // half faded: taps go to the picture (show controls), not to a bar you can barely see
         // (1.0.19: LYRICS / COVER and SAVE LYRICS moved to drawViewerButtons, never fully faded)
+        if (vPromo && !lyricsShown) {   // 1.0.20 (M3/M4): two dots, the card is the second; no stats line over it
+            p.reset(); p.setAntiAlias(true);
+            for (int i = 0; i < 2; i++) {
+                p.setColor(alpha(i == 1 ? LIGHT : 0x4DFFFFFF, ca));
+                c.drawCircle(X(vw / 2 - 7 + i * 14), Y(418), (i == 1 ? 4f : 3f) * s, p);
+            }
+            return;
+        }
         if (coverBar(sn, lyricsShown)) drawCoverBar(c, sn, live);   // 1.0.20 (A3)
 
         // 1.0.13.1: "3 / 12 · Scan/03.jpg" moved OFF the picture into the dot row (Václav H. 2026-11-23: the top label
@@ -2809,6 +2906,16 @@ public final class ScreenView extends View {
                 tp.setTypeface(mono400); tp.setTextSize(13 * s);
                 String fit = TextUtils.ellipsize(cnt, tp, (vw - 80) * s, TextUtils.TruncateAt.MIDDLE).toString();
                 drawCentered(c, fit, 0, dy - 9, vw, 18, 13, mono400, alpha(0xD9FFFFFF, la));
+            }
+        } else if (n == 1 && !lyricsShown && viewer.folder != null) {
+            // 1.0.20 (M1): one picture. Where bigger albums show "3 / 12 · file", a hint fades in and out the same way
+            long since = now - vChangedAt;
+            float la = since < LABEL_IN ? since / (float) LABEL_IN
+                    : since < LABEL_MS - LABEL_OUT ? 1f
+                    : since < LABEL_MS ? (LABEL_MS - since) / (float) LABEL_OUT : 0f;
+            if (la > 0f) {
+                vAnim = true;
+                drawCentered(c, PROMO_HINT, 0, 418 - 9, vw, 18, 13, mono400, alpha(0xD9FFFFFF, la));
             }
         }
 

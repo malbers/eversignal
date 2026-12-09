@@ -967,6 +967,29 @@ public class MainActivity extends Activity implements ScreenView.Actions {
      * this track only): the SAVE LYRICS tap copies the fetched lyrics to Download/EverSignal/Lyrics/<Artist - Album>/,
      * named after the song, for the owner to move next to the song. MediaStore, so no write permission; never a music folder.
      */
+    // ---- 1.0.20 (Michael 12/09): the More art card hands the playing album to AddMyCoverArt. The extras are a small
+    // contract between the two apps: the album folder and the playing file (an SACD ISO's album is the .iso inside
+    // the folder). An AddMyCoverArt that doesn't know them yet just opens on its home screen.
+    static final String AMCA = "com.malbers.addmycoverart";
+    static final String AMCA_ALBUM_DIR = AMCA + ".extra.ALBUM_DIR", AMCA_TRACK_PATH = AMCA + ".extra.TRACK_PATH";
+
+    @Override public boolean coverAppInstalled() {
+        try { return getPackageManager().getLaunchIntentForPackage(AMCA) != null; } catch (Exception e) { return false; }
+    }
+
+    @Override public void openCoverApp() {
+        Intent i;
+        try { i = getPackageManager().getLaunchIntentForPackage(AMCA); } catch (Exception e) { i = null; }
+        if (i == null) { view.toast("AddMyCoverArt isn't installed"); return; }
+        String track = last == null ? null : last.playingFrom;
+        if (ArtLoader.isLocal(track)) {
+            File dir = new File(track).getParentFile();
+            if (dir != null) i.putExtra(AMCA_ALBUM_DIR, dir.getPath());
+            i.putExtra(AMCA_TRACK_PATH, track);
+        }
+        try { startActivity(i); } catch (Exception e) { view.toast("Couldn't open AddMyCoverArt"); }
+    }
+
     @Override public void saveLyrics() {
         Poller.Snapshot s = last;
         Track t = s == null ? null : s.track;

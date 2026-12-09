@@ -26,6 +26,7 @@ public final class ReleaseNotes {
             "Easier to tap from a phone! The buttons look the same, but the ✕ and ZOOM can be tapped well around them, right out to the screen edges. Handy when you control the Eversolo from its app's Screen page.",
             "COVER is now ART. With lyrics up, the button that takes you back to the pictures says ART, since it shows booklet pages too.",
             "Skip through a track in cover view! A seek bar sits above the stats line. Tap where you want to go.",
+            "Only a cover? Swipe for more! On an album with just its cover, or no art at all, EverSignal points you to AddMyCoverArt, my free app that finds the back cover, booklet and disc. Already have it? One tap opens it.",
             "No lyrics? You get the cover. A track without lyrics now shows its cover, big, with a small note instead of an empty screen.",
             "## Dynamic range",
             "Dynamic range has its own page! Tap Detail and swipe once: it now sits right after Overview, and Overview tells you it's there. Everything else moves along one page.",
