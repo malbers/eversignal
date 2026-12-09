@@ -2134,18 +2134,19 @@ public final class ScreenView extends View {
     }
 
     /** 1.0.15-beta.3: the Dynamic range explanation (was four lines on screen; 1.0.12.15 wording) + where saves go. */
+    // 1.0.20 (Michael 12/09: "works the player hard" reads scary; "a very block of dense text. But helpful"): bullets,
+    // one idea each, and the pause explained as what it is for. wrap() hangs a bullet's continuation lines under its text.
     static final String[] DR_INFO = {
         "Dynamic range",
-        "DR = how much the master was compressed: 14+ very dynamic · 8-13 healthy · 7 or below heavily compressed.",
-        "Peak = the loudest moment. 0 dB is the most a file can hold; a master that stops at exactly the same peak"
-            + " on every track (often -1.0 dB) has a limiter on it.",
-        "RMS = the average loudness. The closer to 0, the louder and more squashed. DR is roughly the gap between"
-            + " the loud passages and the peaks.",
-        "Same method as foobar's DR Meter.",
-        "Playback pauses while it measures: measuring reads every file in full and works the player hard.",
-        "DSD (.dsf, .dff), ALAC and AIFF are read by EverSignal itself, because the player can't decode them for apps."
-            + " DSD and SACD ISO take longest; an ISO is measured as its own album (its stereo area). DST-compressed SACDs can't be measured yet.",
-        "Save to Download writes a foobar-style .txt to Files › Storage › Download › EverSignal.",
+        "• DR = how much the master was compressed, roughly the gap between the loud passages and the peaks."
+            + " 14+ very dynamic, 8-13 healthy, 7 or below heavily compressed.",
+        "• Peak = the loudest moment. The same peak on every track (often -1.0 dB) means a limiter.",
+        "• RMS = the average loudness. The closer to 0, the louder and more squashed.",
+        "• Same method as foobar's DR Meter, with the same numbers.",
+        "• Playback pauses while it measures, so the player does one job at a time and finishes sooner.",
+        "• DSD, SACD ISO, ALAC and AIFF are decoded by EverSignal itself. DSD and ISO take longest; an ISO counts as"
+            + " one album (its stereo area). DST-compressed SACDs aren't supported yet.",
+        "• Save to Download writes a foobar-style .txt to Files › Storage › Download › EverSignal.",
     };
 
     /**
@@ -3750,9 +3751,13 @@ public final class ScreenView extends View {
         int n = 0;
         while (n < line.length() && line.charAt(n) == ' ') n++;
         String indent = line.substring(0, n), cur = indent;
+        // 1.0.20: a "• " line's continuations hang under its text, not under the bullet
+        String hang = line.startsWith("• ", n) ? indent + "   " : indent;
+        boolean first = true;
         for (String word : line.substring(n).split(" ")) {
-            String next = cur.equals(indent) ? cur + word : cur + " " + word;
-            if (!cur.equals(indent) && measure(next, size, tf) > maxW) { out.add(cur); cur = indent + word; }
+            String lead = first ? indent : hang;
+            String next = cur.equals(lead) ? cur + word : cur + " " + word;
+            if (!cur.equals(lead) && measure(next, size, tf) > maxW) { out.add(cur); cur = hang + word; first = false; }
             else cur = next;
         }
         out.add(cur);
