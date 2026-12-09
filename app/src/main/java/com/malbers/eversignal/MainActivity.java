@@ -982,6 +982,8 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         try { i = getPackageManager().getLaunchIntentForPackage(AMCA); } catch (Exception e) { i = null; }
         if (i == null) { view.toast("AddMyCoverArt isn't installed"); return; }
         String track = last == null ? null : last.playingFrom;
+        // already open in the background? Android would only bring it forward and drop the extras: start it afresh
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         if (ArtLoader.isLocal(track)) {
             File dir = new File(track).getParentFile();
             if (dir != null) i.putExtra(AMCA_ALBUM_DIR, dir.getPath());
