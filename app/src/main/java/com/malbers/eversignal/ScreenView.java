@@ -2169,7 +2169,9 @@ public final class ScreenView extends View {
             + " 14+ very dynamic, 8-13 healthy, 7 or below heavily compressed.",
         "• Peak = the loudest moment. The same peak on every track (often -1.0 dB) means a limiter.",
         "• RMS = the average loudness. The closer to 0, the louder and more squashed.",
-        "• Same method as foobar's DR Meter, with the same numbers.",
+        // Michael 12/09 (Pierre C.: "will the A6 give a value on PCM?"): say it's the file, not the output
+        "• Measured from the file itself, with the same method and numbers as foobar's DR Meter, so it doesn't matter"
+            + " what the Eversolo sends to your DAC or receiver.",
         "• Playback pauses while it measures, so the player does one job at a time and finishes sooner.",
         "• DSD, SACD ISO, ALAC and AIFF are decoded by EverSignal itself. DSD and ISO take longest; an ISO counts as"
             + " one album (its stereo area). DST-compressed SACDs aren't supported yet.",
