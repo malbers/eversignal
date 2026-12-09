@@ -34,7 +34,7 @@ Your music keeps playing exactly as before; EverSignal just shows you what's goi
 
 - [Why did I build this?](#why-did-i-build-this)
 - [What people are saying](#what-people-are-saying)
-- [What you get/Features](#what-you-get-features)
+- [What you get/Features](#what-you-get)
   - [Simple](#simple)
   - [Detail](#detail)
   - [Level meter](#level-meter)
