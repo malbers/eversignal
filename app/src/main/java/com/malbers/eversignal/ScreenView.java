@@ -63,7 +63,7 @@ public final class ScreenView extends View {
         void toggleFiles();
         /** 1.0.17: tap the Simple level meter, Detail's Level page. */
         void openLevel();
-        /** 1.0.12.12: Dynamic Range (Pierre C.), Detail › Track & file: measure the playing track / its whole album folder. */
+        /** 1.0.12.12: Dynamic Range (Pierre C.), Detail › Dynamic range (1.0.20; was Track & file): measure the playing track / its whole album folder. */
         void measureDrTrack();
         void measureDrAlbum();
         void remeasureDrTrack();   // 1.0.19-beta.9: decode the playing track again, ignoring the saved result
@@ -280,13 +280,15 @@ public final class ScreenView extends View {
      */
     private float vw = 900;
 
-    static final String[] PAGES = {"Overview", "Track & file", "Queue & playback", "Device", "Inputs, outputs & volume", "Level", "Settings & about"};
+    // 1.0.20 (Michael 12/09: "subtle and not clear to find", "given how compelling it is"): Dynamic range moves off the
+    // Track & file page onto its own page 2, still one tap and one swipe away; every page after it moves back one.
+    static final String[] PAGES = {"Overview", "Dynamic range", "Track & file", "Queue & playback", "Device", "Inputs, outputs & volume", "Level", "Settings & about"};
     /** 1.0.3: the last Detail page is a QR code to the feedback form (the A6 has no browser; a phone does). */
-    static final int FEEDBACK_PAGE = 6;
+    static final int FEEDBACK_PAGE = 7;
     /** 1.0.10: the swipe carousel is pages 0-4; Settings & about (page 5) is reached only with the gear. */
     /** 1.0.17: the Detail "Level" page (level meter, fw 1.6.40+); in the swipe carousel only when the player has it. */
-    static final int LEVEL_PAGE = 5;
-    static int carousel(boolean meter) { return meter ? 6 : 5; }
+    static final int LEVEL_PAGE = 6;
+    static int carousel(boolean meter) { return meter ? 7 : 6; }
     /** review I1: the Level page joins the carousel only once the player has reported a real level. */
     private int carousel() { return carousel(showMeter()); }
     /** The swipe target from page, dir +1 = next, -1 = back; from Settings, next goes to the first page, back to the last. */
@@ -1799,15 +1801,17 @@ public final class ScreenView extends View {
             x += d + gap;
         }
         text(c, (page + 1) + " / " + n + "  " + PAGES[page], 16, y + 8, 13, hanken500, 0x99FFFFFF, 330);
-        if (page == 0) text(c, "swipe for more →", vw - 16 - measure("swipe for more →", 13, hanken500), y + 8, 13, hanken500, 0x73FFFFFF, 220);
+        // 1.0.20: the hint names the next page, so Dynamic range is found from the first screen of Detail
+        if (page == 0) text(c, SWIPE_HINT, vw - 16 - measure(SWIPE_HINT, 13, hanken500), y + 8, 13, hanken500, 0x73FFFFFF, 260);
     }
 
     private void drawStatsPage(Canvas c, Poller.Snapshot sn) {
         List<Section> sections;
         switch (page) {
-            case 1: sections = trackPage(sn); break;
-            case 2: sections = queuePage(sn); break;
-            case 3: sections = devicePage(sn); break;
+            case 1: sections = drPage(sn); break;   // 1.0.20
+            case 2: sections = trackPage(sn); break;
+            case 3: sections = queuePage(sn); break;
+            case 4: sections = devicePage(sn); break;
             default: sections = ioPage(sn);
         }
         // virtual (zoomed) coordinates: 0..contentW() wide, y from the top of the scrolled content
@@ -2173,7 +2177,16 @@ public final class ScreenView extends View {
     public void showMessage(String... lines) { showInfoLines(lines); infoOk = true; }   // 1.0.18-beta.3 (B1): with an OK button
     private boolean infoOk;
 
-    // ---- page 2: Track & file
+    static final String SWIPE_HINT = "swipe for Dynamic range →";
+
+    // ---- 1.0.20: page 2, Dynamic range (was a section of Track & file)
+    private List<Section> drPage(Poller.Snapshot sn) {
+        List<Section> out = new ArrayList<>();
+        out.add(drSection(sn == null ? null : sn.track));
+        return out;
+    }
+
+    // ---- page 3: Track & file
     private List<Section> trackPage(Poller.Snapshot sn) {
         List<Section> out = new ArrayList<>();
         Track t = sn.track;
@@ -2191,7 +2204,6 @@ public final class ScreenView extends View {
         }
         if (sn.playingFrom == null) from.row("Path", null);
         out.add(from);
-        out.add(drSection(t));
 
         Section credits = new Section("Credits", FLOW);
         credits.row("Title", t.title).row("Artist", t.artist).row("Album artist", v(q, "albumArtist"))

@@ -189,7 +189,7 @@ https://github.com/user-attachments/assets/f04539bb-cf4d-48de-9194-b0146bf42087
 
 **How squashed is your master?** It needs **File access** on in [Settings](#settings), since EverSignal reads the music file itself.
 
-**Where to find it:** tap **Detail**, swipe to page 2 (**Track & file**), and look for the **Dynamic range** panel. Tap **Measure track** or **Measure album**. EverSignal reads your files right on the Eversolo and shows each track's **DR**, **peak** and **RMS**, plus the album's DR. Measured before? The buttons read **Re-measure track** and **Re-measure album**. New in 1.0.13. It's the same method as foobar2000's DR Meter, and on the same file it gives the same numbers.
+**Where to find it:** tap **Detail** and swipe once: **Dynamic range** has its own page, right after Overview. Tap **Measure track** or **Measure album**. EverSignal reads your files right on the Eversolo and shows each track's **DR**, **peak** and **RMS**, plus the album's DR. Measured before? The buttons read **Re-measure track** and **Re-measure album**. New in 1.0.13. It's the same method as foobar2000's DR Meter, and on the same file it gives the same numbers.
 
 - **DR** is how much the master was compressed: 14 and up is very dynamic, 8 to 13 healthy, 7 or below heavily compressed (the "loudness war").
 - **Peak** is the loudest moment. A master that stops at exactly the same peak on every track (often -1.0 dB) has a limiter on it.

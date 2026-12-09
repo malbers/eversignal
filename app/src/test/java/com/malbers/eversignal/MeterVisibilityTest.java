@@ -25,21 +25,30 @@ public class MeterVisibilityTest {
     }
 
     @Test public void carouselSkipsLevelWhenUnsupported() {
-        assertEquals(6, ScreenView.carousel(true));
-        assertEquals(5, ScreenView.carousel(false));
+        assertEquals(7, ScreenView.carousel(true));    // 1.0.20: + Dynamic range
+        assertEquals(6, ScreenView.carousel(false));
     }
 
     @Test public void nextPageWraps() {
-        assertEquals(5, ScreenView.nextPage(4, true, 1));
-        assertEquals(0, ScreenView.nextPage(5, true, 1));
-        assertEquals(5, ScreenView.nextPage(0, true, -1));
-        assertEquals(0, ScreenView.nextPage(4, false, 1));
-        assertEquals(4, ScreenView.nextPage(0, false, -1));
+        assertEquals(6, ScreenView.nextPage(5, true, 1));
+        assertEquals(0, ScreenView.nextPage(6, true, 1));
+        assertEquals(6, ScreenView.nextPage(0, true, -1));
+        assertEquals(0, ScreenView.nextPage(5, false, 1));
+        assertEquals(5, ScreenView.nextPage(0, false, -1));
+    }
+
+    // 1.0.20 (Michael): Dynamic range is its own page, one swipe from Overview, and the Overview hint names it
+    @Test public void dynamicRangeIsPageTwo() {
+        assertEquals("Overview", ScreenView.PAGES[0]);
+        assertEquals("Dynamic range", ScreenView.PAGES[1]);
+        assertEquals(1, ScreenView.nextPage(0, true, 1));
+        assertEquals("Track & file", ScreenView.PAGES[2]);
+        assertTrue(ScreenView.SWIPE_HINT.contains("Dynamic range"));
     }
 
     @Test public void fromSettingsSwipeGoesToEnds() {
         assertEquals(0, ScreenView.nextPage(ScreenView.FEEDBACK_PAGE, true, 1));
-        assertEquals(5, ScreenView.nextPage(ScreenView.FEEDBACK_PAGE, true, -1));
-        assertEquals(4, ScreenView.nextPage(ScreenView.FEEDBACK_PAGE, false, -1));
+        assertEquals(6, ScreenView.nextPage(ScreenView.FEEDBACK_PAGE, true, -1));
+        assertEquals(5, ScreenView.nextPage(ScreenView.FEEDBACK_PAGE, false, -1));
     }
 }

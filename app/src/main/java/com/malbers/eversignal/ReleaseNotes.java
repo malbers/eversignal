@@ -28,6 +28,7 @@ public final class ReleaseNotes {
             "Skip through a track in cover view! A seek bar sits above the stats line. Tap where you want to go.",
             "No lyrics? You get the cover. A track without lyrics now shows its cover, big, with a small note instead of an empty screen.",
             "## Dynamic range",
+            "Dynamic range has its own page! Tap Detail and swipe once: it now sits right after Overview, and Overview tells you it's there. Everything else moves along one page.",
             "DST-compressed SACD tracks now say \"DST not supported\" instead of \"can't read\".",
             "Saved files all go to one place: Download/EverSignal.",
             "No file access? The dynamic range page now has an Open Settings button to allow it."},

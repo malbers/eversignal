@@ -11,7 +11,7 @@ android {
         minSdk 26
         targetSdk 29
         versionCode 1902
-        versionName '1.0.20-beta.2'
+        versionName '1.0.20-beta.1'
     }
 
     buildFeatures { buildConfig true }
