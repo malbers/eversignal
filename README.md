@@ -26,7 +26,7 @@ https://github.com/user-attachments/assets/c1869368-19e8-4e4a-8ed3-7eeb2c798256
 
 Your music keeps playing exactly as before; EverSignal just shows you what's going on.
 
-**It only reads your music. It never changes it.** No settings changed, nothing in your library edited, no file in your music folders touched. The only things it ever asks the player to do are the buttons you tap: play/pause, next, previous, and the VU screen. On firmware 1.6.40 or newer, the level meter asks the player to measure levels while the meter is on screen (two read-only calls), and stops asking when it isn't.
+**It only reads your music. It never changes it.** No settings changed, nothing in your library edited, no file in your music folders touched. The only things it ever asks the player to do are the buttons you tap: play/pause, next, previous, and the VU screen. On firmware with the level meter (1.6.40 or newer on the A6, 1.2.15 or newer on the A8), the level meter asks the player to measure levels while the meter is on screen (two read-only calls), and stops asking when it isn't.
 
 [![Downloads to date](https://img.shields.io/github/downloads/malbers/eversignal/total?label=downloads%20to%20date&color=2ea043)](https://github.com/malbers/eversignal/releases)
 
@@ -121,7 +121,7 @@ That's what it's for: the player knows what it's doing to your music, it just do
 - **Stats row:** bitrate, file size and input.
 - **Source:** TIDAL, Apple Music, Amazon Music, AirPlay, or Library for your own files.
 - **Controls:** play/pause, next, previous, up next, **VU** for the Eversolo's own meters, and **EQ** to open the Eversolo's EQ app (lit like the EQ active badge when EQ is on).
-- **Level meter** (firmware 1.6.40 or newer): left and right levels under the cover, the peak, and **HOT** when the output hits the top of the scale. Tap it for the Level page.
+- **Level meter** (firmware 1.6.40 or newer on the A6, 1.2.15 or newer on the A8): left and right levels under the cover, the peak, and **HOT** when the output hits the top of the scale. Tap the meter for the Level page; tap the HOT light to start the HOT count over.
 - **made by @malbers:** opens my YouTube channel.
 
 | MQA from the library, sent to the DAC | EQ on: no longer bit-perfect, and it says so |
@@ -134,7 +134,7 @@ That's what it's for: the player knows what it's doing to your music, it just do
 
 ### Detail
 
-**Stats for nerds.** Tap **Detail**, then swipe left or right through five pages (six on firmware 1.6.40 or newer):
+**Stats for nerds.** Tap **Detail**, then swipe left or right through five pages (six when your firmware has the [level meter](#level-meter)):
 
 | Page | What's on it |
 |---|---|
@@ -169,9 +169,11 @@ Missing info shows as N/A, so you can see what each source reports.
 
 New in 1.0.17. The meter under the cover shows the left and right levels as the music plays, the peak, and **HOT** when the output hits the top of the scale. Tap it, or swipe to Detail page 6, for the full Level page: the peak, how many times it hit the top, the left/right balance for this track (with a note when one side is lower), and a spectrum of the left channel.
 
-It's a debugging meter: it shows what the player itself reports, and it only asks while it's on screen. It's calibrated on the DMP-A6 with test tones: **HOT lights at about −2 dBFS** and up.
+It's a debugging meter: it shows what the player itself reports, and it only asks while it's on screen. It's calibrated with test tones: **HOT lights at about −2 dBFS** and up. The bars jump with the music and fall the way the Eversolo's own meters do, and the peak marks drift down instead of snapping.
 
-**On the DMP-A8 Gen 2, don't trust the meter's numbers yet.** An owner's test tones read too high there: a −10 dBFS tone showed about −3 dB, and −20 showed about −7. So HOT can light when the music isn't near the top. The spectrum bands don't line up either (a 1 kHz tone showed up at 20 kHz). The A8 seems to report its levels on a different scale than the A6, and it's under investigation. Dynamic range (DR) isn't affected: it's measured from the file itself. Thanks to Rich P. for testing.
+**Tap to clear.** Tap PEAK, HOT COUNT or a HOT light to start the peak and the HOT count over without leaving the track. Works on the Level page and on Simple's HOT light. Thanks to Rich P.
+
+**DMP-A8: its own scale, from 1.0.19.** The A8 reports levels differently from the A6: its meter covers about 50 dB in a straight line, where the A6's covers about 20, and its 20 spectrum bars run from about 40 Hz to 1 kHz instead of 50 Hz to 20 kHz. EverSignal now reads the A8 on its own scale, so a −10 dB tone reads −10, HOT lights at the same level as on the A6, and the spectrum carries the A8's own labels. The A8's spectrum data stops at about −11 dB, so there the bars never quite reach the top. Thanks to Rich P. for measuring it tone by tone. The DMP-T10 reads on the A6's scale, checked by an owner with a test tone.
 
 **It reads after the EQ.** Checked with test tones on firmware 1.6.40: with the Eversolo's EQ boosting 1 kHz by 6 dB, the meter followed the EQ curve. So when an EQ boost pushes the output to the top, HOT shows it. The fix is **EQ GAIN**, just above Graphic EQ on the Eversolo's EQ page: it lowers everything before the EQ bands, and it doesn't move on its own when you boost. A brand-new EQ preset starts at EQ GAIN −5 dB, which is built-in headroom; set it to 0 and a boost can reach the top.
 
@@ -187,7 +189,7 @@ https://github.com/user-attachments/assets/f04539bb-cf4d-48de-9194-b0146bf42087
 
 **How squashed is your master?** It needs **File access** on in [Settings](#settings), since EverSignal reads the music file itself.
 
-New in 1.0.13. On Detail page 2 (Track & file), tap **Measure track** or **Measure album**. EverSignal reads your files right on the Eversolo and shows each track's **DR**, **peak** and **RMS**, plus the album's DR. It's the same method as foobar2000's DR Meter, and on the same file it gives the same numbers.
+**Where to find it:** tap **Detail**, swipe to page 2 (**Track & file**), and look for the **Dynamic range** panel. Tap **Measure track** or **Measure album**. EverSignal reads your files right on the Eversolo and shows each track's **DR**, **peak** and **RMS**, plus the album's DR. Measured before? The buttons read **Re-measure track** and **Re-measure album**. New in 1.0.13. It's the same method as foobar2000's DR Meter, and on the same file it gives the same numbers.
 
 - **DR** is how much the master was compressed: 14 and up is very dynamic, 8 to 13 healthy, 7 or below heavily compressed (the "loudness war").
 - **Peak** is the loudest moment. A master that stops at exactly the same peak on every track (often -1.0 dB) has a limiter on it.
@@ -195,13 +197,19 @@ New in 1.0.13. On Detail page 2 (Track & file), tap **Measure track** or **Measu
 
 **Checked, track by track.** On the same file it matches foobar's DR Meter. And a download of Agnes Obel's *Aventine (Deluxe Edition)* matched the CD in the [dr.loudness-war.info](https://dr.loudness-war.info/album/view/75205) database on all 22 tracks, DR6 to DR13, measured by someone else on their own copy with a different meter. That database is also a good place to look up which edition of an album is the least squashed.
 
-Measured once, remembered: the next time you play that album, its DR is just there, and the track's DR shows on the Simple screen too. It only reads your own files (not streams or apps), only when you tap Measure, and your music keeps playing while it works. Thanks to Pierre C. for the idea.
+Measured once, remembered: the next time you play that album, its DR is just there, and the track's DR shows on the Simple screen too. It only reads your own files (not streams or apps), and only when you tap Measure. Thanks to Pierre C. for the idea.
 
-**What it can't measure:** Apple Lossless (ALAC). The Eversolo doesn't give apps a way to decode it, so a real ALAC rip and a test file both come back as unreadable. FLAC and WAV measure fine. DSD files and Dolby (E-AC-3) tracks can't be measured either.
+**Measuring a whole album, or a DSD track, pauses the music.** It reads every file in full, so EverSignal asks first: **Pause and measure**, or **Not now**. Letting the player do one job at a time is quicker too. A single track of anything else just measures while the music plays.
 
-| One album, from DR6 to DR13: every track stops at -1.0 dB | The track's DR on the Simple screen |
+**What it measures:** FLAC (MQA too), WAV, MP3, AAC, OGG and Opus, plus (from 1.0.19) **DSD** (DSF and DFF), **SACD ISO**, **Apple Lossless (ALAC)** and **AIFF**. The Eversolo can't decode DSD, ALAC or AIFF for apps, so EverSignal decodes them itself, and the results match foobar track for track. An SACD ISO is measured as its own album, from its stereo area.
+
+**What it can't measure (yet):** DST-compressed SACD ISOs and Dolby (E-AC-3) tracks.
+
+| One album, from DR6 to DR13: every track stops at -1.0 dB | An SACD ISO, measured as its own album |
 |---|---|
-| ![Dynamic range for a whole album](docs/screenshots/2-detail-dr.jpg) | ![DR8 on the Simple screen](docs/screenshots/1d-simple-dr8.jpg) |
+| ![Dynamic range for a whole album](docs/screenshots/2-detail-dr-v1019.jpg) | ![Dynamic range for an SACD ISO](docs/screenshots/2-detail-dr-iso-v1019.jpg) |
+
+![DR8 on the Simple screen](docs/screenshots/1d-simple-dr8.jpg)
 
 > "I think that this data is available only in Foobar and now (to my great joy) in EverSignal. The large audiophile community will have something to talk about again and the competition will probably be completely taken aback, because I haven't seen anything like it anywhere yet …"<br>
 > **Václav H.**
@@ -217,29 +225,33 @@ Tap the cover to see every picture for the album, booklet scans included, full s
 > "I think booklets are an essential part of the experience… Until now, this feature hadn't been available on the DMP A6. And now, thanks to you, it's available, and I'm enjoying it immensely. … So far, I'm not aware of any competitor that offers something similar."<br>
 > **Václav H.**
 
+**Pinch to zoom** (from 1.0.19). Spread two fingers on a cover or booklet page to zoom in, then drag with one finger to look around. Double-tap to zoom too. To see the whole picture again, double-tap or tap **FIT** at the top right. Zoomed pictures stay sharp, because EverSignal reads the part you're looking at from the original file. Leave it alone and the slideshow moves on as usual.
+
 **No cover, or no booklet scans?** [AddMyCoverArt](https://github.com/malbers/addmycoverart), my other free app, fills the album folder for you: it adds a missing cover, and **Find more art** fetches the back cover, booklet pages, disc and tray from the Cover Art Archive into the album's `Scan` folder. Full-Screen Album Mode shows whatever is in that folder, so once they're there, you see them here.
 
 ### Lyrics
 
-If a track has an `.lrc` file with the same name next to it, a **LYRICS** button appears in Full-Screen Album Mode and shows the words big, in time with the music. Thanks to Pierre C.
+If a track has an `.lrc` file with the same name next to it, a **LYRICS** button appears in Full-Screen Album Mode and shows the words in time with the music, big enough to read from the couch, with the current line standing out. Long lines shrink to fit instead of losing words. Reading on a nearby screen, a PC or a phone? Switch off **Large lyrics** in [Settings](#settings) for the normal size and more lines. The LYRICS, COVER and SAVE LYRICS buttons dim when you leave them alone, but they're always there to tap. Thanks to Pierre C.
 
 **No .lrc file? Fetch them.** Tap **LYRICS**, then **Fetch lyrics**, and EverSignal looks the song up on [LRCLIB](https://lrclib.net), a free, open lyrics library, with synced lyrics when they exist. It works for streams too. For your own files it searches by the title and artist stored in the file, so a file name like "01.Run-Around-Blues Traveler" doesn't get in the way; with no tags it leaves off the track number and uses the artist folder. Synced lyrics win over plain text. Fetched lyrics stay in EverSignal's own storage, so next time they're just there. Only your tap sends anything: the song's artist, title, album and length.
 
 **Keep them with your music.** Tap **SAVE LYRICS** next to **COVER** and EverSignal saves the lyrics as an `.lrc` file in **Download › EverSignal › Lyrics**, named after the song. A box tells you where it went and which album folder to copy it into, so it sits next to the song for good. SACD ISOs and CUE albums get one file per song, and lyrics without timings are saved as plain text (`.txt`). EverSignal never writes into your music folders itself: copying the file over is yours to do. From 1.0.18. Thanks to Pierre C.
 
-**Jump around.** Tap a line of synced lyrics to jump to it, or drag the lyrics to read ahead without the music moving. A thin bar under the lyrics lets you tap anywhere in the song. From 1.0.16.
+**Jump around.** Tap a line of synced lyrics to jump to it, or drag the lyrics to read ahead without the music moving. The bar under the lyrics lets you tap anywhere in the song. From 1.0.16.
 
-![Lyrics in Full-Screen Album Mode](docs/screenshots/4-fullscreen-lyrics.jpg)
+![Lyrics in Full-Screen Album Mode](docs/screenshots/4-fullscreen-lyrics-v1019.jpg)
 
 ### Settings
 
 **Settings & about: the gear.** Tap the **gear** at the top (next to VU) for the Settings & about page. Tap it again to go back.
 
-![Settings & about](docs/screenshots/3-settings-v1013.jpg)
+![Settings & about](docs/screenshots/3-settings-v1019.jpg)
 
-- **Version**, with **Check for updates** and **Release notes** (what changed in every version, right on the player).
-- **Send feedback**: opens a QR code; scan it with your phone to send a bug, an idea, or "it works on my model".
+- **Version**, with **Check for updates** (installs the new version right there) and **Release notes** (what changed in every version, right on the player).
+- **Beta updates**: on/off. On, the Update pill also offers [beta builds](#beta-builds).
+- **Send feedback**: opens a QR code; scan it with your phone to send a bug, an idea, or "it works on my model". If EverSignal ever closed by itself, the crash report is already filled in. Nothing is sent on its own.
 - **Frame covers** and **Slideshow speed** (5 to 60 seconds) for Full-Screen Album Mode.
+- **Large lyrics**: on by default, for reading from the couch. Off for the normal size.
 - **Stay in front**: an on/off switch (see [How to use it](#how-to-use-it)).
 - **File access**: on/off. Off means EverSignal reads no files at all: no folder art, lyrics or DR, just the player's own cover.
 - **Today's listening stats**: Reset clears the Session panel on Detail page 1. Tap Reset, then tap again to confirm. They also clear on their own at midnight.
@@ -400,6 +412,34 @@ Betas are real releases, signed with the same key, but newer and less tested. If
 Want to see what your Eversolo is really doing, or help test a beta on a model I don't own? The [test sounds](test-sounds/) are the tone files I built while developing EverSignal: a quick meter check, a full meter calibration, peak vs average, and a spectrum ladder. Each set comes with a README on what it tests and what to look for. All generated tones, no commercial music.
 
 ## What's new
+
+**1.0.19** (9 December 2026)
+- **Big release!** Thank you to Pierre C., Václav H., Rich P., Justin P. and Ola L. Most of what's below came from your feedback, so keep it coming!
+- **Dynamic range**
+  - **Dynamic range for DSD!** DSF, DFF and SACD ISO files can now be measured. Android can't decode DSD, so EverSignal converts it itself, and the results match foobar track for track (checked on a real SACD). An SACD ISO is measured as its own album, from its stereo area. DST-compressed SACDs can't be measured yet. Thanks to Pierre C. for asking.
+  - **ALAC and AIFF too!** Apple Lossless (.m4a) and AIFF files, which the player can't decode for apps, now measure as well, sample for sample the same as on a computer.
+  - **Measuring pauses the music.** A whole album, or a DSD track, reads every file in full, so EverSignal pauses playback first and lets the player do one job at a time. It's quicker that way too. You choose: Pause and measure, or Not now. A single track of anything else just measures.
+  - **Re-measure track!** A track you already measured gets a Re-measure track button, handy when a folder holds just one FLAC or MP3. The album button reads Re-measure album, and a one-track album now says "1 track". Thanks to Václav H. for spotting that one.
+- **Lyrics**
+  - **Lyrics you can read from the couch!** Full-screen lyrics are twice as big, the current line stands out, and long lines shrink to fit instead of losing words. Reading on a nearby screen or a PC? Switch off Large lyrics in Settings for the normal size. The LYRICS, COVER and SAVE LYRICS buttons now dim instead of disappearing, so they're always there to tap, and the bar under the lyrics is thicker and dims instead of vanishing, so a tap on it always jumps. Tap any lyric line to jump there too. Thanks to Pierre C.
+- **Full-screen mode**
+  - **Pinch to zoom!** In full screen, spread two fingers on a cover or booklet page to zoom in, then drag with one finger to look around. To see the whole picture again, double-tap, or tap FIT at the top right. Zoomed pictures stay sharp: EverSignal reads the part you're looking at from the original file. Leave it alone and the slideshow moves on as usual. Václav, this one is for you.
+- **Performance**
+  - **Smoother and cooler!** EverSignal now draws on the Eversolo's GPU instead of its CPU. Scrolling titles, zoom, lyrics and the meters all move more smoothly, and EverSignal uses a fraction of the CPU it did, so the player runs cooler. With nothing playing, the level meter now checks the player once a second instead of about 25 times, and jumps back to full speed the moment you press play. We found all this while measuring the A6's temperatures. Thanks to Pierre C. for pushing on it.
+- **Level meter**
+  - **Meters that move like the Eversolo's own!** The spectrum and level bars jump with the music and fall the way the player's own screen does, and the peak marks drift down instead of snapping. Pause, and the bars drop cleanly to zero.
+  - **Tap to clear!** Tap PEAK, HOT COUNT or a HOT light to start PEAK and the HOT count over, without leaving the track. Works on the Level page and on Simple's HOT light. Thanks to Rich P. for the idea.
+  - **DMP-A8 owners: the level meter reads right!** The A8's meter covers 50 dB in a straight line, where the A6's covers about 20, so EverSignal showed levels too high: a −10 dB tone read −3.3. Now −10 reads −10, HOT lights at the same level as on the A6 (about −2 dB), and PEAK shows the real number, from −45 to 0 dB. Thanks to Rich P. for measuring it, tone by tone.
+  - **DMP-A8 owners: the spectrum is labelled right!** Rich P. filmed a full test sweep on his A8 Gen 2, and it showed the A8's 20 bars cover about 40 Hz to 1 kHz, where the A6's run from 50 Hz to 20 kHz. The bars now carry the A8's own labels. And thanks to Rich's test-tone ladder, their height now means the same level as on the A6. The A8's spectrum data stops at about −11 dB, so on an A8 the bars never quite reach the top.
+- **Reliability**
+  - **Fixed a crash on lossless streams!** Swiping to the Track & file page while Qobuz or Spotify Lossless played could close EverSignal, seen on a DMP-A8. Found the same evening thanks to Justin P., who sent the first crash report through the new Feedback code.
+  - **Fixed a crash while measuring an album!** If a track finished measuring at the exact moment the screen redrew, EverSignal could close. Rare, but it's been there since dynamic range arrived, and the new crash report caught it right away.
+  - **Crash reports!** If EverSignal ever closes by itself, it tells you the next time you open it. Scan the Feedback code (gear › Send feedback) with your phone: the crash report is already filled in, so just add what you were doing and press Submit. A copy is also saved in Download › EverSignal. Nothing is sent on its own.
+- **Small fixes**
+  - Pop-up messages now stay on screen for at least 5 seconds.
+  - Settings now says File access is what DR needs. Thanks to Ola L.
+  - The last lyric line no longer sits under the bar at the bottom. Thanks to Pierre C.
+  - The badge no longer gets stuck on "Checking…" on some files.
 
 **1.0.18** (4 December 2026)
 - **HOT now tells you why!** We measured it: the level meter reads after the Eversolo's EQ. So when a track hits the top while EQ is on, the Level page says so and points you at EQ GAIN, the setting that gives you headroom. Thanks to Rich P. for asking where the meter reads.

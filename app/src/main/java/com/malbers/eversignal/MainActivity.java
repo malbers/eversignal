@@ -35,6 +35,17 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         api = new Api(host());
         view = new ScreenView(this, this);
         view.setDownloadDiag(prefs().getString("dl_diag", null));
+        live = this;
+        installCrashLog();
+        view.setCrashSummary(CrashLog.forFeedback(prefs().getString("crash_summary", null),
+            prefs().getString("crash_version", null), BuildConfig.VERSION_NAME));
+        if (prefs().getBoolean("crash_new", false)) {   // once, on the next open after a crash
+            prefs().edit().putBoolean("crash_new", false).apply();
+            // Michael: stays up with an OK (a 9 s toast was easy to miss)
+            ui.postDelayed(() -> view.showMessage("EverSignal closed unexpectedly last time.",
+                "To send me the crash report, tap the gear, then Feedback, and scan the code with your phone. The report is already filled in: add what you were doing and press Submit.",
+                "A copy is also saved in Download › EverSignal."), 500);
+        }
         // fix9 (Michael 2026-11-23): a fresh open always starts on Simple. Landing in Detail was jarring, and opening
         // Settings saves "detail" too, so a peek at the gear decided the next launch. Switching back to the app (no
         // new onCreate) or Android recreating it (b != null) keeps the screen you were on.
@@ -43,6 +54,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         view.setStayOn(stayOn());
         view.setFrame(prefs().getBoolean("frame", true));
         view.setBeta(prefs().getBoolean("beta", false));
+        view.setLyricsLarge(prefs().getBoolean("lyrics_large", true));
         view.setSlideSecs(prefs().getInt("slide_s", 10));
         view.setFilesAllowed(hasFilePermission(), filesOn());
         DrScan.init(getFilesDir());
@@ -320,7 +332,10 @@ public class MainActivity extends Activity implements ScreenView.Actions {
 
     /** Polls the meter only while it is on screen (checked on every snapshot, ~2x a second, and on resume/pause). */
     private void meterActive() {
-        if (meterPoller != null) meterPoller.setActive(view.meterVisible(resumed));
+        if (meterPoller == null) return;
+        Track t = last == null ? null : last.track;
+        meterPoller.setPlaying(t != null && t.state == 3);   // 1.0.19: idle = one meter read a second
+        meterPoller.setActive(view.meterVisible(resumed));
     }
 
     private void onMeter(MeterPoller.Reading r) {
@@ -328,7 +343,11 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         Track t = last == null ? null : last.track;
         if (t == null) return;
         if (r.l != null) meterSeen = true;
-        meterState.update(System.currentTimeMillis(), MeterState.keyFor(t), t.badge == Track.Badge.PAUSED, r.l, r.r, r.spectrum);
+        meterState.setScale(LevelScale.forModel(t.model));   // 1.0.19-beta.1: the DMP-A8 reads 50 dB, linear
+        // 1.0.19-beta.10 (Michael's pause video: bars bounced -15/-10 then froze at -12 dB for over a second): any
+        // not-playing state counts as paused at once (was the PAUSED badge only, which lags), so the bars glide to empty
+        // instead of drawing the player's last, frozen readings.
+        meterState.update(System.currentTimeMillis(), MeterState.keyFor(t), t.state != 3 || t.badge == Track.Badge.PAUSED, r.l, r.r, r.spectrum);
         view.setMeter(meterSeen ? meterState : null, true);
     }
 
@@ -386,6 +405,58 @@ public class MainActivity extends Activity implements ScreenView.Actions {
     // ---------------------------------------------------------------- album art (1.0.12)
 
     private volatile Poller.Snapshot last;
+
+    /** 1.0.19-beta.11: the activity on screen, so the crash handler can say where it was. */
+    private static volatile MainActivity live;
+    private static boolean crashLogInstalled;
+
+    /**
+     * 1.0.19-beta.11 (Michael, Justin's A8 crash): when EverSignal closes by itself, save what went wrong, then let
+     * Android close it exactly as before. A text file in Download/EverSignal, plus a one-line summary kept for the
+     * Feedback QR code. Nothing is sent from the player.
+     */
+    private void installCrashLog() {
+        if (crashLogInstalled) return;
+        crashLogInstalled = true;
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        final android.content.SharedPreferences p = prefs();
+        Thread.setDefaultUncaughtExceptionHandler((th, ex) -> {
+            try {
+                MainActivity a = live;
+                String where = null, device = null;
+                try { if (a != null && a.view != null) where = a.view.crashWhere(); } catch (Throwable ignored) { }
+                try {
+                    Poller.Snapshot s = a == null ? null : a.last;
+                    java.util.Map<String, String> m = s == null ? null : s.modelRaw;
+                    if (m != null) device = Flat.str(m, "disModel") + " / " + Flat.str(m, "model") + ", firmware "
+                        + Flat.str(m, "firmware") + ", Android " + android.os.Build.VERSION.RELEASE;
+                } catch (Throwable ignored) { }
+                String playing = null;
+                try {   // beta.13 (Michael): source, format, bitrate and song, so a crash on one stream type shows it
+                    Poller.Snapshot s = a == null ? null : a.last;
+                    Track t = s == null ? null : s.track;
+                    if (t != null) {
+                        String src = t.ownPlayer ? (t.service == null ? "Local library" : Track.pretty(t.service)) : t.playerLabel;
+                        playing = CrashLog.playing(src, t.container != null ? t.container : t.codec, t.rateHz, t.bits, t.dsd, t.lossy,
+                            s.queueItem != null && Flat.str(s.queueItem, "fileName") != null, t.bitrateBps, t.title, t.artist);
+                    }
+                } catch (Throwable ignored) { }
+                long now = System.currentTimeMillis();
+                // commit(), not apply(): the process is about to end
+                p.edit().putString("crash_summary", CrashLog.withPlaying(CrashLog.summary(ex, where), playing))
+                    .putString("crash_version", BuildConfig.VERSION_NAME).putBoolean("crash_new", true).commit();
+                if (a != null && android.os.Build.VERSION.SDK_INT >= 29) {
+                    String text = CrashLog.report(ex, now, BuildConfig.VERSION_NAME, device, where, playing), name = CrashLog.fileName(now);
+                    try { a.saveText(name, text, Environment.DIRECTORY_DOWNLOADS + "/EverSignal"); }
+                    catch (Throwable e1) { try { a.saveText(name, text, Environment.DIRECTORY_DOWNLOADS); } catch (Throwable ignored) { } }
+                }
+            } catch (Throwable ignored) {
+                // never let the crash log hide the crash
+            }
+            if (prev != null) prev.uncaughtException(th, ex);
+            else { android.os.Process.killProcess(android.os.Process.myPid()); System.exit(10); }
+        });
+    }
     private final ExecutorService artExec = Executors.newSingleThreadExecutor();
     private static final String READ = android.Manifest.permission.READ_EXTERNAL_STORAGE;
 
@@ -486,12 +557,36 @@ public class MainActivity extends Activity implements ScreenView.Actions {
 
     private File drFile() {
         String p = last == null ? null : last.playingFrom;
+        if (ArtLoader.isLocal(p) && DrScan.isIso(p)) {
+            // 1.0.19-beta.8: an SACD ISO track = "<iso>#<n>"; n is the queue entry's "number" (measured 2026-12-05:
+            // the playing id matches the queue item with number 2 = track 2, on Piano Man and The Nylon Curtain)
+            String num = last.queueItem == null ? null : last.queueItem.get("number");
+            try { int n = Integer.parseInt(num); loadIsoTitles(p); return n > 0 ? DrScan.isoTrackFile(new File(p), n) : null; }
+            catch (Exception e) { return null; }
+        }
         return ArtLoader.isLocal(p) && DrScan.isAudio(p) ? new File(p) : null;
+    }
+
+    private final java.util.Set<String> isoTitlesLoaded = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    /** 1.0.19-beta.8: the ISO's track titles from the player's queue, once per ISO (for the DR list). */
+    private void loadIsoTitles(String iso) {
+        if (!isoTitlesLoaded.add(iso)) return;
+        drExec.execute(() -> {
+            try {
+                org.json.JSONArray a = new org.json.JSONObject(api.text(Api.queue(0, 255))).optJSONArray("array");
+                for (int i = 0; a != null && i < a.length(); i++) {
+                    org.json.JSONObject q = a.getJSONObject(i);
+                    if (iso.equals(q.optString("path"))) DrScan.isoTitle(iso, q.optInt("number"), q.optString("title"));
+                }
+                ui.post(this::pushDr);
+            } catch (Exception e) { isoTitlesLoaded.remove(iso); }
+        });
     }
 
     private boolean drDsd() {
         String p = last == null ? null : last.playingFrom;
-        return ArtLoader.isLocal(p) && DrScan.isDsd(p);
+        return ArtLoader.isLocal(p) && DrScan.isDsd(p) && !DrScan.isAudio(p) && drFile() == null;   // beta.8: an ISO track we can't place
     }
 
     /** 1.0.16 (Michael, an .mp2 said "files on the Eversolo only"): a local file of a type DR can't read, e.g. "MP2". */
@@ -518,14 +613,14 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         drTrack = null;
         drTrackWhy = null;
         if (f == null || !canReadFiles()) { if (drAlbum != null && !drAlbum.running) drAlbum = null; pushDr(); return; }
-        boolean sameFolder = f.getParent() != null && f.getParent().equals(oldFolder);
+        boolean sameFolder = DrScan.albumOf(f) != null && DrScan.albumOf(f).getPath().equals(oldFolder);
         if (!(sameFolder && drAlbum != null && drAlbum.running)) drAlbum = null;
         pushDr();
         restoreDrOnce();   // queued first on the single DR executor, so the cache read below already sees it
         final File ff = f;
         drExec.execute(() -> {
             DrScan.Item i = DrScan.cached(ff);
-            DrScan.Album a = DrScan.fromCache(ff.getParentFile());
+            DrScan.Album a = DrScan.fromCache(DrScan.albumOf(ff));
             String w = why(ff);
             ui.post(() -> {
                 if (!key.equals(drFor)) return;
@@ -537,7 +632,47 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         });
     }
 
+    /** 1.0.19-beta.5 (Michael, 2026-12-05): measuring has to pause playback first ("No returns you, and just say we
+     *  need to pause it"). beta.6 (Michael: "let's just pause the music!"): for every format, not only DSD, whenever
+     *  something is playing and there's anything left to decode (a cached result needs no pause). */
+    private File[] needsPause(File f, boolean album, boolean fresh) {
+        Track t = last == null ? null : last.track;
+        if (t == null || t.state != 3 || f == null) return null;
+        // beta.7 (Michael, "agreed with pause rule"): a whole album, or a single DSD track; any other single track
+        // takes seconds, and a prompt for that is just annoying
+        if (!album && !DrScan.isDsdFile(f.getName()) && !DrScan.isIsoTrack(f)) return null;
+        File[] fs = album && DrScan.albumOf(f) != null ? DrScan.tracks(DrScan.albumOf(f)) : new File[]{f};
+        for (File x : fs) if (fresh || (DrScan.cached(x) == null && !DrScan.knownUnreadable(x))) return fs;
+        return null;
+    }
+
+    private void askPause(File[] fs, Runnable measure) {
+        boolean dsd = false;
+        for (File x : fs) if (DrScan.isDsdFile(x.getName()) || DrScan.isIsoTrack(x)) { dsd = true; break; }
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        lines.add("Measuring reads every file in full, so playback pauses while it runs. One job at a time is quicker.");
+        if (dsd) lines.add("DSD takes longest: Android can't decode it, so EverSignal converts it itself.");
+        view.showNotes("Measuring dynamic range", lines, "Pause and measure", () -> { playPause(); measure.run(); }, "Not now");
+    }
+
     @Override public void measureDrTrack() {
+        File f = drFile();
+        File[] p = needsPause(f, false, false);
+        if (p != null) { askPause(p, this::startDrTrack); return; }
+        startDrTrack();
+    }
+
+    /** 1.0.19-beta.9 (Michael): "Re-measure track", for a lone FLAC or MP3 too: ignore the saved result, decode again. */
+    @Override public void remeasureDrTrack() {
+        File f = drFile();
+        File[] p = needsPause(f, false, true);
+        if (p != null) { askPause(p, () -> startDrTrack(true)); return; }
+        startDrTrack(true);
+    }
+
+    private void startDrTrack() { startDrTrack(false); }
+
+    private void startDrTrack(boolean fresh) {
         File f = drFile();
         if (f == null || !canReadFiles()) return;
         drCancel = false;
@@ -545,9 +680,9 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         pushDr();
         final String key = f.getPath();
         drExec.execute(() -> {
-            DrScan.Item i = DrScan.measureTrack(f, () -> drCancel);
+            DrScan.Item i = DrScan.measureTrack(f, () -> drCancel, fresh);
             backupDr();
-            DrScan.Album a = DrScan.fromCache(f.getParentFile());
+            DrScan.Album a = DrScan.fromCache(DrScan.albumOf(f));
             String w = i == null ? why(f) : null;
             ui.post(() -> {
                 drTrackRunning = false;
@@ -559,9 +694,17 @@ public class MainActivity extends Activity implements ScreenView.Actions {
 
     @Override public void measureDrAlbum() {
         File f = drFile();
-        if (f == null || !canReadFiles() || f.getParentFile() == null) return;
+        boolean again = f != null && DrScan.albumOf(f) != null && drAlbum != null && drAlbum.value() != null && DrScan.albumOf(f).getPath().equals(drAlbum.folder);
+        File[] p = needsPause(f, true, again);
+        if (p != null) { askPause(p, this::startDrAlbum); return; }
+        startDrAlbum();
+    }
+
+    private void startDrAlbum() {
+        File f = drFile();
+        if (f == null || !canReadFiles() || DrScan.albumOf(f) == null) return;
         drCancel = false;
-        final File dir = f.getParentFile();
+        final File dir = DrScan.albumOf(f);
         // 1.0.12.13: a complete album = "Measure again": decode everything afresh (Michael wanted to re-run one)
         final boolean fresh = drAlbum != null && drAlbum.value() != null && dir.getPath().equals(drAlbum.folder);
         if (fresh) drTrack = null;
@@ -569,9 +712,9 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             DrScan.measureAlbum(dir, a -> ui.post(() -> {
                 if (drAlbum == null || dir.getPath().equals(drAlbum.folder) || !drAlbum.running) {
                     File now = drFile();
-                    if (now != null && dir.getPath().equals(now.getParent())) {
+                    if (now != null && dir.getPath().equals(DrScan.albumOf(now).getPath())) {
                         drAlbum = a;
-                        for (DrScan.Item i : a.items) if (i.name.equals(now.getName())) drTrack = i;
+                        for (DrScan.Item i : a.items) if (i.name.equals(DrScan.nameOf(now))) drTrack = i;
                     }
                 }
                 pushDr();
@@ -579,7 +722,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             backupDr();
             // 1.0.14 (Pierre C.): the album pass may have found the PLAYING file unreadable: say why on its row
             File now = drFile();
-            String w = now != null && dir.getPath().equals(now.getParent()) ? why(now) : null;
+            String w = now != null && dir.getPath().equals(DrScan.albumOf(now).getPath()) ? why(now) : null;
             ui.post(() -> { if (now != null && now.getPath().equals(drFor)) { drTrackWhy = w; pushDr(); } });
         });
     }
@@ -891,6 +1034,13 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         view.setBeta(on);
         showUpdate();
         checkUpdates();
+    }
+
+    /** 1.0.19 (Pierre C.): Settings › Large lyrics. On by default (the beta.3 couch size). */
+    @Override public void toggleLyricsSize() {
+        boolean on = !prefs().getBoolean("lyrics_large", true);
+        prefs().edit().putBoolean("lyrics_large", on).apply();
+        view.setLyricsLarge(on);
     }
 
     @Override public void toggleFrame() {

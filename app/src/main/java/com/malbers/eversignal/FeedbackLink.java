@@ -55,6 +55,12 @@ final class FeedbackLink {
      */
     static String details(String appVersion, String model, String disModel, String firmware, String android,
                           String screen, String appArea, String lastUpdate) {
+        return details(appVersion, model, disModel, firmware, android, screen, appArea, lastUpdate, null);
+    }
+
+    /** 1.0.19-beta.11: plus the last crash in this version, if any (CrashLog.summary), so one scan sends it. */
+    static String details(String appVersion, String model, String disModel, String firmware, String android,
+                          String screen, String appArea, String lastUpdate, String crash) {
         StringBuilder b = new StringBuilder("EverSignal ").append(appVersion);
         part(b, "model", model);
         if (disModel != null && !disModel.trim().equalsIgnoreCase(model == null ? "" : model.trim())) part(b, "display", disModel);
@@ -62,6 +68,7 @@ final class FeedbackLink {
         part(b, "screen", compact(screen));
         part(b, "app", compact(appArea));
         part(b, "update", lastUpdate);
+        part(b, "crash", crash);
         return b.toString();
     }
 

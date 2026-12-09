@@ -11,6 +11,18 @@ public class MeterPollerTest {
     private static final String SPEC_OFF = "{\"status\":200,\"data\":{\"available\":false,\"bandCount\":20,\"spectrum\":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],\"isDsp\":false,\"timestamp\":0}}";
     private static final String VU_OFF = "{\"status\":200,\"data\":{\"available\":false,\"leftVoltage\":25,\"rightVoltage\":25,\"isDsp\":false,\"timestamp\":0}}";
 
+    /** 1.0.19 (heat check 2026-12-06: EverSignal open + nothing playing = ~25% of a core): slow down when idle. */
+    @Test public void pollsFastOnlyWhilePlaying() {
+        assertEquals(MeterPoller.PERIOD_MS, MeterPoller.periodFor(false, true));
+        assertEquals(MeterPoller.IDLE_MS, MeterPoller.periodFor(false, false));
+        assertTrue(MeterPoller.IDLE_MS >= 1000);
+    }
+
+    @Test public void errorsStaySlowEitherWay() {
+        assertEquals(MeterPoller.SLOW_MS, MeterPoller.periodFor(true, true));
+        assertEquals(MeterPoller.IDLE_MS, MeterPoller.periodFor(true, false));
+    }
+
     @Test public void parsesAvailable() {
         MeterPoller.Reading r = MeterPoller.parse(VU, SPEC);
         assertTrue(r.supported);
