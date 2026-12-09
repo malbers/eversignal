@@ -108,7 +108,7 @@ That's what it's for: the player knows what it's doing to your music, it just do
 
 **[See more comments ↓](#more-from-the-community)**
 
-## What you get/Features
+## What you get
 
 **Jump to:** [Simple](#simple) · [Detail](#detail) · [Level meter](#level-meter) · [Dynamic range (DR)](#dynamic-range-dr) · [Full-Screen Album Mode](#full-screen-album-mode) · [Lyrics](#lyrics) · [Settings](#settings)
 
