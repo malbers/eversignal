@@ -19,6 +19,20 @@ final class ViewerChrome {
     static float buttonAlpha(float chromeAlpha) { return Math.max(BUTTON_DIM, chromeAlpha); }
 
     /**
+     * 1.0.20 (A2, Michael 12/09): a tap on the picture "wakes" the buttons for BAR_SHOW_MS, also while zoomed, where
+     * the stats line stays hidden. Their alpha is the brighter of the chrome's and the wake's.
+     */
+    static float buttonsAlpha(float chromeAlpha, long sinceWake) {
+        return Math.max(buttonAlpha(chromeAlpha), barAlpha(sinceWake));
+    }
+
+    /**
+     * 1.0.20 (A2): the close button only closes when the buttons are showing. Dimmed, a tap on it shows them, so a
+     * tap in the top-left corner to bring the controls back never leaves full screen by accident.
+     */
+    static boolean live(float buttonsAlpha) { return buttonsAlpha > 0.5f; }
+
+    /**
      * 1.0.19-beta.9 (Pierre C. 12/02: "doesn't stay on the screen long enough"; Michael 12/03: "thicker and keeping it
      * on screen longer"): the lyrics seek bar shows BAR_SHOW_MS after a touch, then fades to BUTTON_DIM, never gone.
      */

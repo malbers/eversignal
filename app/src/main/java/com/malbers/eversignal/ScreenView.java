@@ -74,6 +74,7 @@ public final class ScreenView extends View {
     }
 
     // 1.0.12: full-screen album art viewer. Flips on its own every SLIDE_MS; a swipe steps; a tap or Back closes.
+    // 1.0.20: a tap shows the controls; ✕ (top left) or Back closes.
     /** Michael 2026-11-20: "if you do nothing, then it should just flip through it automatically". Fixed for now. */
     static final long SLIDE_MS = 10_000;
     private ArtShow viewer;
@@ -88,7 +89,7 @@ public final class ScreenView extends View {
     public void openViewer(ArtShow a) {
         if (viewer != null) viewer.close();
         viewer = a; vIdx = 0;
-        lyricHue = 0;
+        lyricHue = 0; btnWakeAt = 0;
         zoom.reset(); zDetail.clear();
         long now = System.currentTimeMillis();
         vNextAt = now + slideMs(); vChangedAt = now;
@@ -111,7 +112,19 @@ public final class ScreenView extends View {
     private float zLastX, zLastY;
     private long lastTapAt;
     private float lastTapX, lastTapY;
-    private final Runnable closeLater = () -> { if (viewer != null && !zoom.zoomed()) closeViewer(); };
+    // 1.0.20 (A2, Michael 12/08: Pierre C.'s "un coup sur 2, retour sur simple"): a tap no longer closes full screen.
+    // It brings the controls back (stats line, dots, seek bar, buttons); ✕ or the Eversolo's Back arrow closes.
+    private final Runnable wakeLater = () -> { if (viewer != null) wakeControls(); };
+    /** When a tap last woke the buttons (0 = never): they show for ViewerChrome.BAR_SHOW_MS, then dim. */
+    private long btnWakeAt;
+
+    /** A tap on the picture: buttons up; when not zoomed the stats line too, for a full slideshow interval. */
+    private void wakeControls() {
+        long now = System.currentTimeMillis();
+        btnWakeAt = now;
+        if (!zoom.zoomed()) { vChrome.show(now); vNextAt = now + slideMs(); }
+        invalidate();
+    }
     static final long DOUBLE_TAP_MS = 280;
 
     private android.view.ScaleGestureDetector scaleDet() {
@@ -2499,7 +2512,8 @@ public final class ScreenView extends View {
         p.reset(); p.setColor(0xFF000000);
         c.drawRect(0, 0, getWidth(), getHeight(), p);
 
-        float top = 12, bottom = 468 - 60 * ca, l = 16, r = vw - 16;   // 408 with the stats line, 468 without
+        // 408 with the stats line, 468 without. 1.0.20 (A3): 392 when the cover view also shows its seek bar.
+        float top = 12, bottom = 468 - (coverBar(sn, lyricsShown) ? 76 : 60) * ca, l = 16, r = vw - 16;
         if (b != null) {
             float aw = r - l, ah = bottom - top;
             float sc = Math.min(aw / b.getWidth(), ah / b.getHeight());
@@ -2547,7 +2561,20 @@ public final class ScreenView extends View {
                 c.drawRect(area, p);
                 p.setShader(null);
                 if (lyrics != null) { drawLyrics(c, sn, top + 40, bottom - 24); drawLyricsBar(c, sn, bottom - 12, now); }
-                else {
+                else if (b != null) {
+                    // 1.0.20 (A4, Pierre C. 12/08 "empty screen" + Michael's Q-B): no lyrics, so the cover fills the
+                    // view, as big as fits, with a small "No lyrics" note (and the LRCLIB pill) under it.
+                    float nb = bottom - 52, aw = r - l, ah = nb - top;
+                    float sc = Math.min(aw / b.getWidth(), ah / b.getHeight());
+                    float w = b.getWidth() * sc, h = b.getHeight() * sc, x = l + (aw - w) / 2, y = top + (ah - h) / 2;
+                    if (frame) {
+                        float bw = Math.max(3f, Math.min(w, h) * 0.012f);
+                        roundRect(c, x - bw, y - bw, w + 2 * bw, h + 2 * bw, 2, frameColour(b));
+                    }
+                    p.reset(); p.setAntiAlias(true); p.setFilterBitmap(true);
+                    c.drawBitmap(b, null, new RectF(X(x), Y(y), X(x + w), Y(y + h)), p);
+                    drawNoLyricsRow(c, nb + 10);
+                } else {
                     float mid = (top + bottom) / 2;
                     drawCentered(c, "No lyrics", 0, mid - 44, vw, 40, 28, hanken500, 0x99FFFFFF);
                     drawFetchLyrics(c, mid + 12);
@@ -2558,10 +2585,12 @@ public final class ScreenView extends View {
         // 1.0.15: everything below is the chrome, drawn in one layer so it fades as one; gone = no taps on it either
         vAnim = vChrome.fading(now);
         // 1.0.19 (Pierre C. + Michael): LYRICS / COVER and SAVE LYRICS dim but never vanish, and stay tappable
-        float ba = ViewerChrome.buttonAlpha(ca);
+        // 1.0.20 (A2): a tap on the picture also brings them up (ViewerChrome.buttonsAlpha), zoomed or not
+        float ba = ViewerChrome.buttonsAlpha(ca, now - btnWakeAt);
+        if (ba < 1f && ba > ViewerChrome.BUTTON_DIM) vAnim = true;
         int blayer = ba < 1f ? c.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255 * ba)) : -1;
         try {
-            drawViewerButtons(c, lyricsShown);
+            drawViewerButtons(c, lyricsShown, b != null, ViewerChrome.live(ba));
         } finally {
             if (blayer >= 0) c.restoreToCount(blayer);
         }
@@ -2593,46 +2622,132 @@ public final class ScreenView extends View {
             drawCentered(c, "Looks the track up on lrclib.net", 0, y + 48, vw, 24, 13, hanken400, 0x66FFFFFF);
     }
 
-    /** The LYRICS / COVER button and SAVE LYRICS, top left. Always tappable (1.0.19); dimmed by the caller. */
-    private void drawViewerButtons(Canvas c, boolean lyricsShown) {
+    // 1.0.20 (Michael 12/09, the Full Screen Zoom design page): the buttons stay 34 drawn, but their touch areas are
+    // bigger and run out to the screen edges, where nothing else is (Pierre C.: too small over the phone mirror).
+    // ✕ 74 square in the top-left corner; LYRICS starts at 90 so its area (from 80) never overlaps the ✕'s, and a
+    // missed LYRICS tap can't close full screen; ZOOM 96 square in the top-right corner. The touch handler adds 6 on
+    // every side of a hit rect, so the rects below are 6 smaller than those areas.
+    static final float VB_LYRICS_X = 90;
+
+    /** ✕ top left, LYRICS / COVER and SAVE LYRICS after it, ZOOM top right. Dimmed by the caller, never gone. */
+    private void drawViewerButtons(Canvas c, boolean lyricsShown, boolean picture, boolean live) {
+        // 1.0.20 (A2): close. Showing, it closes; dimmed, a tap on it only brings the controls back
+        roundRect(c, 20, 20, 34, 34, 17, 0xA6000000); strokeRect(c, 20, 20, 34, 34, 17, 0x59FFFFFF, 1);
+        drawIcon(c, 30, 30, 1f, 2f, ICON_CLOSE);
+        hit(0, 0, 68, 68, () -> { if (live) closeViewer(); else wakeControls(); });
         if (lyrics != null || lyricsOn || lyricsFetch != FETCH_NONE) {
             // 1.0.14 (Pierre C. #843): the button names where a tap TAKES you. With lyrics up it reads COVER, so
             // "No lyrics" never sits next to a "LYRICS" button and the way back to the art is obvious.
             String btn = lyricsOn ? "COVER" : "LYRICS";
-            float bw = measure(btn, 14, hanken600) + 28;
-            roundRect(c, 20, 20, bw, 34, 17, 0xA6000000); strokeRect(c, 20, 20, bw, 34, 17, 0x59FFFFFF, 1);
-            drawCentered(c, btn, 20, 20, bw, 34, 14, hanken600, LIGHT);
-            hit(20, 20, bw, 34, () -> { lyricsOn = !lyricsOn; lyrSeekAt = System.currentTimeMillis(); lyrBrowsing = false; lyrGlideAt = 0; lyricsChromeBack(lyrSeekAt); invalidate(); });
+            float bx = VB_LYRICS_X, bw = measure(btn, 14, hanken600) + 28;
+            roundRect(c, bx, 20, bw, 34, 17, 0xA6000000); strokeRect(c, bx, 20, bw, 34, 17, 0x59FFFFFF, 1);
+            drawCentered(c, btn, bx, 20, bw, 34, 14, hanken600, LIGHT);
+            hit(bx - 4, 6, bw + 8, 62, () -> { lyricsOn = !lyricsOn; lyrSeekAt = System.currentTimeMillis(); lyrBrowsing = false; lyrGlideAt = 0; lyricsChromeBack(lyrSeekAt); invalidate(); });
             // 1.0.18-beta.2 (Pierre C. / Michael, "this track only"): fetched lyrics can be saved as an .lrc in Download
             // 1.0.18-beta.5 (Michael 2026-12-03: "always show the Save lyrics, it's odd to disappear and clunky"): it stays
             // up next to COVER whenever the shown lyrics can be saved; one tap saves. (beta.2-4 faded it like the seek bar.)
             if (lyricsShown && lyrics != null && lyricsSavable) {
                 String sv = "SAVE LYRICS";
-                float sx = 20 + bw + 10, sw = measure(sv, 14, hanken600) + 28;
+                float sx = bx + bw + 10, sw = measure(sv, 14, hanken600) + 28;
                 roundRect(c, sx, 20, sw, 34, 17, 0xA6000000); strokeRect(c, sx, 20, sw, 34, 17, 0x59FFFFFF, 1);
                 drawCentered(c, sv, sx, 20, sw, 34, 14, hanken600, LIGHT);
-                hit(sx, 20, sw, 34, () -> actions.saveLyrics());
+                hit(sx, 6, sw + 4, 62, () -> actions.saveLyrics());
             }
         }
-        // 1.0.19-beta.11 (B2, Michael's idea; Pierre C.'s taps closing the picture over a mirror): while zoomed, a FIT
-        // pill top right takes you back to the whole picture without relying on a double-tap. Dimmed with the other
-        // buttons (the chrome hides while zoomed), always tappable.
-        if (zoom.zoomed() && !lyricsShown && viewer != null) {
-            String ft = "FIT";
-            float fw = measure(ft, 14, hanken600) + 28, fx = vw - 20 - fw;
-            roundRect(c, fx, 20, fw, 34, 17, 0xA6000000); strokeRect(c, fx, 20, fw, 34, 17, 0x59FFFFFF, 1);
-            drawCentered(c, ft, fx, 20, fw, 34, 14, hanken600, LIGHT);
-            hit(fx, 20, fw, 34, () -> {
-                zoom.reset(); zDetail.clear();
-                vNextAt = System.currentTimeMillis() + slideMs();   // a full interval before the slideshow moves on
+        // 1.0.20 (A1, Michael 12/08: "the approach is right"): FIT becomes one ZOOM button, always there over a picture
+        // (not under lyrics, where zoom doesn't work). Expand arrows = 2x on the centre; shrink arrows while zoomed =
+        // back to the whole picture. Pinch and double tap still work. Acts on the first tap, dimmed or not.
+        if (picture && !lyricsShown && canZoom()) {
+            float zx = vw - 54;
+            roundRect(c, zx, 20, 34, 34, 17, 0xA6000000); strokeRect(c, zx, 20, 34, 34, 17, 0x59FFFFFF, 1);
+            drawIcon(c, zx + 9, 29, 1f, 1.8f, zoom.zoomed() ? ICON_SHRINK : ICON_EXPAND);
+            hit(vw - 90, 0, 84, 90, () -> {
+                long now = System.currentTimeMillis();
+                btnWakeAt = now;
+                if (zoom.zoomed()) {
+                    zoom.reset(); zDetail.clear();
+                    vNextAt = now + slideMs();   // a full interval before the slideshow moves on
+                } else if (vF != null && vA != null) {
+                    zoom.zoomCentre(vF, vA);
+                    zoomSettled();
+                }
                 invalidate();
             });
         }
     }
 
+    // 1.0.20: the button icons, as stroked polylines {x0, y0, x1, y1, ...} in their own small box (the design page's SVGs)
+    static final float[][] ICON_CLOSE = {{2, 2, 12, 12}, {12, 2, 2, 12}};
+    static final float[][] ICON_EXPAND = {{9.5f, 2.5f, 13.5f, 2.5f, 13.5f, 6.5f}, {13.5f, 2.5f, 9, 7},
+                                          {6.5f, 13.5f, 2.5f, 13.5f, 2.5f, 9.5f}, {2.5f, 13.5f, 7, 9}};
+    static final float[][] ICON_SHRINK = {{13.5f, 6.5f, 9.5f, 6.5f, 9.5f, 2.5f}, {9.5f, 6.5f, 14, 2},
+                                          {2.5f, 9.5f, 6.5f, 9.5f, 6.5f, 13.5f}, {6.5f, 9.5f, 2, 14}};
+
+    private void drawIcon(Canvas c, float x, float y, float unit, float stroke, float[][] lines) {
+        p.reset(); p.setAntiAlias(true); p.setColor(LIGHT); p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(stroke * s); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
+        Path path = new Path();
+        for (float[] l : lines) {
+            path.moveTo(X(x + l[0] * unit), Y(y + l[1] * unit));
+            for (int i = 2; i + 1 < l.length; i += 2) path.lineTo(X(x + l[i] * unit), Y(y + l[i + 1] * unit));
+        }
+        c.drawPath(path, p);
+    }
+
+    /** 1.0.20 (A3): the cover view has a seek bar when the track can be skipped through. */
+    private static boolean coverBar(Poller.Snapshot sn, boolean lyricsShown) {
+        return !lyricsShown && sn != null && sn.track != null && sn.track.durationMs > 0 && sn.track.canSeek;
+    }
+
+    /**
+     * 1.0.20 (A3, Pierre C. 12/08: long classical tracks, no seek bar in cover view; Michael: reuse Simple's): a
+     * tap-to-seek bar across the bottom, above the dots and stats line. It shows and fades with them, and only takes
+     * taps while they are showing; a tap on the picture brings it back.
+     */
+    private void drawCoverBar(Canvas c, Poller.Snapshot sn, boolean live) {
+        Track t = sn.track;
+        float x = 20, w = vw - 40, y = 400, bh = 6;
+        float frac = Math.min(1f, position(sn) / (float) t.durationMs);
+        roundRect(c, x, y, w, bh, bh / 2, 0x33FFFFFF);
+        if (frac > 0) roundRect(c, x, y, w * frac, bh, bh / 2, 0xE6FFFFFF);
+        if (!live) return;
+        final float left = X(x), width = w * s;
+        hit(x, y - 10, w, bh + 16, () -> {
+            wakeControls();   // a full interval of controls after a seek
+            float f = Math.max(0f, Math.min(1f, (tapX - left) / width));
+            seek(Math.round(f * t.durationMs));
+        });
+    }
+
+    /** 1.0.20 (A4): "No lyrics" and, when there is one, the LRCLIB pill, side by side and centred, one row at y. */
+    private void drawNoLyricsRow(Canvas c, float y) {
+        String note = "No lyrics";
+        float nw = measure(note, 16, hanken500) + 4;
+        String label = fetchLabel();
+        boolean tappable = lyricsFetch == FETCH_READY || lyricsFetch == FETCH_FAILED;
+        float pw = label == null ? 0 : measure(label, 15, hanken600) + 32;
+        float x0 = (vw - nw - (pw > 0 ? 16 + pw : 0)) / 2;
+        drawCentered(c, note, x0, y, nw, 36, 16, hanken500, 0x99FFFFFF);
+        if (label == null) return;
+        float px = x0 + nw + 16;
+        roundRect(c, px, y, pw, 36, 18, tappable ? 0x33FFFFFF : 0x14FFFFFF);
+        strokeRect(c, px, y, pw, 36, 18, tappable ? 0x80FFFFFF : 0x33FFFFFF, 1);
+        drawCentered(c, label, px, y, pw, 36, 15, hanken600, tappable ? LIGHT : 0x99FFFFFF);
+        if (tappable) hit(px, y, pw, 36, actions::fetchLyrics);
+    }
+
+    /** The LRCLIB pill's text for the current fetch state, null when there is no pill. */
+    private String fetchLabel() {
+        if (lyricsFetch == FETCH_NONE) return null;
+        return lyricsFetch == FETCH_BUSY ? "Looking up lyrics…"
+            : lyricsFetch == FETCH_NOT_FOUND ? "Not found on LRCLIB"
+            : lyricsFetch == FETCH_FAILED ? "Couldn't reach LRCLIB, tap to retry" : "Fetch lyrics";
+    }
+
     private void drawViewerChrome(Canvas c, Poller.Snapshot sn, long now, int n, boolean lyricsShown, float ca) {
-        boolean live = ca > 0.5f;   // half faded: taps go to the picture (close), not to a button you can barely see
+        boolean live = ca > 0.5f;   // half faded: taps go to the picture (show controls), not to a bar you can barely see
         // (1.0.19: LYRICS / COVER and SAVE LYRICS moved to drawViewerButtons, never fully faded)
+        if (coverBar(sn, lyricsShown)) drawCoverBar(c, sn, live);   // 1.0.20 (A3)
 
         // 1.0.13.1: "3 / 12 · Scan/03.jpg" moved OFF the picture into the dot row (Václav H. 2026-11-23: the top label
         // disturbed the booklet). It cross-fades with the dots: in over LABEL_IN, holds, out over LABEL_OUT (Michael: "soft").
@@ -3746,11 +3861,14 @@ public final class ScreenView extends View {
                     long now = System.currentTimeMillis();
                     if (now - lastTapAt < DOUBLE_TAP_MS && Math.hypot(e.getX() - lastTapX, e.getY() - lastTapY) < 40 * s) {
                         lastTapAt = 0; zoom.reset(); zoomSettled();
-                    } else { lastTapAt = now; lastTapX = e.getX(); lastTapY = e.getY(); }
+                    } else {
+                        lastTapAt = now; lastTapX = e.getX(); lastTapY = e.getY();
+                        wakeControls();   // 1.0.20 (A2): a single tap brings the buttons up, the picture stays zoomed
+                    }
                     performClick();
                     return true;
                 }
-                if (viewer != null) {   // 1.0.12: swipe steps, a button acts, any other tap closes
+                if (viewer != null) {   // 1.0.12: swipe steps, a button acts; 1.0.20: any other tap shows the controls
                     if (Math.abs(dx) > 60 * s && Math.abs(dx) > Math.abs(dy) * 1.5f) { viewerStep(dx < 0 ? 1 : -1); return true; }
                     for (int i = hits.size() - 1; i >= 0; i--) {
                         RectF r = (RectF) hits.get(i)[0];
@@ -3758,22 +3876,22 @@ public final class ScreenView extends View {
                         if (big.contains(e.getX(), e.getY())) { ((Runnable) hits.get(i)[1]).run(); performClick(); return true; }
                     }
                     if (canZoom()) {
-                        // 1.0.19-beta.3: a second tap within DOUBLE_TAP_MS zooms in there; otherwise the tap closes,
-                        // just DOUBLE_TAP_MS later than before
+                        // 1.0.19-beta.3: a second tap within DOUBLE_TAP_MS zooms in there; otherwise the tap (1.0.20)
+                        // shows the controls, DOUBLE_TAP_MS later so a double tap doesn't flash them first
                         long now = System.currentTimeMillis();
                         if (now - lastTapAt < DOUBLE_TAP_MS && Math.hypot(e.getX() - lastTapX, e.getY() - lastTapY) < 40 * s) {
-                            removeCallbacks(closeLater);
+                            removeCallbacks(wakeLater);
                             lastTapAt = 0;
                             zoom.toggle((e.getX() - ox) / s, (e.getY() - oy) / s, vF, vA);
                             zoomSettled();
                         } else {
                             lastTapAt = now; lastTapX = e.getX(); lastTapY = e.getY();
-                            postDelayed(closeLater, DOUBLE_TAP_MS);
+                            postDelayed(wakeLater, DOUBLE_TAP_MS);
                         }
                         performClick();
                         return true;
                     }
-                    closeViewer(); performClick();
+                    wakeControls(); performClick();   // 1.0.20 (A2): was closeViewer(), the tap that kept leaving
                     return true;
                 }
                 if (dragging) return true;

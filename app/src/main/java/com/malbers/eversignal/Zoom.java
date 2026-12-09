@@ -46,6 +46,13 @@ final class Zoom {
         clamp(f, a);
     }
 
+    /** 1.0.20 (A1, the ZOOM button): one step in, on the centre of the fitted picture. */
+    static final float BUTTON = 2f;
+
+    void zoomCentre(float[] f, float[] a) {
+        pinch(BUTTON, (f[0] + f[2]) / 2, (f[1] + f[3]) / 2, f, a);
+    }
+
     /** Double tap: zoom in on the point, or back to fitted when already zoomed. */
     void toggle(float px, float py, float[] f, float[] a) {
         if (zoomed()) reset();
