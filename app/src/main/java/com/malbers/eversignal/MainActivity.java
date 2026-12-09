@@ -381,7 +381,9 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         // Stay in front is untouched: Back from Simple still just leaves, as since 1.0.11.
         switch (BackStep.of(view.viewerOpen(), view.dialogOpen(), view.feedbackOpen(), view.onSettings(),
                 prefs().getBoolean("detail", false))) {
-            case CLOSE_VIEWER: view.closeViewer(); return;      // 1.0.12
+            case CLOSE_VIEWER:                                  // 1.0.12; 1.0.20 (Q1, Michael): zoomed, Back zooms out first
+                if (!view.viewerZoomOut()) view.closeViewer();
+                return;
             case CLOSE_DIALOG: view.closeDialog(); return;
             case CLOSE_FEEDBACK: view.closeFeedback(); return;  // 1.0.12-3
             case LEAVE_SETTINGS: openSettings(); return;        // the gear's second tap: back to Simple or the Detail page

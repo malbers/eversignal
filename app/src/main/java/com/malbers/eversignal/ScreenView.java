@@ -102,6 +102,20 @@ public final class ScreenView extends View {
     public String viewerFolder() { return viewer == null ? null : viewer.folder; }
     public void closeViewer() { if (viewer != null) { viewer.close(); viewer = null; zoom.reset(); zDetail.clear(); invalidate(); } }
 
+    /**
+     * 1.0.20 (Q1, Michael's device test: "in zoomed in view only, back should return to zoomed out view (last step)"):
+     * Back while zoomed goes back to the whole picture; the next Back closes. ✕ still closes at once. False = not zoomed.
+     */
+    public boolean viewerZoomOut() {
+        if (viewer == null || !zoom.zoomed()) return false;
+        zoom.reset(); zDetail.clear();
+        long now = System.currentTimeMillis();
+        vNextAt = now + slideMs();   // Q4: the slideshow starts again, a full interval from now
+        btnWakeAt = now;
+        invalidate();
+        return true;
+    }
+
     // 1.0.19-beta.3 (Michael: pinch to zoom on the cover art): see Zoom. vF / vA = the last drawn fitted picture and the
     // area a zoomed picture may use, in design units, for the touch handler.
     private final Zoom zoom = new Zoom();
@@ -2490,11 +2504,11 @@ public final class ScreenView extends View {
         boolean newTrack = sn != null && sn.track != null && vChrome.track(sn.track.key, now);
         // 1.0.19-beta.3: a zoomed picture holds still (no flip) and has the whole screen; lyrics end the zoom
         if (lyricsShown && zoom.zoomed()) { zoom.reset(); zDetail.clear(); }
-        // Michael (device test): "when you zoom in and do nothing, let the rotation interval move to the next image,
-        // zoomed back out". The timer restarts on every zoom touch (zoomSettled, pan); left alone, the slideshow flips
-        // as usual and the next picture starts fitted (step resets the zoom). A single picture zooms back out.
+        // 1.0.20 (Q4, Michael 12/09: "if I'm zoomed into artwork ... I don't think it should rotate automatically out
+        // until you're back zoomed out"): no slideshow while zoomed. This replaces the 1.0.19 rule (left alone, flip
+        // and zoom back out). Every way out of the zoom (ZOOM, double tap, pinch in, Back) restarts the interval.
         if (zoom.zoomed()) vChrome.hide(now);
-        if (n >= 1 && now >= vNextAt && !lyricsShown) {
+        if (n >= 1 && now >= vNextAt && !lyricsShown && !zoom.zoomed()) {
             if (n > 1) step(1); else { vNextAt = now + slideMs(); zoom.reset(); zDetail.clear(); }
             vChrome.hide(now);
         }
@@ -2586,13 +2600,16 @@ public final class ScreenView extends View {
         vAnim = vChrome.fading(now);
         // 1.0.19 (Pierre C. + Michael): LYRICS / COVER and SAVE LYRICS dim but never vanish, and stay tappable
         // 1.0.20 (A2): a tap on the picture also brings them up (ViewerChrome.buttonsAlpha), zoomed or not
+        // 1.0.20 (Q3): left alone they fade right out; gone = not drawn, and no taps on them
         float ba = ViewerChrome.buttonsAlpha(ca, now - btnWakeAt);
-        if (ba < 1f && ba > ViewerChrome.BUTTON_DIM) vAnim = true;
-        int blayer = ba < 1f ? c.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255 * ba)) : -1;
-        try {
-            drawViewerButtons(c, lyricsShown, b != null, ViewerChrome.live(ba));
-        } finally {
-            if (blayer >= 0) c.restoreToCount(blayer);
+        if (ba < 1f && ba > 0f) vAnim = true;
+        if (ba > 0f) {
+            int blayer = ba < 1f ? c.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255 * ba)) : -1;
+            try {
+                drawViewerButtons(c, lyricsShown, b != null, ViewerChrome.live(ba));
+            } finally {
+                if (blayer >= 0) c.restoreToCount(blayer);
+            }
         }
         if (ca <= 0f) return;
         int layer = ca < 1f ? c.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255 * ca)) : -1;
@@ -2629,20 +2646,21 @@ public final class ScreenView extends View {
     // every side of a hit rect, so the rects below are 6 smaller than those areas.
     static final float VB_LYRICS_X = 90;
 
-    /** ✕ top left, LYRICS / COVER and SAVE LYRICS after it, ZOOM top right. Dimmed by the caller, never gone. */
+    /** ✕ top left, LYRICS / ART and SAVE LYRICS after it, ZOOM top right. Faded by the caller; tappable while live. */
     private void drawViewerButtons(Canvas c, boolean lyricsShown, boolean picture, boolean live) {
-        // 1.0.20 (A2): close. Showing, it closes; dimmed, a tap on it only brings the controls back
+        // 1.0.20 (A2): close. Only while the buttons show (Q3: left alone they are gone; a tap brings them back)
         roundRect(c, 20, 20, 34, 34, 17, 0xA6000000); strokeRect(c, 20, 20, 34, 34, 17, 0x59FFFFFF, 1);
         drawIcon(c, 30, 30, 1f, 2f, ICON_CLOSE);
-        hit(0, 0, 68, 68, () -> { if (live) closeViewer(); else wakeControls(); });
+        if (live) hit(0, 0, 68, 68, this::closeViewer);
         if (lyrics != null || lyricsOn || lyricsFetch != FETCH_NONE) {
             // 1.0.14 (Pierre C. #843): the button names where a tap TAKES you. With lyrics up it reads COVER, so
             // "No lyrics" never sits next to a "LYRICS" button and the way back to the art is obvious.
-            String btn = lyricsOn ? "COVER" : "LYRICS";
+            // 1.0.20 (Q2, Michael + Pierre C.): COVER → ART; the view flips through booklet pages too, not only the cover
+            String btn = lyricsOn ? "ART" : "LYRICS";
             float bx = VB_LYRICS_X, bw = measure(btn, 14, hanken600) + 28;
             roundRect(c, bx, 20, bw, 34, 17, 0xA6000000); strokeRect(c, bx, 20, bw, 34, 17, 0x59FFFFFF, 1);
             drawCentered(c, btn, bx, 20, bw, 34, 14, hanken600, LIGHT);
-            hit(bx - 4, 6, bw + 8, 62, () -> { lyricsOn = !lyricsOn; lyrSeekAt = System.currentTimeMillis(); lyrBrowsing = false; lyrGlideAt = 0; lyricsChromeBack(lyrSeekAt); invalidate(); });
+            if (live) hit(bx - 4, 6, bw + 8, 62, () -> { lyricsOn = !lyricsOn; lyrSeekAt = System.currentTimeMillis(); lyrBrowsing = false; lyrGlideAt = 0; lyricsChromeBack(lyrSeekAt); invalidate(); });
             // 1.0.18-beta.2 (Pierre C. / Michael, "this track only"): fetched lyrics can be saved as an .lrc in Download
             // 1.0.18-beta.5 (Michael 2026-12-03: "always show the Save lyrics, it's odd to disappear and clunky"): it stays
             // up next to COVER whenever the shown lyrics can be saved; one tap saves. (beta.2-4 faded it like the seek bar.)
@@ -2651,17 +2669,17 @@ public final class ScreenView extends View {
                 float sx = bx + bw + 10, sw = measure(sv, 14, hanken600) + 28;
                 roundRect(c, sx, 20, sw, 34, 17, 0xA6000000); strokeRect(c, sx, 20, sw, 34, 17, 0x59FFFFFF, 1);
                 drawCentered(c, sv, sx, 20, sw, 34, 14, hanken600, LIGHT);
-                hit(sx, 6, sw + 4, 62, () -> actions.saveLyrics());
+                if (live) hit(sx, 6, sw + 4, 62, () -> actions.saveLyrics());
             }
         }
         // 1.0.20 (A1, Michael 12/08: "the approach is right"): FIT becomes one ZOOM button, always there over a picture
         // (not under lyrics, where zoom doesn't work). Expand arrows = 2x on the centre; shrink arrows while zoomed =
-        // back to the whole picture. Pinch and double tap still work. Acts on the first tap, dimmed or not.
+        // back to the whole picture. Pinch and double tap still work.
         if (picture && !lyricsShown && canZoom()) {
             float zx = vw - 54;
             roundRect(c, zx, 20, 34, 34, 17, 0xA6000000); strokeRect(c, zx, 20, 34, 34, 17, 0x59FFFFFF, 1);
             drawIcon(c, zx + 9, 29, 1f, 1.8f, zoom.zoomed() ? ICON_SHRINK : ICON_EXPAND);
-            hit(vw - 90, 0, 84, 90, () -> {
+            if (live) hit(vw - 90, 0, 84, 90, () -> {
                 long now = System.currentTimeMillis();
                 btnWakeAt = now;
                 if (zoom.zoomed()) {

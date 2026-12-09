@@ -6,7 +6,7 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-/** 1.0.20-beta.1 A1/A2: the ZOOM button and a tap that shows the controls instead of closing. */
+/** 1.0.20 A1/A2 (+ beta.2 Q3): the ZOOM button, a tap that shows the controls instead of closing, buttons that hide. */
 public class Fixes120ZoomTest {
 
     private static final float[] F = {100, 12, 800, 408};   // a fitted picture
@@ -31,23 +31,30 @@ public class Fixes120ZoomTest {
         assertEquals(F[0], z.shown(F)[0], 1e-4f);
     }
 
-    // A2: buttons dim when left alone, come up on a tap, and the ✕ only closes when they are up
+    // A2 + Q3: left alone the buttons fade right out, a tap brings them up, and only showing buttons take taps
     @Test public void neverWokenButtonsFollowTheChrome() {
         long never = Long.MAX_VALUE / 2;
         assertEquals(1f, ViewerChrome.buttonsAlpha(1f, never), 1e-4f);
-        assertEquals(ViewerChrome.BUTTON_DIM, ViewerChrome.buttonsAlpha(0f, never), 1e-4f);
+        assertEquals(0f, ViewerChrome.buttonsAlpha(0f, never), 1e-4f);   // Q3: gone, not dimmed
     }
 
-    @Test public void aTapWakesTheButtonsThenTheyDimAgain() {
+    @Test public void aTapWakesTheButtonsThenTheyGoAgain() {
         assertEquals(1f, ViewerChrome.buttonsAlpha(0f, 0), 1e-4f);
         assertEquals(1f, ViewerChrome.buttonsAlpha(0f, ViewerChrome.BAR_SHOW_MS - 1), 1e-4f);
-        assertEquals(ViewerChrome.BUTTON_DIM,
-            ViewerChrome.buttonsAlpha(0f, ViewerChrome.BAR_SHOW_MS + ViewerChrome.FADE_MS), 1e-4f);
+        float mid = ViewerChrome.buttonsAlpha(0f, ViewerChrome.BAR_SHOW_MS + ViewerChrome.FADE_MS / 2);
+        assertTrue(mid > 0f && mid < 1f);
+        assertEquals(0f, ViewerChrome.buttonsAlpha(0f, ViewerChrome.BAR_SHOW_MS + ViewerChrome.FADE_MS), 1e-4f);
     }
 
-    @Test public void dimmedCloseDoesNotClose() {
+    @Test public void onlyShowingButtonsTakeTaps() {
+        assertFalse(ViewerChrome.live(0f));
         assertFalse(ViewerChrome.live(ViewerChrome.BUTTON_DIM));
         assertTrue(ViewerChrome.live(1f));
+    }
+
+    // the lyrics seek bar keeps its 1.0.19 behaviour: it dims, never gone
+    @Test public void lyricsBarStillOnlyDims() {
+        assertEquals(ViewerChrome.BUTTON_DIM, ViewerChrome.barAlpha(ViewerChrome.BAR_SHOW_MS + ViewerChrome.FADE_MS), 1e-4f);
     }
 
     // the touch areas from the design page: ✕ (0..74) and LYRICS (from 80) never overlap
