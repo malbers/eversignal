@@ -334,6 +334,8 @@ public final class ScreenView extends View {
     private final float[] scroll = new float[PAGES.length];
     private float maxScroll = 0;
     private float downX, downY, downScroll;
+    /** 1.0.20-beta.3-2 (B4, Jos V.): a move or lift counts only after its own touch-down. */
+    private final SwipeGate gate = new SwipeGate();
     private boolean dragging;
 
     public ScreenView(Context ctx, Actions actions) {
@@ -1265,6 +1267,7 @@ public final class ScreenView extends View {
         if (t.badgeNote != null && !t.badgeNote.isEmpty() && !lines.isEmpty() && !lines.contains(t.badgeNote)) lines.add(1, t.badgeNote);
         lines.add(TAP_TO_CLOSE);
         info = lines.toArray(new String[0]);
+        infoScroll = 0;
         infoOk = false;
         infoUntil = Long.MAX_VALUE;     // 1.0.16-beta.6 (Pierre C.): stays until tapped, no timer
         invalidate();
@@ -1272,6 +1275,22 @@ public final class ScreenView extends View {
 
     /** Passthrough warning lines in the badge panel. */
     private static final int WARN_RED = 0xFFFF6B5B;
+
+    /** 1.0.20-beta.3-2 (B3): how far the badge panel's text scrolls; 0 when it fits. */
+    private float infoScroll, infoMax, downInfoScroll;
+    private boolean infoDragged;
+
+    static float infoScrollMax(float full, float shown) { return Math.max(0, full - shown); }
+
+    static float clampScroll(float v, float max) { return Math.max(0, Math.min(max, v)); }
+
+    /** Remote Up/Down on an open panel that scrolls: true when it moved (or is at its end), so the key is used here. */
+    public boolean infoScrollStep(int dir) {
+        if (info == null || infoMax <= 0) return false;
+        infoScroll = clampScroll(infoScroll + dir * 3 * 28, infoMax);
+        invalidate();
+        return true;
+    }
 
     private void drawInfo(Canvas c) {
         float w = 820, lh = 28, maxW = w - 48;
@@ -1281,20 +1300,49 @@ public final class ScreenView extends View {
         int shown = infoOk && info.length > 1 && TAP_TO_CLOSE.equals(info[info.length - 1]) ? info.length - 1 : info.length;
         for (int i = 0; i < shown; i++) {
             boolean head = i == 0, last = !infoOk && i == info.length - 1, warn = BadgeInfo.WARN.equals(info[i]);
+            boolean why = BadgeInfo.isWhy(info[i]);   // 1.0.20-beta.3-2 (B1): the reason line, amber like the badge
             float size = head ? 19 : 17;
-            Typeface tf = head || warn ? hanken600 : hanken400;
-            int col = warn ? WARN_RED : last ? 0x99FFFFFF : head ? Color.WHITE : 0xD9FFFFFF;
+            Typeface tf = head || warn || why ? hanken600 : hanken400;
+            int col = warn ? WARN_RED : why ? AMBER : last ? 0x99FFFFFF : head ? Color.WHITE : 0xD9FFFFFF;
             for (String r : wrap(info[i], size, tf, maxW)) rows.add(new Object[]{r, size, tf, col});
         }
         float okH = infoOk ? 58 : 0;
-        float h = 30 + rows.size() * lh + okH, x = (vw - w) / 2f, y = Math.max(8, (480 - h) / 2f);
+        // 1.0.20-beta.3-2 (B3, Michael: "add scrolling in case it grows, but so you can see things"): a panel taller than
+        // the screen keeps to the screen and its text scrolls (drag, wheel, remote Up/Down); a fade and a thin bar show
+        // there is more. A panel that fits looks and behaves exactly as before.
+        float full = 30 + rows.size() * lh + okH, h = Math.min(full, 480 - 16);
+        infoMax = infoScrollMax(full, h);
+        infoScroll = clampScroll(infoScroll, infoMax);
+        float x = (vw - w) / 2f, y = Math.max(8, (480 - h) / 2f);
         p.reset(); p.setColor(0xB3000000);
         c.drawRect(X(0), Y(0), X(vw), Y(480), p);
         roundRect(c, x, y, w, h, 14, 0xFF1B1A19);
         strokeRect(c, x + 0.5f, y + 0.5f, w - 1, h - 1, 14, 0x24FFFFFF, 1);
+        float textTop = y + 6, textBottom = y + h - okH - (infoMax > 0 ? 6 : 0);
+        c.save();
+        if (infoMax > 0) c.clipRect(X(x), Y(textTop), X(x + w), Y(textBottom));
         for (int i = 0; i < rows.size(); i++) {
             Object[] r = rows.get(i);
-            fitText(c, (String) r[0], x + 24, y + 32 + i * lh, (Float) r[1], (Typeface) r[2], (Integer) r[3], maxW);
+            float base = y + 32 + i * lh - infoScroll;
+            if (infoMax > 0 && (base < textTop || base - lh > textBottom)) continue;
+            fitText(c, (String) r[0], x + 24, base, (Float) r[1], (Typeface) r[2], (Integer) r[3], maxW);
+        }
+        c.restore();
+        if (infoMax > 0) {
+            p.reset();
+            if (infoScroll < infoMax) {   // more below: the text fades into the panel
+                p.setShader(new android.graphics.LinearGradient(0, Y(textBottom - 40), 0, Y(textBottom), 0x001B1A19, 0xFF1B1A19, android.graphics.Shader.TileMode.CLAMP));
+                c.drawRect(X(x + 1), Y(textBottom - 40), X(x + w - 1), Y(textBottom), p);
+            }
+            if (infoScroll > 0) {   // more above
+                p.setShader(new android.graphics.LinearGradient(0, Y(textTop), 0, Y(textTop + 30), 0xFF1B1A19, 0x001B1A19, android.graphics.Shader.TileMode.CLAMP));
+                c.drawRect(X(x + 1), Y(textTop), X(x + w - 1), Y(textTop + 30), p);
+            }
+            p.setShader(null);
+            float trackTop = textTop + 8, trackH = textBottom - textTop - 16, thumbH = Math.max(30, trackH * h / full);
+            float thumbY = trackTop + (trackH - thumbH) * (infoScroll / infoMax);
+            roundRect(c, x + w - 12, trackTop, 4, trackH, 2, 0x1FFFFFFF);
+            roundRect(c, x + w - 12, thumbY, 4, thumbH, 2, 0x8CFFFFFF);
         }
         if (infoOk) {   // tapping anywhere still closes it; the button says so
             float bw = 120, bh = 40, bx = x + w - 24 - bw, by = y + h - 18 - bh;
@@ -2201,6 +2249,7 @@ public final class ScreenView extends View {
         String[] l = java.util.Arrays.copyOf(lines, lines.length + 1);
         l[lines.length] = TAP_TO_CLOSE;
         info = l;
+        infoScroll = 0;
         infoOk = false;
         infoUntil = Long.MAX_VALUE;
         invalidate();
@@ -4068,12 +4117,23 @@ public final class ScreenView extends View {
         if (viewer != null && e.getPointerCount() > 1) { zGesture = true; return true; }
         switch (e.getAction()) {
             case MotionEvent.ACTION_DOWN:
+                gate.down();
+                downInfoScroll = infoScroll; infoDragged = false;
                 downX = e.getX(); downY = e.getY(); downScroll = notes != null ? notesScroll : scroll[page]; dragging = false;
                 lyrDownMid = lyrBrowsing ? lyrViewY : lyrViewMid; lyrDragging = false;
                 zGesture = false; zPanning = false; zLastX = e.getX(); zLastY = e.getY();
                 return true;
             case MotionEvent.ACTION_MOVE: {
+                if (!gate.moving()) return true;   // B4: no touch-down seen, so downX/downY belong to an older touch
                 float dx = e.getX() - downX, dy = e.getY() - downY;
+                if (info != null) {   // B3: a drag scrolls a tall badge panel; nothing behind it moves
+                    if (infoMax > 0 && (infoDragged || Math.abs(dy) > 8 * s)) {
+                        infoDragged = true;
+                        infoScroll = clampScroll(downInfoScroll - dy / s, infoMax);
+                        invalidate();
+                    }
+                    return true;
+                }
                 if (viewer != null) {
                     if (info != null) return true;   // 1.0.18-beta.3: no lyric scrolling behind a dialog
                     if (zGesture) return true;
@@ -4108,6 +4168,8 @@ public final class ScreenView extends View {
                 return true;
             }
             case MotionEvent.ACTION_UP: {
+                if (!gate.up()) return true;   // B4: a lift without its touch-down: never a swipe or a tap
+                if (info != null && infoDragged) { infoDragged = false; return true; }   // B3: a scroll, not a close
                 float dx = e.getX() - downX, dy = e.getY() - downY;
                 tapX = e.getX();
                 if (viewer != null && info != null && System.currentTimeMillis() < infoUntil) {   // 1.0.18-beta.3 (B1)
@@ -4175,6 +4237,10 @@ public final class ScreenView extends View {
                 }
                 return true;
             }
+            case MotionEvent.ACTION_CANCEL:   // B4: Android took the touch away; nothing about it counts
+                gate.cancel();
+                dragging = false; lyrDragging = false; zGesture = false; zPanning = false; infoDragged = false;
+                return true;
             default: return true;
         }
     }
@@ -4185,6 +4251,12 @@ public final class ScreenView extends View {
      * (Shift + wheel, or a trackpad swipe) changes page, like a swipe.
      */
     @Override public boolean onGenericMotionEvent(MotionEvent e) {
+        // 1.0.20-beta.3-2 (B3): the wheel scrolls a tall badge panel first
+        if (e.getAction() == MotionEvent.ACTION_SCROLL && info != null && infoMax > 0) {
+            float v = e.getAxisValue(MotionEvent.AXIS_VSCROLL);
+            if (v != 0) { infoScroll = clampScroll(infoScroll - v * WHEEL_STEP, infoMax); invalidate(); }
+            return true;
+        }
         // 1.0.16-beta.5 (Michael): with lyrics up, the vertical wheel reads ahead and never seeks. It must come before
         // the 1.0.12 viewer branch, which took every wheel event and flipped the hidden pictures under the lyrics.
         if (e.getAction() == MotionEvent.ACTION_SCROLL && lyricsScrollable()) {

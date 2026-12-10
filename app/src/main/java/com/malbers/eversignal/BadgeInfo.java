@@ -10,6 +10,11 @@ import java.util.List;
  * Wording matches the README's "What the badge means".
  */
 final class BadgeInfo {
+    /** 1.0.20-beta.3-2 (B1): the reason line under the title starts with this, and the panel draws it in amber. */
+    static final String WHY = "Why: ";
+
+    static boolean isWhy(String line) { return line != null && line.startsWith(WHY); }
+
     private BadgeInfo() {}
 
     /** 1.0.11, from the Eversolo's own EQ screen. */
@@ -69,14 +74,15 @@ final class BadgeInfo {
                 break;
             case DSD_TO_PCM:
                 l.add("DSD → PCM: the DSD file is converted to PCM on the way out.");
-                if (note != null) l.add(note);
-                // 1.0.20-beta.3 (D1, Pierre C.): why, only when the player reports it (Track.pcmWhy)
+                // 1.0.20-beta.3 (D1, Pierre C.): why, only when the player reports it (Track.pcmWhy). beta.3-2 (B1,
+                // Michael: "IT really isn't clear there"): right under the title, drawn in amber (isWhy)
                 if (t.pcmWhy == Track.PcmWhy.NOT_CONNECTED)
-                    l.add("Why: nothing is answering on HDMI right now (the device is off or in standby, or the cable is out), so the Eversolo sends PCM.");
+                    l.add(WHY + "nothing is answering on HDMI right now (the device is off or in standby, or the cable is out), so the Eversolo sends PCM.");
                 else if (t.pcmWhy == Track.PcmWhy.NO_DSD)
-                    l.add("Why: the HDMI device reports it takes " + (t.pcmFormats == null ? "PCM" : t.pcmFormats) + ", no DSD, so the Eversolo sends PCM.");
+                    l.add(WHY + "the HDMI device reports it takes " + (t.pcmFormats == null ? "PCM" : t.pcmFormats) + ", no DSD, so the Eversolo sends PCM.");
                 else if (t.pcmWhy == Track.PcmWhy.SETTING_PCM)
-                    l.add("Why: this output's DSD audio setting is PCM, so the Eversolo converts DSD on purpose.");
+                    l.add(WHY + "this output's DSD audio setting is PCM, so the Eversolo converts DSD on purpose.");
+                if (note != null) l.add(note);
                 l.add("To keep it DSD:");
                 if (t.pcmWhy == Track.PcmWhy.NOT_CONNECTED) l.add("•  Turn the HDMI device on before you play, if it takes DSD");
                 l.add("•  Set this output's DSD mode to Native, if what it feeds takes DSD");
@@ -144,7 +150,7 @@ final class BadgeInfo {
         }
         l.add("Not checked: output bit depth (not reported), and anything after");
         l.add("the player's output (the DAC or amp it feeds).");
-        l.add("Tap anywhere to close.");
+        // beta.3-2 (B2, Michael: two "Tap anywhere to close"): ScreenView.showInfo adds that line itself
         return l;
     }
 

@@ -163,6 +163,61 @@ public class Fixes120b3Test {
         org.junit.Assert.assertFalse(all, all.contains("Why:"));
     }
 
+    // ---------------------------------------------------------------- beta.3-2 device-test queue (Michael, 12/10)
+
+    private static Track dsdToPcmOverHdmi(Track.PcmWhy why) {
+        Track t = new Track();
+        t.ownPlayer = true; t.dsd = true; t.rateHz = 2822400.0; t.outCodec = "PCM"; t.outRateHz = 44100.0;
+        t.ifaceRaw = "HDMI"; t.volumeOk = true; t.volume = "0dB";
+        t.computeBadge(true);
+        t.pcmWhy = why;
+        return t;
+    }
+
+    // B1 (Michael: "IT really isn't clear there"): the Why line sits right under the title, marked so it draws in amber
+    @Test public void whyLineIsSecondAndMarked() {
+        for (Track.PcmWhy w : new Track.PcmWhy[]{Track.PcmWhy.NOT_CONNECTED, Track.PcmWhy.NO_DSD, Track.PcmWhy.SETTING_PCM}) {
+            java.util.List<String> l = BadgeInfo.lines(dsdToPcmOverHdmi(w));
+            assertTrue(w + ": " + l.get(1), l.get(1).startsWith(BadgeInfo.WHY));
+            assertTrue(BadgeInfo.isWhy(l.get(1)));
+        }
+        org.junit.Assert.assertFalse(BadgeInfo.isWhy("DSD64 in → PCM 44.1k out"));
+    }
+
+    // B2 (Michael: two "Tap anywhere to close"): the view adds the line, so BadgeInfo never does
+    @Test public void badgePanelHasNoCloseLineOfItsOwn() {
+        for (Track.PcmWhy w : Track.PcmWhy.values()) {
+            for (String s : BadgeInfo.lines(dsdToPcmOverHdmi(w))) org.junit.Assert.assertNotEquals(ScreenView.TAP_TO_CLOSE, s);
+        }
+        Track t = new Track();   // any other badge: no verdict yet
+        for (String s : BadgeInfo.lines(t)) org.junit.Assert.assertNotEquals(ScreenView.TAP_TO_CLOSE, s);
+    }
+
+    // B3 (Michael: "add scrolling in case it grows, but so you can see things"): a panel taller than the screen scrolls
+    @Test public void tallPanelScrollsShortOneDoesNot() {
+        assertEquals(0f, ScreenView.infoScrollMax(300, 464), 0.001);
+        assertEquals(136f, ScreenView.infoScrollMax(600, 464), 0.001);
+        assertEquals(0f, ScreenView.clampScroll(-20, 136), 0.001);
+        assertEquals(136f, ScreenView.clampScroll(500, 136), 0.001);
+        assertEquals(50f, ScreenView.clampScroll(50, 136), 0.001);
+    }
+
+    // B4 (Jos V., A10: a swipe went the opposite way): a swipe whose touch-down never arrived is ignored, and a
+    // cancelled touch starts over
+    @Test public void swipeWithoutItsDownIsIgnored() {
+        SwipeGate g = new SwipeGate();
+        org.junit.Assert.assertFalse(g.up());   // up with no down: ignore
+        g.down();
+        assertTrue(g.moving());
+        assertTrue(g.up());
+        org.junit.Assert.assertFalse(g.up());   // the same down never counts twice
+        org.junit.Assert.assertFalse(g.moving());
+        g.down();
+        g.cancel();
+        org.junit.Assert.assertFalse(g.moving());
+        org.junit.Assert.assertFalse(g.up());
+    }
+
     // ---------------------------------------------------------------- Q5 hang watchdog (Jos V.'s A10 Detail hang)
 
     // the main thread answers in time: never stuck, one ping out at a time
