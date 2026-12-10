@@ -659,6 +659,20 @@ public final class Track {
         return ifaceRaw != null && ifaceRaw.toUpperCase(Locale.US).matches("USB|IIS|I2S|SPDIF|OPT|COAX|HDMI");
     }
 
+    /**
+     * 1.0.20-beta.2 (Rich P., A8 Gen 2): on the DMP-A8 family and the A10 the player's DSP (PEQ, filters, loudness,
+     * delay) serves the analog XLR/RCA outputs and its EQ only the digital outputs (A8 Gen 2 manual p.31-32; same DSP
+     * lines in the A8, A8 Master Gen 2 and A10 manuals). So on those models, on XLR/RCA, the button is DSP.
+     */
+    boolean dspButton() {
+        return analogVolumeModel(model) && !digitalPort();
+    }
+
+    /** 1.0.20-beta.2 (Jos V., A10): the player's own model in on-screen text, never a hardcoded "DMP-A6". */
+    static String playerName(String model) {
+        return model == null || model.trim().isEmpty() ? "player" : model.trim();
+    }
+
     /** 1.0.18: every DMP-A8 (Gen 1, Gen 2, Master Gen 2) and the DMP-A10. Not the A6 family, T8/T10 or Play. */
     static boolean analogVolumeModel(String model) {
         return model != null && model.toUpperCase(Locale.US).matches("(?s).*\\bA(8|10)\\b.*");

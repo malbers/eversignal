@@ -87,11 +87,13 @@ public final class ScreenView extends View {
     private final java.util.WeakHashMap<Bitmap, Integer> frameColours = new java.util.WeakHashMap<>();
 
     private int lyricHue;   // 1.0.14: the lyrics background colour, taken once per album from its art (0 = not yet)
+    // 1.0.20-beta.2 (Pierre C. "2b/c", design 2c): a blurred, dimmed copy of the cover behind the lyrics, made once per album
+    private Bitmap lyrBlur, lyrBlurSrc;
 
     public void openViewer(ArtShow a) {
         if (viewer != null) viewer.close();
         viewer = a; vIdx = 0;
-        lyricHue = 0; btnWakeAt = 0;
+        lyricHue = 0; btnWakeAt = 0; lyrBlur = null; lyrBlurSrc = null;
         vPromo = false; amcaInstalled = actions.coverAppInstalled();   // 1.0.20 (More art card)
         zoom.reset(); zDetail.clear();
         long now = System.currentTimeMillis();
@@ -539,7 +541,8 @@ public final class ScreenView extends View {
         x -= 10 + VU_W;
         drawVu(c, x, NAV_Y, VU_W);
         x -= 10 + EQ_W;
-        drawEq(c, x, NAV_Y, EQ_W, t.eq);
+        boolean dspBtn = t.dspButton();   // 1.0.20-beta.2: A8 family + A10 on XLR/RCA -> DSP, lit by dspActive
+        drawEq(c, x, NAV_Y, EQ_W, dspBtn ? t.dsp : t.eq, dspBtn ? "DSP" : "EQ");
         if (t.volume != null) {
             float volW = measure(t.volume, 20, mono500);
             // 1.0.18-beta.3 (B5, Michael): the lock always shows; amber + closed = Passthrough on, grey + open = off
@@ -2615,20 +2618,30 @@ public final class ScreenView extends View {
                 // 1.0.14 (Michael 2026-11-25, after Pierre C. found the blurred art busy): no picture at all behind
                 // lyrics, just a gradient in the album's own hue (the frame colour: its most saturated colours weigh
                 // most), lighter at the top and near-black at the bottom. Taken once per album, never changes.
-                if (lyricHue == 0 && b != null) lyricHue = frameColour(b);
-                RectF area = new RectF(X(0), Y(0), X(vw), Y(bottom + 4));
-                p.reset(); p.setAntiAlias(true);
-                p.setShader(new android.graphics.LinearGradient(0, area.top, 0, area.bottom,
-                    lyricGradient(lyricHue), new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
-                c.drawRect(area, p);
-                p.setShader(null);
-                if (lyrics != null) { drawLyrics(c, sn, top + 40, bottom - 24); drawLyricsBar(c, sn, bottom - 12, now); }
+                // 1.0.20-beta.2 (Pierre C. 12/08 "2b/c" + 12/10 "ambiance cimetière"; design 2c): the cover is back
+                // behind the lyrics, but heavily blurred and dimmed in a soft round medallion, so the text stays
+                // readable (the 1.0.14 objection was a sharp, busy picture). No art = the 1.0.14 album-hue gradient.
+                Bitmap cover = viewer.get(0) != null ? viewer.get(0) : b;
+                if (cover != null) drawLyricsBackdrop(c, cover, bottom + 4);
+                else {
+                    if (lyricHue == 0 && b != null) lyricHue = frameColour(b);
+                    RectF area = new RectF(X(0), Y(0), X(vw), Y(bottom + 4));
+                    p.reset(); p.setAntiAlias(true);
+                    p.setShader(new android.graphics.LinearGradient(0, area.top, 0, area.bottom,
+                        lyricGradient(lyricHue), new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+                    c.drawRect(area, p);
+                    p.setShader(null);
+                }
+                // 1.0.20-beta.2 (design 2c): the header (cover thumbnail, title, artist, time); lyrics start below it
+                float lyrTop = Math.max(top + 40, drawLyricsHeader(c, sn, cover));
+                if (lyrics != null) { drawLyrics(c, sn, lyrTop, bottom - 24); drawLyricsBar(c, sn, bottom - 12, now); }
                 else if (b != null) {
                     // 1.0.20 (A4, Pierre C. 12/08 "empty screen" + Michael's Q-B): no lyrics, so the cover fills the
                     // view, as big as fits, with a small "No lyrics" note (and the LRCLIB pill) under it.
-                    float nb = bottom - 52, aw = r - l, ah = nb - top;
+                    // 1.0.20-beta.2 (design 2c, frame C): under the header, at most 296, so it never runs into it
+                    float nb = bottom - 52, aw = r - l, ah = Math.min(296, nb - lyrTop);
                     float sc = Math.min(aw / b.getWidth(), ah / b.getHeight());
-                    float w = b.getWidth() * sc, h = b.getHeight() * sc, x = l + (aw - w) / 2, y = top + (ah - h) / 2;
+                    float w = b.getWidth() * sc, h = b.getHeight() * sc, x = l + (aw - w) / 2, y = lyrTop + (nb - lyrTop - h) / 2;
                     if (frame) {
                         float bw = Math.max(3f, Math.min(w, h) * 0.012f);
                         roundRect(c, x - bw, y - bw, w + 2 * bw, h + 2 * bw, 2, frameColour(b));
@@ -2756,8 +2769,9 @@ public final class ScreenView extends View {
     /** ✕ top left, LYRICS / ART and SAVE LYRICS after it, ZOOM top right. Faded by the caller; tappable while live. */
     private void drawViewerButtons(Canvas c, boolean lyricsShown, boolean picture, boolean live) {
         // 1.0.20 (A2): close. Only while the buttons show (Q3: left alone they are gone; a tap brings them back)
-        roundRect(c, 20, 20, 34, 34, 17, 0xA6000000); strokeRect(c, 20, 20, 34, 34, 17, 0x59FFFFFF, 1);
-        drawIcon(c, 30, 30, 1f, 2f, ICON_CLOSE);
+        // 1.0.20-beta.2 (Pierre C. 12/10, big fingers over the mirror): 40 drawn (was 34); they fade when left alone
+        roundRect(c, 18, 18, 40, 40, 20, 0xA6000000); strokeRect(c, 18, 18, 40, 40, 20, 0x59FFFFFF, 1);
+        drawIcon(c, 31, 31, 1f, 2f, ICON_CLOSE);
         if (live) hit(0, 0, 68, 68, this::closeViewer);
         if (!vPromo && (lyrics != null || lyricsOn || lyricsFetch != FETCH_NONE)) {   // 1.0.20: not over the card
             // 1.0.14 (Pierre C. #843): the button names where a tap TAKES you. With lyrics up it reads COVER, so
@@ -2765,8 +2779,8 @@ public final class ScreenView extends View {
             // 1.0.20 (Q2, Michael + Pierre C.): COVER → ART; the view flips through booklet pages too, not only the cover
             String btn = lyricsOn ? "ART" : "LYRICS";
             float bx = VB_LYRICS_X, bw = measure(btn, 14, hanken600) + 28;
-            roundRect(c, bx, 20, bw, 34, 17, 0xA6000000); strokeRect(c, bx, 20, bw, 34, 17, 0x59FFFFFF, 1);
-            drawCentered(c, btn, bx, 20, bw, 34, 14, hanken600, LIGHT);
+            roundRect(c, bx, 18, bw, 40, 20, 0xA6000000); strokeRect(c, bx, 18, bw, 40, 20, 0x59FFFFFF, 1);
+            drawCentered(c, btn, bx, 18, bw, 40, 15, hanken600, LIGHT);
             if (live) hit(bx - 4, 6, bw + 8, 62, () -> { lyricsOn = !lyricsOn; lyrSeekAt = System.currentTimeMillis(); lyrBrowsing = false; lyrGlideAt = 0; lyricsChromeBack(lyrSeekAt); invalidate(); });
             // 1.0.18-beta.2 (Pierre C. / Michael, "this track only"): fetched lyrics can be saved as an .lrc in Download
             // 1.0.18-beta.5 (Michael 2026-12-03: "always show the Save lyrics, it's odd to disappear and clunky"): it stays
@@ -2774,8 +2788,8 @@ public final class ScreenView extends View {
             if (lyricsShown && lyrics != null && lyricsSavable) {
                 String sv = "SAVE LYRICS";
                 float sx = bx + bw + 10, sw = measure(sv, 14, hanken600) + 28;
-                roundRect(c, sx, 20, sw, 34, 17, 0xA6000000); strokeRect(c, sx, 20, sw, 34, 17, 0x59FFFFFF, 1);
-                drawCentered(c, sv, sx, 20, sw, 34, 14, hanken600, LIGHT);
+                roundRect(c, sx, 18, sw, 40, 20, 0xA6000000); strokeRect(c, sx, 18, sw, 40, 20, 0x59FFFFFF, 1);
+                drawCentered(c, sv, sx, 18, sw, 40, 15, hanken600, LIGHT);
                 if (live) hit(sx, 6, sw + 4, 62, () -> actions.saveLyrics());
             }
         }
@@ -2783,10 +2797,12 @@ public final class ScreenView extends View {
         // (not under lyrics, where zoom doesn't work). Expand arrows = 2x on the centre; shrink arrows while zoomed =
         // back to the whole picture. Pinch and double tap still work.
         if (picture && !lyricsShown && canZoom()) {
-            float zx = vw - 54;
-            roundRect(c, zx, 20, 34, 34, 17, 0xA6000000); strokeRect(c, zx, 20, 34, 34, 17, 0x59FFFFFF, 1);
-            drawIcon(c, zx + 9, 29, 1f, 1.8f, zoom.zoomed() ? ICON_SHRINK : ICON_EXPAND);
-            if (live) hit(vw - 90, 0, 84, 90, () -> {
+            // 1.0.20-beta.2 (Pierre C. 12/10): 26 further from the right edge, away from the Eversolo's own spinning
+            // now-playing disc at the top of its sidebar, which sits right next to this corner; 40 drawn (was 34)
+            float zx = vw - 80;
+            roundRect(c, zx, 18, 40, 40, 20, 0xA6000000); strokeRect(c, zx, 18, 40, 40, 20, 0x59FFFFFF, 1);
+            drawIcon(c, zx + 12, 30, 1f, 1.8f, zoom.zoomed() ? ICON_SHRINK : ICON_EXPAND);
+            if (live) hit(vw - 116, 0, 84, 90, () -> {
                 long now = System.currentTimeMillis();
                 btnWakeAt = now;
                 if (zoom.zoomed()) {
@@ -2820,6 +2836,85 @@ public final class ScreenView extends View {
     }
 
     /** 1.0.20 (A3): the cover view has a seek bar when the track can be skipped through. */
+    // 1.0.20-beta.2, design 2c: base colour, medallion size and dimming behind the lyrics
+    static final int LYR_BASE = 0xFF16181B;
+    static final float LYR_MEDALLION = 620, LYR_DIM = 0.45f;
+
+    /** The 2c backdrop: dark base, then the cover blurred and dimmed in a round medallion that fades into the base. */
+    private void drawLyricsBackdrop(Canvas c, Bitmap cover, float bottom) {
+        p.reset(); p.setColor(LYR_BASE);
+        c.drawRect(X(0), Y(0), X(vw), Y(bottom), p);
+        if (lyrBlur == null || lyrBlurSrc != cover) {
+            // cheap, strong blur: shrink to a few pixels, then let bilinear filtering spread them when drawn large
+            Bitmap tiny = Bitmap.createScaledBitmap(cover, 12, 12, true);
+            lyrBlur = Bitmap.createScaledBitmap(tiny, 48, 48, true);
+            lyrBlurSrc = cover;
+        }
+        float d = LYR_MEDALLION, cx = vw / 2f, cy = bottom / 2f;
+        RectF r = new RectF(X(cx - d / 2), Y(cy - d / 2), X(cx + d / 2), Y(cy + d / 2));
+        p.reset(); p.setAntiAlias(true); p.setFilterBitmap(true);
+        android.graphics.ColorMatrix m = new android.graphics.ColorMatrix();
+        m.setScale(LYR_DIM, LYR_DIM, LYR_DIM, 1f);
+        p.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));
+        c.drawBitmap(lyrBlur, null, r, p);
+        p.setColorFilter(null);
+        // radial fade: clear in the middle, the base colour at the rim, so the square never shows
+        p.setShader(new RadialGradient(r.centerX(), r.centerY(), r.width() / 2,
+            new int[]{LYR_BASE & 0x00FFFFFF, LYR_BASE & 0x00FFFFFF, LYR_BASE}, new float[]{0f, 0.35f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRect(r, p);
+        p.setShader(null);
+    }
+
+    /**
+     * 1.0.20-beta.2 (Pierre C. "2b/c", Michael 12/10 picked H1 "and then I can visually inspect", "build it such that
+     * we can move if needed"): where the lyrics header (small cover, title, artist, time) sits. One switch:
+     * HEADER_RIGHT = H1, top right, opposite the ✕ / ART / SAVE LYRICS buttons; HEADER_ROW = H3, its own row under them.
+     * (H2, top left as in the 2c render, would also move the buttons, so it is not a switch here.)
+     */
+    static final int HEADER_RIGHT = 1, HEADER_ROW = 3;
+    static int lyrHeader = HEADER_RIGHT;
+    static final float LYR_THUMB = 56;
+
+    /** Draws the header; returns the y the lyrics may start at, so they never run under it. */
+    private float drawLyricsHeader(Canvas c, Poller.Snapshot sn, Bitmap cover) {
+        Track t = sn.track;
+        String title = t.title == null || t.title.isEmpty() ? "Unknown track" : t.title;
+        String time = t.durationMs > 0 ? mss(position(sn)) + " / " + mss(t.durationMs) : mss(position(sn));
+        String artist = t.artist == null ? "" : t.artist;
+        float tw, aw = measure(artist, 15, hanken500), mw = measure(time, 14, mono500);
+        boolean right = lyrHeader == HEADER_RIGHT;
+        float thumbX = right ? vw - 16 - LYR_THUMB : 20, thumbY = right ? 20 : 70;
+        float maxW = right ? vw - 16 - LYR_THUMB - 14 - 320 : vw - 120;   // right: clear of ✕ + ART + SAVE LYRICS
+        if (cover != null) {
+            p.reset(); p.setAntiAlias(true); p.setFilterBitmap(true);
+            c.drawBitmap(cover, null, new RectF(X(thumbX), Y(thumbY), X(thumbX + LYR_THUMB), Y(thumbY + LYR_THUMB)), p);
+            strokeRect(c, thumbX, thumbY, LYR_THUMB, LYR_THUMB, 4, 0x33FFFFFF, 1);
+        }
+        float textEdge = right ? thumbX - 14 : thumbX + LYR_THUMB + 14;
+        tw = Math.min(maxW, measure(title, 20, hanken600));
+        float line2 = Math.min(maxW, aw + (aw > 0 ? 10 : 0) + mw);
+        float tx = right ? textEdge - tw : textEdge, lx = right ? textEdge - line2 : textEdge;
+        text(c, title, tx, thumbY + 22, 20, hanken600, LIGHT, maxW);
+        float artistW = Math.max(0, line2 - mw - (aw > 0 ? 10 : 0));
+        if (aw > 0) text(c, artist, lx, thumbY + 47, 15, hanken500, 0xB3FFFFFF, artistW);
+        text(c, time, lx + line2 - mw, thumbY + 47, 14, mono500, 0x99FFFFFF, mw + 2);
+        return thumbY + LYR_THUMB + 14;
+    }
+
+    /** 1.0.20-beta.2 (Pierre C., design 2c): ticks every whole minute; every 5 minutes past half an hour. */
+    static int tickStepMinutes(long durationMs) {
+        return durationMs > 30 * 60_000L ? 5 : 1;
+    }
+
+    /** Minute ticks on a seek bar from x, w wide, centred on y. */
+    private void drawMinuteTicks(Canvas c, long durationMs, float x, float w, float y, float h, int colour) {
+        int step = tickStepMinutes(durationMs);
+        for (long m = step; m * 60_000L < durationMs; m += step) {
+            float fx = x + w * (m * 60_000L) / (float) durationMs;
+            roundRect(c, fx - 0.75f, y - h / 2, 1.5f, h, 0.75f, colour);
+        }
+    }
+
     private static boolean coverBar(Poller.Snapshot sn, boolean lyricsShown) {
         return !lyricsShown && sn != null && sn.track != null && sn.track.durationMs > 0 && sn.track.canSeek;
     }
@@ -2831,13 +2926,15 @@ public final class ScreenView extends View {
      */
     private void drawCoverBar(Canvas c, Poller.Snapshot sn, boolean live) {
         Track t = sn.track;
-        float x = 20, w = vw - 40, y = 400, bh = 6;
+        // 1.0.20-beta.2 (Pierre C. 12/10: "barre pas assez épaisse"): 10 thick (was 6), a taller touch strip, minute ticks
+        float x = 20, w = vw - 40, y = 398, bh = 10;
         float frac = Math.min(1f, position(sn) / (float) t.durationMs);
         roundRect(c, x, y, w, bh, bh / 2, 0x33FFFFFF);
         if (frac > 0) roundRect(c, x, y, w * frac, bh, bh / 2, 0xE6FFFFFF);
+        drawMinuteTicks(c, t.durationMs, x, w, y + bh / 2, bh + 6, 0x80FFFFFF);
         if (!live) return;
         final float left = X(x), width = w * s;
-        hit(x, y - 10, w, bh + 16, () -> {
+        hit(x, y - 16, w, bh + 28, () -> {
             wakeControls();   // a full interval of controls after a seek
             float f = Math.max(0f, Math.min(1f, (tapX - left) / width));
             seek(Math.round(f * t.durationMs));
@@ -3131,9 +3228,15 @@ public final class ScreenView extends View {
         // 1.0.19-beta.9 (Pierre C. / Michael): 8 thick (was 4), a 40-tall touch strip (was 24), and it only dims, so a
         // tap always seeks
         float bh = 8, by = y - 2;
-        float frac = Math.min(1f, position(sn) / (float) t.durationMs);
+        long posMs = position(sn);
+        float frac = Math.min(1f, posMs / (float) t.durationMs);
         roundRect(c, x, by, w, bh, bh / 2, alpha(0x33FFFFFF, a));
         if (frac > 0) roundRect(c, x, by, w * frac, bh, bh / 2, alpha(0xE6FFFFFF, a));
+        // 1.0.20-beta.2 (Pierre C. 12/08: "a tick every minute"; design 2c): minute ticks, and the times at both ends
+        drawMinuteTicks(c, t.durationMs, x, w, by + bh / 2, bh + 8, alpha(0x80FFFFFF, a));
+        text(c, mss(posMs), 16, by + bh / 2 + 5, 14, mono500, alpha(0x99FFFFFF, a), 52);
+        String end = mss(t.durationMs);
+        text(c, end, vw - 16 - measure(end, 14, mono500), by + bh / 2 + 5, 14, mono500, alpha(0x99FFFFFF, a), 52);
         if (a < 1f && a > ViewerChrome.BUTTON_DIM) vAnim = true;
         final float left = X(x), width = w * s;
         hit(x, by - 16, w, 40, () -> {
@@ -3273,11 +3376,11 @@ public final class ScreenView extends View {
     }
 
     /** 1.0.6: opens the Eversolo's own EQ app (on/off per output lives there). Lit like the "EQ active" badge when on. */
-    private void drawEq(Canvas c, float x, float y, float w, boolean active) {
+    private void drawEq(Canvas c, float x, float y, float w, boolean active, String label) {
         int col = badgeColor(Track.Badge.EQ_ACTIVE);
         if (active) roundRect(c, x, y, w, NAV_H, 10, (col & 0x00FFFFFF) | 0x26000000);   // same tint as the badge
         strokeRect(c, x + 0.75f, y + 0.75f, w - 1.5f, NAV_H - 1.5f, 10, active ? col : 0x59FFFFFF, 1.5f);
-        drawCentered(c, "EQ", x, y, w, NAV_H, 18, mono500, active ? col : Color.WHITE);
+        drawCentered(c, label, x, y, w, NAV_H, 18, mono500, active ? col : Color.WHITE);
         hit(x, y, w, NAV_H, actions::eq);
     }
 

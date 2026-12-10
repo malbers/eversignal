@@ -1197,7 +1197,8 @@ public class MainActivity extends Activity implements ScreenView.Actions {
      */
     @Override public void vu() {
         KeepOnTopService.suspended = true;   // the player's own VU screen is wanted; don't pull back over it
-        view.toast("Opening the DMP-A6 VU meter…");
+        Poller.Snapshot snap = last;   // 1.0.20-beta.2 (Jos V., A10): name the player actually in use
+        view.toast("Opening the " + Track.playerName(snap == null || snap.track == null ? null : snap.track.model) + " VU meter…");
         // 1.0.12: at most two presses, each followed by up to 3 s of waiting for isVuMode (see VuPress: Pierre C.'s
         // player reached VU on press 2 and a third press switched it off again).
         commands.execute(() -> {
@@ -1230,14 +1231,32 @@ public class MainActivity extends Activity implements ScreenView.Actions {
      */
     static final String EQ_PKG = "com.zidoo.streamer", EQ_ACTIVITY = "com.zidoo.eq.activity.EQSettingActivity";
 
+    /**
+     * 1.0.20-beta.2 (Jos V., A10, form 17): "IllegalArgumentException: pointerIndex out of range" at
+     * MotionEvent.nativeGetPointerId, with no EverSignal frame in the stack, so it is thrown inside Android's own touch
+     * dispatch (splitting a multi-finger event between views), not in our handlers. Every touch passes through here
+     * first, so a malformed event is dropped instead of taking the app down. Only that one exception type is caught.
+     */
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        try {
+            return super.dispatchTouchEvent(ev);
+        } catch (IllegalArgumentException e) {
+            if (!TouchGuard.isPointerIndexError(e)) throw e;
+            return true;
+        }
+    }
+
     @Override public void eq() {
         KeepOnTopService.suspended = true;   // the player's EQ screen is wanted; don't pull back over it
+        // 1.0.20-beta.2 (Rich P.): A8 family + A10 on XLR/RCA open the DSP Config tab, where their analog-out processing lives
+        Poller.Snapshot s = last;
+        boolean dsp = s != null && s.track != null && s.track.dspButton();
         try {
-            startActivity(new Intent().setClassName(EQ_PKG, EQ_ACTIVITY).putExtra("isDSP", false)   // default true = DSP Config
+            startActivity(new Intent().setClassName(EQ_PKG, EQ_ACTIVITY).putExtra("isDSP", dsp)   // default true = DSP Config
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Exception e) {
             KeepOnTopService.suspended = false;
-            view.toast("This player's EQ screen can't be opened from here");
+            view.toast("This player's " + (dsp ? "DSP" : "EQ") + " screen can't be opened from here");
         }
     }
 
