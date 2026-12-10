@@ -6,6 +6,10 @@
 
 **See every bit of your music, from the file to your DAC.** A free, read-only Android app that runs right on your Eversolo streamer: the DMP-A6, DMP-A6 Master, DMP-A8, DMP-T8, DMP-T10 and Play ([full list](#what-devices-does-it-work-on)).
 
+> **Made by Michael Albers.** I make honest videos about budget audio equipment, including a lot of Eversolo DMP-A6 how-tos. If you like this app, come find more on my YouTube channel: **[youtube.com/@malbers](https://www.youtube.com/@malbers)**
+>
+> **Enjoying EverSignal?** It's free. If you'd like to support it, you can [buy me a coffee](https://paypal.me/malberseversolo) or [subscribe to my YouTube channel](https://www.youtube.com/@malbers?sub_confirmation=1). Either one keeps me going. Thank you!
+
 > [!TIP]
 > **Own a DMP-A8, T8, T10, A10 or Play? I'm looking for beta testers!** I test on a DMP-A6 Gen 1 and Gen 2, so every fix for the other models so far came from owners trying test builds and telling me what they saw. To join, turn on **Beta updates** in EverSignal's Settings (the gear), or install the newest one from the [beta releases](https://github.com/malbers/eversignal/releases). Then tell me how it goes with **Send feedback**, in Settings too.
 
@@ -64,10 +68,6 @@ Your music keeps playing exactly as before; EverSignal just shows you what's goi
 ## Why did I build this?
 
 I always wanted to know what my DMP-A6 actually sends to my DAC. Is that TIDAL track really bit-perfect, or is something resampling it on the way? The player knows, it just doesn't show you. I was curious how much I could pull right on the device, and it turned out to be a lot. So I built a free app for it.
-
-> **Made by Michael Albers.** I make honest videos about budget audio equipment, including a lot of Eversolo DMP-A6 how-tos. If you like this app, come find more on my YouTube channel: **[youtube.com/@malbers](https://www.youtube.com/@malbers)**
->
-> **Enjoying EverSignal?** It's free. If you'd like to support it, you can [buy me a coffee](https://paypal.me/malberseversolo) or [subscribe to my YouTube channel](https://www.youtube.com/@malbers?sub_confirmation=1). Either one keeps me going. Thank you!
 
 | The stock player screen | The same track in EverSignal |
 |---|---|
