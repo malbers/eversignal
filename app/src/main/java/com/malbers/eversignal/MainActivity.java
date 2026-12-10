@@ -45,7 +45,11 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             ui.postDelayed(() -> view.showMessage("EverSignal closed unexpectedly last time.",
                 "To send me the crash report, tap the gear, then Feedback, and scan the code with your phone. The report is already filled in: add what you were doing and press Submit.",
                 "A copy is also saved in Download › EverSignal."), 500);
+            prefs().edit().putBoolean("hang_new", false).apply();   // a crash message says enough
+        } else {
+            checkLastExit();   // 1.0.20-beta.3 (Q5): Android's "not responding" record, or a hang the watch saw
         }
+        Poller.onCycle = this::hangTick;   // 1.0.20-beta.3 (Q5): the Poller pings the screen thread
         // fix9 (Michael 2026-11-23): a fresh open always starts on Simple. Landing in Detail was jarring, and opening
         // Settings saves "detail" too, so a peek at the gear decided the next launch. Switching back to the app (no
         // new onCreate) or Android recreating it (b != null) keeps the screen you were on.
@@ -417,6 +421,123 @@ public class MainActivity extends Activity implements ScreenView.Actions {
      * Android close it exactly as before. A text file in Download/EverSignal, plus a one-line summary kept for the
      * Feedback QR code. Nothing is sent from the player.
      */
+    /** {screen, device, what was playing} for a crash or hang report; any part that can't be read is null. Never throws. */
+    private static String[] crashContext(MainActivity a) {
+        String where = null, device = null, playing = null;
+        try { if (a != null && a.view != null) where = a.view.crashWhere(); } catch (Throwable ignored) { }
+        try {
+            Poller.Snapshot s = a == null ? null : a.last;
+            java.util.Map<String, String> m = s == null ? null : s.modelRaw;
+            if (m != null) device = Flat.str(m, "disModel") + " / " + Flat.str(m, "model") + ", firmware "
+                + Flat.str(m, "firmware") + ", Android " + android.os.Build.VERSION.RELEASE;
+        } catch (Throwable ignored) { }
+        try {   // beta.13 (Michael): source, format, bitrate and song, so a crash on one stream type shows it
+            Poller.Snapshot s = a == null ? null : a.last;
+            Track t = s == null ? null : s.track;
+            if (t != null) {
+                String src = t.ownPlayer ? (t.service == null ? "Local library" : Track.pretty(t.service)) : t.playerLabel;
+                playing = CrashLog.playing(src, t.container != null ? t.container : t.codec, t.rateHz, t.bits, t.dsd, t.lossy,
+                    s.queueItem != null && Flat.str(s.queueItem, "fileName") != null, t.bitrateBps, t.title, t.artist);
+            }
+        } catch (Throwable ignored) { }
+        return new String[]{where, device, playing};
+    }
+
+    // ---------------------------------------------------------------- 1.0.20-beta.3 (Q5): hang watch (see HangWatch)
+
+    private final HangWatch hangWatch = new HangWatch();
+    private final Runnable hangAnswer = hangWatch::answered;
+
+    /** Poller thread, once a cycle: ping the screen thread, or report it once it has been stuck HangWatch.STUCK_MS. */
+    private void hangTick() {
+        long now = android.os.SystemClock.uptimeMillis();   // stops while the player sleeps: waking is never a hang
+        if (hangWatch.stuck(now)) { reportHang(hangWatch.stuckFor(now)); return; }
+        if (hangWatch.shouldPing(now)) ui.post(hangAnswer);
+    }
+
+    /** Poller thread: where the screen thread is stuck, into the Feedback summary and a file in Download/EverSignal. */
+    private void reportHang(long stuckMs) {
+        try {
+            Throwable h = HangWatch.asThrowable(stuckMs, android.os.Looper.getMainLooper().getThread().getStackTrace());
+            String[] ctx = crashContext(this);
+            long now = System.currentTimeMillis();
+            String summary = CrashLog.withPlaying(CrashLog.summary(h, ctx[0]), ctx[2]);
+            prefs().edit().putString("crash_summary", summary).putString("crash_version", BuildConfig.VERSION_NAME)
+                .putBoolean("hang_new", true).commit();
+            ui.post(() -> view.setCrashSummary(summary));   // runs once the screen thread is free again
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                String text = CrashLog.report(h, now, BuildConfig.VERSION_NAME, ctx[1], ctx[0], ctx[2])
+                    .replaceFirst("EverSignal crash report", "EverSignal hang report");
+                saveOurs(CrashLog.fileName(now).replace("crash", "hang"), text, null, "text/plain");
+            }
+        } catch (Throwable ignored) { }   // never let the watch itself cause trouble
+    }
+
+    static final String REPORT_HOWTO = "To send me the report, tap the gear, then Feedback, and scan the code with your phone. The report is already filled in: add what you were doing and press Submit.";
+
+    /**
+     * On open, off the screen thread: Android's own record of why EverSignal last closed (API 30+). A "not responding"
+     * (ANR) close newer than the last one seen comes with the system's trace: its file goes to Download/EverSignal and
+     * its main-thread lines into the Feedback summary. Otherwise a hang the watch saw last time gets its message.
+     * The first open of a version only marks the time, so records from before it never show up.
+     */
+    private void checkLastExit() {
+        new Thread(() -> {
+            boolean shown = false;
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 30) shown = checkAnr();
+            } catch (Throwable ignored) { }
+            if (!shown && prefs().getBoolean("hang_new", false)) {
+                ui.postDelayed(() -> view.showMessage("EverSignal got stuck last time.",
+                    "Its screen stopped responding for a few seconds. " + REPORT_HOWTO, "A copy is also saved in Download › EverSignal."), 500);
+            }
+            prefs().edit().putBoolean("hang_new", false).apply();
+        }, "last-exit").start();
+    }
+
+    @android.annotation.TargetApi(30)
+    private boolean checkAnr() throws Exception {
+        android.content.SharedPreferences p = prefs();
+        long seen = p.getLong("anr_seen", -1);
+        if (seen < 0) { p.edit().putLong("anr_seen", System.currentTimeMillis()).apply(); return false; }
+        android.app.ActivityManager am = getSystemService(android.app.ActivityManager.class);
+        if (am == null) return false;
+        android.app.ApplicationExitInfo newest = null;
+        for (android.app.ApplicationExitInfo e : am.getHistoricalProcessExitReasons(null, 0, 5)) {
+            if (e.getReason() == android.app.ApplicationExitInfo.REASON_ANR && e.getTimestamp() > seen
+                    && (newest == null || e.getTimestamp() > newest.getTimestamp())) newest = e;
+        }
+        if (newest == null) return false;
+        String trace = null;
+        try (java.io.InputStream in = newest.getTraceInputStream()) {
+            if (in != null) {
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0 && bo.size() < 512 * 1024) bo.write(buf, 0, n);
+                trace = bo.toString("UTF-8");
+            }
+        } catch (Exception ignored) { }   // the trace buffer is shared and may be gone: the record alone still counts
+        String main = HangWatch.anrMain(trace, 6);
+        String summary = "ANR: Android closed EverSignal as not responding" + (main == null ? "" : " | " + main);
+        if (summary.length() > CrashLog.SUMMARY_MAX) summary = summary.substring(0, CrashLog.SUMMARY_MAX);
+        p.edit().putLong("anr_seen", newest.getTimestamp()).putString("crash_summary", summary)
+            .putString("crash_version", BuildConfig.VERSION_NAME).apply();
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            String text = "EverSignal not-responding report (from Android)\nVersion: " + BuildConfig.VERSION_NAME
+                + "\nDescription: " + newest.getDescription() + "\n\n" + (trace == null ? "(no trace kept)" : trace);
+            try { saveOurs(CrashLog.fileName(newest.getTimestamp()).replace("crash", "not responding"), text, null, "text/plain"); }
+            catch (Exception ignored) { }
+        }
+        final String s = summary;
+        ui.postDelayed(() -> {
+            view.setCrashSummary(s);
+            view.showMessage("Android closed EverSignal last time, because it stopped responding.",
+                REPORT_HOWTO, "A copy is also saved in Download › EverSignal.");
+        }, 500);
+        return true;
+    }
+
     private void installCrashLog() {
         if (crashLogInstalled) return;
         crashLogInstalled = true;
@@ -425,24 +546,8 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         Thread.setDefaultUncaughtExceptionHandler((th, ex) -> {
             try {
                 MainActivity a = live;
-                String where = null, device = null;
-                try { if (a != null && a.view != null) where = a.view.crashWhere(); } catch (Throwable ignored) { }
-                try {
-                    Poller.Snapshot s = a == null ? null : a.last;
-                    java.util.Map<String, String> m = s == null ? null : s.modelRaw;
-                    if (m != null) device = Flat.str(m, "disModel") + " / " + Flat.str(m, "model") + ", firmware "
-                        + Flat.str(m, "firmware") + ", Android " + android.os.Build.VERSION.RELEASE;
-                } catch (Throwable ignored) { }
-                String playing = null;
-                try {   // beta.13 (Michael): source, format, bitrate and song, so a crash on one stream type shows it
-                    Poller.Snapshot s = a == null ? null : a.last;
-                    Track t = s == null ? null : s.track;
-                    if (t != null) {
-                        String src = t.ownPlayer ? (t.service == null ? "Local library" : Track.pretty(t.service)) : t.playerLabel;
-                        playing = CrashLog.playing(src, t.container != null ? t.container : t.codec, t.rateHz, t.bits, t.dsd, t.lossy,
-                            s.queueItem != null && Flat.str(s.queueItem, "fileName") != null, t.bitrateBps, t.title, t.artist);
-                    }
-                } catch (Throwable ignored) { }
+                String[] ctx = crashContext(a);
+                String where = ctx[0], device = ctx[1], playing = ctx[2];
                 long now = System.currentTimeMillis();
                 // commit(), not apply(): the process is about to end
                 p.edit().putString("crash_summary", CrashLog.withPlaying(CrashLog.summary(ex, where), playing))

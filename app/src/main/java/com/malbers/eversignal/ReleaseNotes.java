@@ -19,6 +19,8 @@ public final class ReleaseNotes {
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
         {"1.0.20", "2026-12-09",
+            "## Signal path",
+            "DSD sent as PCM over HDMI? Now you see why! When your HDMI amp or TV is off, in standby, or can't take DSD, the Eversolo sends PCM, and the OUTPUT box now says \"HDMI: no DSD\". Tap the badge for the full story. Thanks to Pierre C.",
             "## Lyrics",
             "Lyrics with the album! The lyrics view now shows the cover, title, artist and time at the top right, with the cover softly blurred behind the words. Thanks to Pierre C. for the design.",
             "A seek bar you can read! Ticks mark every minute, and the times sit at both ends.",
@@ -39,7 +41,11 @@ public final class ReleaseNotes {
             "Dynamic range has its own page! Tap Detail and swipe once: it now sits right after Overview, and Overview tells you it's there. Everything else moves along one page.",
             "DST-compressed SACD tracks now say \"DST not supported\" instead of \"can't read\".",
             "Saved files all go to one place: Download/EverSignal.",
-            "No file access? The dynamic range page now has an Open Settings button to allow it."},
+            "No file access? The dynamic range page now has an Open Settings button to allow it.",
+            "## Level meter",
+            "A steadier meter! When one reading from the player arrives late or empty, the bars now hold instead of dipping for a moment. Thanks to Rich P.",
+            "## Reliability",
+            "If EverSignal ever gets stuck, it now notes where, and offers that through Feedback next time, just like a crash report. Thanks to Jos V."},
         {"1.0.19", "2026-12-09",
             "Big release! Thank you to Pierre C., Václav H., Rich P., Justin P. and Ola L. Most of what's below came from your feedback, so keep it coming!",
             "## Dynamic range",

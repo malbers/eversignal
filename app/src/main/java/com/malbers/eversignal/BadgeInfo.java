@@ -70,7 +70,15 @@ final class BadgeInfo {
             case DSD_TO_PCM:
                 l.add("DSD → PCM: the DSD file is converted to PCM on the way out.");
                 if (note != null) l.add(note);
+                // 1.0.20-beta.3 (D1, Pierre C.): why, only when the player reports it (Track.pcmWhy)
+                if (t.pcmWhy == Track.PcmWhy.NOT_CONNECTED)
+                    l.add("Why: nothing is answering on HDMI right now (the device is off or in standby, or the cable is out), so the Eversolo sends PCM.");
+                else if (t.pcmWhy == Track.PcmWhy.NO_DSD)
+                    l.add("Why: the HDMI device reports it takes " + (t.pcmFormats == null ? "PCM" : t.pcmFormats) + ", no DSD, so the Eversolo sends PCM.");
+                else if (t.pcmWhy == Track.PcmWhy.SETTING_PCM)
+                    l.add("Why: this output's DSD audio setting is PCM, so the Eversolo converts DSD on purpose.");
                 l.add("To keep it DSD:");
+                if (t.pcmWhy == Track.PcmWhy.NOT_CONNECTED) l.add("•  Turn the HDMI device on before you play, if it takes DSD");
                 l.add("•  Set this output's DSD mode to Native, if what it feeds takes DSD");
                 volumeLine(l, t);
                 break;

@@ -967,7 +967,7 @@ public final class ScreenView extends View {
             {"SOURCE", src, s1, s2},
             t.externalApp ? new String[]{"PROCESSING", "Android", t.eosOn() ? "EOS on" : t.eosOffMaybe() ? Track.EOS_192_SHORT : "", ""}
                 : processing(t),
-            {"OUTPUT", out, o1, t.downmixShort()},   // 1.0.18: "2 ch · downmix" for 5.1/7.1 out a stereo-only port
+            {"OUTPUT", out, o1, t.outputNote()},   // 1.0.18: "2 ch · downmix"; 1.0.20-beta.3 (D1): why DSD left as PCM
             {"PORT", t.iface == null ? "…" : t.iface, t.iface != null && t.analogPort() ? "analog out" : "", ""},
         };
     }
@@ -1185,7 +1185,7 @@ public final class ScreenView extends View {
             {"SOURCE", src, s1, s2},
             t.externalApp ? new String[]{"PROCESSING", "Android", t.eosOn() ? "EOS on" : t.eosOffMaybe() ? Track.EOS_192_SHORT : "", ""}
                 : new String[]{"PROCESSING", t.eq ? (t.eqApplied() ? "EQ on" : "EQ skipped") : "EQ off", t.dsp ? "DSP on" : "DSP off", t.sub ? "Sub on" : "Sub off"},
-            {"OUTPUT", out, o1, t.downmixShort()},   // 1.0.18: "2 ch · downmix" for 5.1/7.1 out a stereo-only port
+            {"OUTPUT", out, o1, t.outputNote()},   // 1.0.18: "2 ch · downmix"; 1.0.20-beta.3 (D1): why DSD left as PCM
             {"PORT", t.iface == null ? "…" : t.iface, t.iface == null ? "" : (t.analogPort() ? "analog out" : "digital out"), ""},
         };
     }

@@ -80,7 +80,8 @@ public class MeterStateTest {
     @Test public void noReadingIsOff() {
         MeterState m = new MeterState();
         m.update(0, "a", false, 79, 79, SPEC);
-        m.update(100, "a", false, null, null, null);
+        // 1.0.20-beta.3 (E1): dark only after more than MISS_GRACE misses in a row (was: the first miss)
+        for (int i = 1; i <= MeterState.MISS_GRACE + 1; i++) m.update(100 * i, "a", false, null, null, null);
         assertEquals(25, m.barL());
         assertEquals(79, m.peak());
         for (int v : m.spec()) assertEquals(0, v);

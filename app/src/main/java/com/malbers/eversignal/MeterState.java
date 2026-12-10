@@ -40,6 +40,15 @@ final class MeterState {
     // 1.0.19-beta.10 (S2): 1 = follow the player's own fall (~0.4-0.5 s, the stock screen's speed), drawn smoothly.
     // beta.2 tunes 1-9 raced ahead (3x / 6x) at the old CPU-bound ~14 frames a second, before the GPU switch.
     static final double SPEC_TAIL_SPEED = 1, BAR_TAIL_SPEED = 1;
+    /**
+     * 1.0.20-beta.3 (E1, Rich P.'s A8 Gen 2, 12/07: on a steady tone the bars dipped 2-4 dB for a moment, peak mark
+     * still up): a poll that comes back with no level (an error, a timeout, available:false) dropped the bars to the
+     * floor until the next reading, so our own fall animation drew a dip. The A8's real data falls far too slowly for
+     * that (a 1 s silence dips it only 3-5 dB). A miss is "no new reading" now: the bars stay put, and only more than
+     * MISS_GRACE misses in a row (~150 ms at 40 ms polls) go dark. A real drop is a reading, so it still shows.
+     */
+    static final int MISS_GRACE = 3;
+    private int levelMisses, specMisses;
     static final int MIN_BALANCE_READINGS = 20;
     static final double SILENT_OTHER_DB = -15;
 
@@ -112,12 +121,14 @@ final class MeterState {
             timerL = timerR = 0;
             Arrays.fill(spec, 0); Arrays.fill(specHold, 0); Arrays.fill(specTimer, 0);
             silentLSince = silentRSince = -1;
+            levelMisses = specMisses = 0;
             readTails();
             return;
         }
         if (rawL == null || rawR == null) {
-            barL = barR = OFF;
+            if (++levelMisses > MISS_GRACE) barL = barR = OFF;   // E1: within the grace, keep the last bars
         } else {
+            levelMisses = 0;
             barL = rawL; barR = rawR;
             peakL = Math.max(peakL, rawL); peakR = Math.max(peakR, rawR);
             // 1.0.18 (M1, measured 12/04): above -1.75 dBFS the raw value jitters 123-127, so counting every
@@ -135,8 +146,8 @@ final class MeterState {
         holdL = hold(holdL, barL, t, dt, HOLD_MS, barPeakFall); timerL = t[0];
         t[0] = timerR;
         holdR = hold(holdR, barR, t, dt, HOLD_MS, barPeakFall); timerR = t[0];
-        if (spectrum == null || spectrum.length != 20) Arrays.fill(spec, 0);
-        else for (int i = 0; i < 20; i++) spec[i] = scale.spectrum(spectrum[i]);   // 1.0.19-beta.11: A8 heights
+        if (spectrum == null || spectrum.length != 20) { if (++specMisses > MISS_GRACE) Arrays.fill(spec, 0); }   // E1
+        else { specMisses = 0; for (int i = 0; i < 20; i++) spec[i] = scale.spectrum(spectrum[i]); }   // 1.0.19-beta.11: A8 heights
         for (int i = 0; i < 20; i++) {
             t[0] = specTimer[i];
             specHold[i] = hold(specHold[i], spec[i], t, dt, SPEC_HOLD_MS, SPEC_PEAK_FALL_PER_MS);
@@ -175,6 +186,7 @@ final class MeterState {
         peakL = peakR = prevL = prevR = hotCountL = hotCountR = 0;
         hotL = hotR = false;
         armedL = armedR = true;
+        levelMisses = specMisses = 0;
         Arrays.fill(spec, 0); Arrays.fill(specHold, 0); Arrays.fill(specTimer, 0);
         Arrays.fill(specShown, 0); shownL = shownR = OFF; frameAt = -1;
         for (Tail tl : specTail) tl.reset();
