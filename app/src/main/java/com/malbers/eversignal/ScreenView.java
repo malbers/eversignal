@@ -2844,6 +2844,8 @@ public final class ScreenView extends View {
     // 1.0.20-beta.2, design 2c: base colour, medallion size and dimming behind the lyrics
     static final int LYR_BASE = 0xFF16181B;
     static final float LYR_MEDALLION = 620, LYR_DIM = 0.45f;
+    // beta.2-4 (Michael 12/10: "I like the notches, but they are a tad too loud"): 30% white (was 50%), 2 past the bar
+    static final int TICK_COLOUR = 0x4DFFFFFF;
 
     /** The 2c backdrop: dark base, then the cover blurred and dimmed in a round medallion that fades into the base. */
     private void drawLyricsBackdrop(Canvas c, Bitmap cover, float bottom) {
@@ -2944,7 +2946,7 @@ public final class ScreenView extends View {
         float frac = Math.min(1f, position(sn) / (float) t.durationMs);
         roundRect(c, x, y, w, bh, bh / 2, 0x33FFFFFF);
         if (frac > 0) roundRect(c, x, y, w * frac, bh, bh / 2, 0xE6FFFFFF);
-        drawMinuteTicks(c, t.durationMs, x, w, y + bh / 2, bh + 6, 0x80FFFFFF);
+        drawMinuteTicks(c, t.durationMs, x, w, y + bh / 2, bh + 4, TICK_COLOUR);   // beta.2-4: quieter (Michael)
         if (!live) return;
         final float left = X(x), width = w * s;
         hit(x, y - 16, w, bh + 28, () -> {
@@ -3246,7 +3248,7 @@ public final class ScreenView extends View {
         roundRect(c, x, by, w, bh, bh / 2, alpha(0x33FFFFFF, a));
         if (frac > 0) roundRect(c, x, by, w * frac, bh, bh / 2, alpha(0xE6FFFFFF, a));
         // 1.0.20-beta.2 (Pierre C. 12/08: "a tick every minute"; design 2c): minute ticks, and the times at both ends
-        drawMinuteTicks(c, t.durationMs, x, w, by + bh / 2, bh + 8, alpha(0x80FFFFFF, a));
+        drawMinuteTicks(c, t.durationMs, x, w, by + bh / 2, bh + 4, alpha(TICK_COLOUR, a));   // beta.2-4: quieter (Michael)
         text(c, mss(posMs), 16, by + bh / 2 + 5, 14, mono500, alpha(0x99FFFFFF, a), 52);
         String end = mss(t.durationMs);
         text(c, end, vw - 16 - measure(end, 14, mono500), by + bh / 2 + 5, 14, mono500, alpha(0x99FFFFFF, a), 52);
