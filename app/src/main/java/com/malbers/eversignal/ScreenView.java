@@ -123,6 +123,19 @@ public final class ScreenView extends View {
     }
 
     /**
+     * 1.0.20-beta.3-3 (M6, Michael 12/10: "often it's on the full screen view that I'm like - wonder if there is more
+     * art", "ONLY on swipe add an open AddMyCoverArt as last screen re-using what we have", "not show that on
+     * auto-rotate"): an album with 2+ pictures gets a quiet Open card between its last and first picture, reached only
+     * by a manual step (swipe, remote, wheel), and only when AddMyCoverArt is installed. No promotion: first use of the
+     * 1-picture card is how owners discover the app.
+     */
+    static boolean openCardStep(int pictures, int idx, int dir, boolean localFolder, boolean installed, boolean lyricsOn, boolean zoomed) {
+        if (pictures < 2 || !localFolder || !installed || lyricsOn || zoomed) return false;
+        return (dir > 0 && idx == pictures - 1) || (dir < 0 && idx == 0);
+    }
+    private boolean vOpenFromEnd;   // M6: the card was reached forward from the last picture (else back from the first)
+
+    /**
      * 1.0.20 (Q1, Michael's device test: "in zoomed in view only, back should return to zoomed out view (last step)"):
      * Back while zoomed goes back to the whole picture; the next Back closes. ✕ still closes at once. False = not zoomed.
      */
@@ -239,6 +252,25 @@ public final class ScreenView extends View {
      */
     public void viewerStep(int d) {
         if (viewer == null) return;
+        if (vPromo && viewer.size() > 1) {   // M6: leaving the Open card, on to the pictures in the swipe's direction
+            long now = System.currentTimeMillis();
+            vPromo = false;
+            if ((d > 0) == vOpenFromEnd) step(d);   // through the gap; else back to the picture it came from
+            else { vNextAt = now + slideMs(); vChangedAt = now; }
+            vChrome.show(now);
+            invalidate();
+            return;
+        }
+        if (openCardStep(viewer.size(), vIdx, d, viewer.folder != null, amcaInstalled, lyricsOn, zoom.zoomed())) {
+            long now = System.currentTimeMillis();
+            vPromo = true;
+            vOpenFromEnd = d > 0;
+            vNextAt = now + PROMO_MS;
+            vChangedAt = now;
+            vChrome.show(now);
+            invalidate();
+            return;
+        }
         if (promoSwipe(viewer.size(), viewer.folder != null, lyricsOn, zoom.zoomed())) {   // 1.0.20: cover <-> card
             long now = System.currentTimeMillis();
             vPromo = !vPromo;
@@ -2168,18 +2200,11 @@ public final class ScreenView extends View {
             return d;
         }
         DrScan.Album a = drAlbum;
-        d.row("This track", trackDrLabel(drTrackRunning, drTrack, drWhy, a));
-        String av;
-        if (a == null) av = "not measured";
-        else if (a.running) av = "measuring " + Math.min(a.done + 1, a.total) + " of " + a.total + "…";
-        else if (a.value() != null) av = "DR" + a.value() + "   (" + DrScan.trackCount(a.items.size()) + (a.failed > 0 ? ", " + a.failed + " unreadable" : "") + ")";
-        // fix14 (Pierre C.'s screenshot: "4 of 4 tracks measured" with nothing below, all four were Dolby)
-        else if (a.items.isEmpty() && a.failed > 0 && a.done >= a.total)
-            av = "can't measure: " + (a.failWhy != null ? a.failWhy : "no track could be decoded")
-                + " (" + a.failed + (a.failed == 1 ? " track)" : " tracks)");
-        else if (a.done > 0) av = a.done + " of " + DrScan.trackCount(a.total) + " measured";
-        else av = "not measured (" + DrScan.trackCount(a.total) + ")";
-        d.row("Album", av);
+        long now = System.currentTimeMillis();
+        // 1.0.20-beta.3-3 (Michael): the file's type on both rows, and while measuring what is being read and for how long
+        d.row("This track", trackDrLabel(drTrackRunning, drTrack, drWhy, a, drFormat, drDsdName, drTrackStartedAt, now));
+        d.row("Album", albumDrLabel(a, now));
+        if (drTrackRunning || (a != null && a.running)) postInvalidateDelayed(500);   // the running clock ticks
         // 1.0.15-beta.3 (Michael + Pierre C.): a single measured track is listed too (was hidden until two)
         // 1.0.19 (Michael's crash, track 7 of Blood, Sweat & Tears): one snapshot per draw. The old code read the live
         // lists twice, and a track that finished in between asked for a name that wasn't built (Index 5, Size 5).
@@ -2234,11 +2259,47 @@ public final class ScreenView extends View {
      * and tracks 1-2 already had results): while an album run is going and hasn't reached this track, say so.
      */
     static String trackDrLabel(boolean running, DrScan.Item t, String why, DrScan.Album a) {
-        if (running) return "measuring…";
-        if (t != null) return String.format(Locale.US, "DR%d   peak %.1f dB · rms %.1f dB", t.rounded(), t.peakDb, t.rmsDb);
+        return trackDrLabel(running, t, why, a, null, null, -1, 0);
+    }
+
+    /**
+     * 1.0.20-beta.3-3 (Michael: "I'd like to see the format", "measuring... could show a bit more detail.. incl. format"):
+     * fmt = the file's type ("FLAC"), dsd = its DSD rate as the player reports it ("DSD64") for DSD and ISO files, which
+     * EverSignal decodes itself and so take longest; startMs = when this track's measuring started (-1 = no clock).
+     */
+    static String trackDrLabel(boolean running, DrScan.Item t, String why, DrScan.Album a, String fmt, String dsd, long startMs, long now) {
+        if (running) {
+            String what = fmt == null ? null : dsd == null ? fmt : fmt + " (" + dsd + "), converting DSD";
+            String clk = startMs >= 0 ? clock(now - startMs) : null;
+            if (what == null && clk == null) return "measuring…";
+            return "measuring " + (what == null ? clk : clk == null ? what : what + " · " + clk) + "…";
+        }
+        if (t != null) return (fmt != null ? fmt + " · " : "") + String.format(Locale.US, "DR%d   peak %.1f dB · rms %.1f dB", t.rounded(), t.peakDb, t.rmsDb);
         if (why != null) return "can't measure: " + why;
         if (a != null && a.running) return "waiting, album at " + Math.min(a.done + 1, a.total) + " of " + a.total + "…";
         return "not measured";
+    }
+
+    /** The "Album" DR row. 1.0.20-beta.3-3: the files' type(s), and a running clock while measuring. */
+    static String albumDrLabel(DrScan.Album a, long now) {
+        if (a == null) return "not measured";
+        if (a.running) return "measuring " + Math.min(a.done + 1, a.total) + " of " + a.total
+            + (a.formats != null ? " · " + a.formats : "") + (a.startedAt > 0 ? " · " + clock(now - a.startedAt) : "") + "…";
+        Integer v = a.value();
+        if (v != null) return (a.formats != null ? a.formats + " · " : "") + "DR" + v + "   (" + DrScan.trackCount(a.items.size())
+            + (a.failed > 0 ? ", " + a.failed + " unreadable" : "") + ")";
+        // fix14 (Pierre C.'s screenshot: "4 of 4 tracks measured" with nothing below, all four were Dolby)
+        if (a.items.isEmpty() && a.failed > 0 && a.done >= a.total)
+            return "can't measure: " + (a.failWhy != null ? a.failWhy : "no track could be decoded")
+                + " (" + a.failed + (a.failed == 1 ? " track)" : " tracks)");
+        if (a.done > 0) return a.done + " of " + DrScan.trackCount(a.total) + " measured";
+        return "not measured (" + DrScan.trackCount(a.total) + ")";
+    }
+
+    /** "0:04", "1:05". */
+    static String clock(long ms) {
+        long sec = Math.max(0, ms) / 1000;
+        return (sec / 60) + ":" + String.format(Locale.US, "%02d", sec % 60);
     }
 
     static final String TAP_TO_CLOSE = "Tap anywhere to close.";
@@ -2603,7 +2664,10 @@ public final class ScreenView extends View {
         // and zoom back out). Every way out of the zoom (ZOOM, double tap, pinch in, Back) restarts the interval.
         if (zoom.zoomed()) vChrome.hide(now);
         if (n >= 1 && now >= vNextAt && !lyricsShown && !zoom.zoomed()) {
-            if (n > 1) step(1); else { vNextAt = now + slideMs(); zoom.reset(); zDetail.clear(); vPromo = false; }
+            if (n > 1 && vPromo) {   // M6: the Open card times out the way it came; the slideshow itself never shows it
+                vPromo = false;
+                if (vOpenFromEnd) step(1); else vNextAt = now + slideMs();
+            } else if (n > 1) step(1); else { vNextAt = now + slideMs(); zoom.reset(); zDetail.clear(); vPromo = false; }
             vChrome.hide(now);
         }
         // 1.0.19-beta.3 (Michael: "Lyrics should work like album, after a while hide the rest so just lyrics show"):
@@ -2735,6 +2799,7 @@ public final class ScreenView extends View {
      * (AddMyCoverArt not installed: a QR to its page, scanned with a phone, like Feedback) or M4 (installed: Open).
      */
     private void drawArtPromo(Canvas c, boolean noArt) {
+        if (!noArt && viewer != null && viewer.size() > 1) { drawOpenCard(c); return; }   // M6
         boolean inst = amcaInstalled;
         String title = noArt ? "Add the art" : "Just the cover?";
         String body = noArt
@@ -2787,6 +2852,22 @@ public final class ScreenView extends View {
             }
         }
         if (!noArt) text(c, "Swipe back for the cover", tx, y + h - 26, 13, hanken400, 0x99FFFFFF, textW);
+    }
+
+    /** M6: the quiet card past the last picture of an album that already has art: one line and the Open button. */
+    private void drawOpenCard(Canvas c) {
+        float w = 540, h = 200, x = (vw - w) / 2, y = 120;
+        roundRect(c, x, y, w, h, 16, 0xFF1B1A19);
+        strokeRect(c, x + 0.5f, y + 0.5f, w - 1, h - 1, 16, 0x24FFFFFF, 1);
+        float tx = x + 36, textW = w - 72;
+        text(c, "Find more art", tx, y + 58, 24, hanken600, Color.WHITE, textW);
+        text(c, "Opens this album in AddMyCoverArt.", tx, y + 88, 17, hanken400, 0xD9FFFFFF, textW);
+        String bt = "Open AddMyCoverArt";
+        float bw = measure(bt, 16, hanken600) + 44, bty = y + 108;
+        roundRect(c, tx, bty, bw, 44, 22, ACCENT);
+        drawCentered(c, bt, tx, bty, bw, 44, 16, hanken600, 0xFF0B0A0A);
+        hit(tx - 4, bty - 6, bw + 8, 56, actions::openCoverApp);
+        text(c, "Swipe for the pictures", tx, y + h - 22, 13, hanken400, 0x99FFFFFF, textW);
     }
 
     /**
@@ -3034,6 +3115,7 @@ public final class ScreenView extends View {
         boolean live = ca > 0.5f;   // half faded: taps go to the picture (show controls), not to a bar you can barely see
         // (1.0.19: LYRICS / COVER and SAVE LYRICS moved to drawViewerButtons, never fully faded)
         if (vPromo && !lyricsShown) {   // 1.0.20 (M3/M4): two dots, the card is the second; no stats line over it
+            if (n > 1) return;   // M6: the Open card says where the pictures are; no dot row
             p.reset(); p.setAntiAlias(true);
             for (int i = 0; i < 2; i++) {
                 p.setColor(alpha(i == 1 ? LIGHT : 0x4DFFFFFF, ca));
@@ -3574,6 +3656,12 @@ public final class ScreenView extends View {
     }
     private String drWhy;
     private String drUnsupported;   // 1.0.16: "MP2" etc., a local file DR can't read
+    /** 1.0.20-beta.3-3: the current DR file's type ("FLAC"), its DSD rate for DSD/ISO files, and when its measure started. */
+    private String drFormat, drDsdName;
+    private long drTrackStartedAt = -1;
+    public void setDrDetail(String format, String dsdName, long trackStartedAt) {
+        drFormat = format; drDsdName = dsdName; drTrackStartedAt = trackStartedAt; invalidate();
+    }
     public void setDr(boolean local, boolean dsd, String unsupported, DrScan.Item track, String why, boolean trackRunning, DrScan.Album album) {
         drUnsupported = unsupported;
         drLocal = local; drDsd = dsd; drTrack = track; drWhy = why; drTrackRunning = trackRunning; drAlbum = album; invalidate();

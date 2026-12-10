@@ -713,7 +713,18 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         return p.substring(dot + 1).toUpperCase(java.util.Locale.US);
     }
 
-    private void pushDr() { view.setDr(drFile() != null, drDsd(), drUnsupported(), drTrack, drTrackWhy, drTrackRunning, drAlbum); }
+    /** 1.0.20-beta.3-3 (Michael): the DR file's type ("FLAC"), read on the DR executor; when this track's measure started. */
+    private String drFormat;
+    private long drTrackStartedAt = -1;
+
+    private void pushDr() {
+        view.setDr(drFile() != null, drDsd(), drUnsupported(), drTrack, drTrackWhy, drTrackRunning, drAlbum);
+        File f = drFile();
+        Track t = last == null ? null : last.track;
+        // DSD and ISO files are decoded by EverSignal itself, the slow ones: name the rate the player reports
+        String dsd = f != null && t != null && t.dsd && (DrScan.isDsdFile(f.getName()) || DrScan.isIsoTrack(f)) ? Track.dsdName(t.rateHz) : null;
+        view.setDrDetail(drFormat, dsd, drTrackRunning ? drTrackStartedAt : -1);
+    }
 
     /** Executor side: the reason, only when the cache says this file is unreadable. */
     private static String why(File f) { return f != null && DrScan.knownUnreadable(f) ? DrScan.whyUnreadable(f) : null; }
@@ -727,6 +738,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         drFor = key;
         drTrack = null;
         drTrackWhy = null;
+        drFormat = null;
         if (f == null || !canReadFiles()) { if (drAlbum != null && !drAlbum.running) drAlbum = null; pushDr(); return; }
         boolean sameFolder = DrScan.albumOf(f) != null && DrScan.albumOf(f).getPath().equals(oldFolder);
         if (!(sameFolder && drAlbum != null && drAlbum.running)) drAlbum = null;
@@ -737,8 +749,10 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             DrScan.Item i = DrScan.cached(ff);
             DrScan.Album a = DrScan.fromCache(DrScan.albumOf(ff));
             String w = why(ff);
+            String fmt = DrScan.formatLabel(ff);   // 1.0.20-beta.3-3 (an .m4a is read here, off the screen thread)
             ui.post(() -> {
                 if (!key.equals(drFor)) return;
+                drFormat = fmt;
                 drTrack = i;
                 drTrackWhy = w;
                 if (drAlbum == null || !drAlbum.running) drAlbum = a;
@@ -792,6 +806,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         if (f == null || !canReadFiles()) return;
         drCancel = false;
         drTrackRunning = true;
+        drTrackStartedAt = System.currentTimeMillis();   // 1.0.20-beta.3-3: the running clock
         pushDr();
         final String key = f.getPath();
         drExec.execute(() -> {

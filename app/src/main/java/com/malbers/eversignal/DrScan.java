@@ -57,6 +57,10 @@ final class DrScan {
         // reason per unreadable file, keyed by name. Missing = a real read failure, shown as "can't read".
         final java.util.Map<String, String> failedLabel = new java.util.concurrent.ConcurrentHashMap<>();
         Album(String folder) { this.folder = folder; }
+        /** 1.0.20-beta.3-3 (Michael): the files' own type(s), "FLAC" / "FLAC + WAV" / "mixed"; null = not known. */
+        volatile String formats;
+        /** When this album's measuring started (System.currentTimeMillis), for the running clock; 0 = not running. */
+        volatile long startedAt;
 
         /** 1.0.20: one unreadable file: counted, named, and given its short row label ("DST not supported"). */
         void addFailed(File f) {
@@ -210,6 +214,41 @@ final class DrScan {
     }
 
     /** The album a DR file belongs to: its folder, or for an ISO track the ISO itself. */
+    /**
+     * 1.0.20-beta.3-3 (Michael: "in the DR screen I'd like to see the format"): the measured file's own type, from its
+     * name, and for .m4a from the codec inside (m4aCodec, from M4aCodec.sniff). Unknown inside an .m4a = "M4A", never a guess.
+     */
+    static String formatLabel(String name, String m4aCodec) {
+        if (name == null) return null;
+        String l = name.toLowerCase(Locale.US);
+        if (l.matches("(?s).*\\.iso#\\d+$")) return "SACD ISO";
+        if (M4aCodec.isM4a(l)) return "alac".equals(m4aCodec) ? "ALAC" : "mp4a".equals(m4aCodec) ? "AAC" : "M4A";
+        if (l.endsWith(".aif") || l.endsWith(".aiff")) return "AIFF";
+        int dot = l.lastIndexOf('.'), slash = l.lastIndexOf('/');
+        return dot > slash && dot < l.length() - 1 ? l.substring(dot + 1).toUpperCase(Locale.US) : null;
+    }
+
+    /** Reads an .m4a's codec (file IO: never on the screen thread). */
+    static String formatLabel(File f) {
+        if (f == null) return null;
+        return formatLabel(f.getPath(), M4aCodec.isM4a(f.getName()) ? M4aCodec.sniff(f) : null);
+    }
+
+    /** The album's types: one ("FLAC"), two ("FLAC + WAV", first seen first), more = "mixed"; none = null. */
+    static String formatsLabel(java.util.Collection<String> labels) {
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
+        for (String x : labels) if (x != null) set.add(x);
+        if (set.isEmpty()) return null;
+        if (set.size() > 2) return "mixed";
+        return String.join(" + ", set);
+    }
+
+    static String formatsOf(File[] fs) {
+        List<String> l = new ArrayList<>();
+        if (fs != null) for (File f : fs) l.add(formatLabel(f));
+        return formatsLabel(l);
+    }
+
     /** 1.0.19-beta.9 (Václav H.'s "(1 tracks)"): "1 track", "2 tracks". */
     static String trackCount(int n) { return n + (n == 1 ? " track" : " tracks"); }
 
@@ -410,6 +449,7 @@ final class DrScan {
         Album a = new Album(dir.getPath());
         File[] fs = tracks(dir);
         a.total = fs.length;
+        a.formats = formatsOf(fs);   // 1.0.20-beta.3-3
         for (File f : fs) {
             Item i = cached(f);
             if (i != null) { a.items.add(i); a.done++; }
@@ -450,6 +490,8 @@ final class DrScan {
         Album a = new Album(dir.getPath());
         File[] fs = tracks(dir);
         a.total = fs.length;
+        a.formats = formatsOf(fs);   // 1.0.20-beta.3-3
+        a.startedAt = System.currentTimeMillis();
         a.running = true;
         // 1.0.15-beta.3 (Michael + Pierre C., 2026-11-26): tracks already measured show at once, instead of only
         // when the pass reaches them in file order (a track measured alone "went missing" from the album list).

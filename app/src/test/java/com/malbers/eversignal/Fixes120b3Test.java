@@ -218,6 +218,68 @@ public class Fixes120b3Test {
         org.junit.Assert.assertFalse(g.up());
     }
 
+    // ---------------------------------------------------------------- beta.3-3: format on the DR page (Michael, 12/10)
+
+    @Test public void formatLabelFromTheFile() {
+        assertEquals("FLAC", DrScan.formatLabel("01 Chord Left.flac", null));
+        assertEquals("WAV", DrScan.formatLabel("a.WAV", null));
+        assertEquals("AIFF", DrScan.formatLabel("a.aif", null));
+        assertEquals("ALAC", DrScan.formatLabel("a.m4a", "alac"));
+        assertEquals("AAC", DrScan.formatLabel("a.m4a", "mp4a"));
+        assertEquals("M4A", DrScan.formatLabel("a.m4a", null));   // couldn't tell: say the container, never guess
+        assertEquals("MP3", DrScan.formatLabel("a.mp3", null));
+        assertEquals("DSF", DrScan.formatLabel("a.dsf", null));
+        assertEquals("SACD ISO", DrScan.formatLabel("/x/Dire Straits.iso#2", null));
+        assertEquals(null, DrScan.formatLabel(null, null));
+    }
+
+    @Test public void albumFormatsOneTwoOrMixed() {
+        assertEquals("FLAC", DrScan.formatsLabel(java.util.Arrays.asList("FLAC", "FLAC", "FLAC")));
+        assertEquals("FLAC + WAV", DrScan.formatsLabel(java.util.Arrays.asList("FLAC", "WAV", "FLAC")));
+        assertEquals("mixed", DrScan.formatsLabel(java.util.Arrays.asList("FLAC", "WAV", "MP3")));
+        assertEquals(null, DrScan.formatsLabel(java.util.Collections.emptyList()));
+    }
+
+    @Test public void clockReadsMinutesAndSeconds() {
+        assertEquals("0:04", ScreenView.clock(4_200));
+        assertEquals("1:05", ScreenView.clock(65_000));
+        assertEquals("0:00", ScreenView.clock(-5));
+    }
+
+    @Test public void trackRowShowsFormatAndMeasuringDetail() {
+        DrScan.Item it = new DrScan.Item("x", 10.2, -1.0, -14.6);
+        assertEquals("FLAC · DR10   peak -1.0 dB · rms -14.6 dB", ScreenView.trackDrLabel(false, it, null, null, "FLAC", null, 0, 0));
+        assertEquals("DR10   peak -1.0 dB · rms -14.6 dB", ScreenView.trackDrLabel(false, it, null, null, null, null, 0, 0));
+        assertEquals("measuring FLAC · 0:04…", ScreenView.trackDrLabel(true, null, null, null, "FLAC", null, 1000, 5000));
+        assertEquals("measuring DSF (DSD64), converting DSD · 0:18…", ScreenView.trackDrLabel(true, null, null, null, "DSF", "DSD64", 0, 18_000));
+        assertEquals("measuring 0:02…", ScreenView.trackDrLabel(true, null, null, null, null, null, 0, 2_000));
+    }
+
+    @Test public void albumRowShowsFormatAndMeasuringDetail() {
+        DrScan.Album a = new DrScan.Album("/x");
+        a.total = 22; a.done = 2; a.running = true; a.formats = "FLAC"; a.startedAt = 1_000;
+        assertEquals("measuring 3 of 22 · FLAC · 0:41…", ScreenView.albumDrLabel(a, 42_000));
+        a.running = false; a.done = 22;
+        for (int i = 0; i < 22; i++) a.items.add(new DrScan.Item("t" + i, 8.0, -1.0, -10.0));
+        assertEquals("FLAC · DR8   (22 tracks)", ScreenView.albumDrLabel(a, 0));
+        a.formats = null;
+        assertEquals("DR8   (22 tracks)", ScreenView.albumDrLabel(a, 0));
+        assertEquals("not measured", ScreenView.albumDrLabel(null, 0));
+    }
+
+    // M6 (Michael 12/10: "ONLY on swipe add an open AddMyCoverArt as last screen", "not show that on auto-rotate"):
+    // an album with 2+ pictures gets a quiet Open card past its last picture, only when AddMyCoverArt is installed
+    @Test public void openCardOnlyOnAManualSwipePastTheEnds() {
+        assertTrue(ScreenView.openCardStep(5, 4, 1, true, true, false, false));    // forward past the last
+        assertTrue(ScreenView.openCardStep(5, 0, -1, true, true, false, false));   // back past the first
+        org.junit.Assert.assertFalse(ScreenView.openCardStep(5, 2, 1, true, true, false, false));   // mid-album
+        org.junit.Assert.assertFalse(ScreenView.openCardStep(5, 4, 1, true, false, false, false));  // not installed
+        org.junit.Assert.assertFalse(ScreenView.openCardStep(1, 0, 1, true, true, false, false));   // one picture: the 1.0.20 promo
+        org.junit.Assert.assertFalse(ScreenView.openCardStep(5, 4, 1, false, true, false, false));  // not a local folder
+        org.junit.Assert.assertFalse(ScreenView.openCardStep(5, 4, 1, true, true, true, false));    // lyrics up
+        org.junit.Assert.assertFalse(ScreenView.openCardStep(5, 4, 1, true, true, false, true));    // zoomed
+    }
+
     // ---------------------------------------------------------------- Q5 hang watchdog (Jos V.'s A10 Detail hang)
 
     // the main thread answers in time: never stuck, one ping out at a time
