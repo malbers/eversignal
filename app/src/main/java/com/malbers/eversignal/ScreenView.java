@@ -2894,10 +2894,10 @@ public final class ScreenView extends View {
         float tw = Math.min(maxW, measure(title, HDR_TITLE, hanken600));
         float line2 = Math.min(maxW, aw + (aw > 0 ? 10 : 0) + mw);
         float block = Math.max(tw, line2);
-        // L3-a (Michael 12/10: our still cover looked odd right next to the Eversolo's spinning one): the cover sits
-        // LEFT of the text, as in the 2c render, so the text separates the two. The group stays top right (H1).
-        float thumbX = right ? vw - 16 - block - 14 - LYR_THUMB : 20;
-        float textX = thumbX + LYR_THUMB + 14;
+        // L5 (Michael 12/10, after trying L3-a: "the thumbnail to the left feels weird, let's just move it back to the
+        // right - but 2x feels fine"): cover at the far right, text right-aligned to its left. H3 (row): cover left.
+        float thumbX = right ? vw - 16 - LYR_THUMB : 20;
+        float textEdge = right ? thumbX - 14 : thumbX + LYR_THUMB + 14;
         if (cover != null) {
             p.reset(); p.setAntiAlias(true); p.setFilterBitmap(true);
             c.drawBitmap(cover, null, new RectF(X(thumbX), Y(thumbY), X(thumbX + LYR_THUMB), Y(thumbY + LYR_THUMB)), p);
@@ -2906,10 +2906,11 @@ public final class ScreenView extends View {
         float mid = thumbY + LYR_THUMB / 2;
         // L1 (Michael 12/10: "Agnes Ob..." with room to spare): ellipsize at the measured width rounds just under it,
         // so every width passed down gets a little slack; only a really long name is cut
-        text(c, title, textX, mid - 6, HDR_TITLE, hanken600, LIGHT, tw + HDR_SLACK);
+        float tx = right ? textEdge - tw : textEdge, lx = right ? textEdge - line2 : textEdge;
+        text(c, title, tx, mid - 6, HDR_TITLE, hanken600, LIGHT, tw + HDR_SLACK);
         float artistW = Math.max(0, line2 - mw - (aw > 0 ? 10 : 0));
-        if (aw > 0) text(c, artist, textX, mid + 26, HDR_LINE2, hanken500, 0xB3FFFFFF, artistW + HDR_SLACK);
-        text(c, time, textX + line2 - mw, mid + 26, HDR_TIME, mono500, 0x99FFFFFF, mw + HDR_SLACK);
+        if (aw > 0) text(c, artist, lx, mid + 26, HDR_LINE2, hanken500, 0xB3FFFFFF, artistW + HDR_SLACK);
+        text(c, time, lx + line2 - mw, mid + 26, HDR_TIME, mono500, 0x99FFFFFF, mw + HDR_SLACK);
         return thumbY + LYR_THUMB + 14;
     }
 
@@ -3314,7 +3315,10 @@ public final class ScreenView extends View {
                 float y = mid + lt[i] - view;
                 // 1.0.19-beta.11 (B3, Pierre C.: the seek bar sat on the last line): only lines that fit above the
                 // bottom are drawn, so nothing runs under the bar
-                if (y + lh[i] < top || y + lh[i] > bottom) continue;
+                // L4 (Michael 12/10 device test, beta.2-2: a 2-row current line pushed the line above it under the
+                // header): a line that doesn't fully fit below the top isn't drawn either. The current line keeps the
+                // old rule (dropped only when wholly above), so it never vanishes while you read ahead.
+                if (y + lh[i] > bottom || (i == cur ? y + lh[i] < top : y < top)) continue;
                 if (i == cur) {
                     float ry = y;
                     for (String r : curRows) { drawCentered(c, r, cx, ry, w, curRow, curSize, hanken600, Color.WHITE); ry += curRow; }
