@@ -2772,7 +2772,8 @@ public final class ScreenView extends View {
         // 1.0.20-beta.2 (Pierre C. 12/10, big fingers over the mirror): 40 drawn (was 34); they fade when left alone
         roundRect(c, 18, 18, 40, 40, 20, 0xA6000000); strokeRect(c, 18, 18, 40, 40, 20, 0x59FFFFFF, 1);
         drawIcon(c, 31, 31, 1f, 2f, ICON_CLOSE);
-        if (live) hit(0, 0, 68, 68, this::closeViewer);
+        // A1 (Michael 12/10): more room below the ✕ (nothing else is under it); the drawing doesn't move
+        if (live) hit(0, 0, 68, 110, this::closeViewer);
         if (!vPromo && (lyrics != null || lyricsOn || lyricsFetch != FETCH_NONE)) {   // 1.0.20: not over the card
             // 1.0.14 (Pierre C. #843): the button names where a tap TAKES you. With lyrics up it reads COVER, so
             // "No lyrics" never sits next to a "LYRICS" button and the way back to the art is obvious.
@@ -2781,7 +2782,9 @@ public final class ScreenView extends View {
             float bx = VB_LYRICS_X, bw = measure(btn, 14, hanken600) + 28;
             roundRect(c, bx, 18, bw, 40, 20, 0xA6000000); strokeRect(c, bx, 18, bw, 40, 20, 0x59FFFFFF, 1);
             drawCentered(c, btn, bx, 18, bw, 40, 15, hanken600, LIGHT);
-            if (live) hit(bx - 4, 6, bw + 8, 62, () -> { lyricsOn = !lyricsOn; lyrSeekAt = System.currentTimeMillis(); lyrBrowsing = false; lyrGlideAt = 0; lyricsChromeBack(lyrSeekAt); invalidate(); });
+            // A1 (Michael 12/10): more room to the right; with SAVE LYRICS next to it the old width stays (SAVE wins overlaps)
+            boolean saveNext = lyricsShown && lyrics != null && lyricsSavable;
+            if (live) hit(bx - 4, 6, bw + (saveNext ? 8 : 48), 62, () -> { lyricsOn = !lyricsOn; lyrSeekAt = System.currentTimeMillis(); lyrBrowsing = false; lyrGlideAt = 0; lyricsChromeBack(lyrSeekAt); invalidate(); });
             // 1.0.18-beta.2 (Pierre C. / Michael, "this track only"): fetched lyrics can be saved as an .lrc in Download
             // 1.0.18-beta.5 (Michael 2026-12-03: "always show the Save lyrics, it's odd to disappear and clunky"): it stays
             // up next to COVER whenever the shown lyrics can be saved; one tap saves. (beta.2-4 faded it like the seek bar.)
@@ -2802,7 +2805,9 @@ public final class ScreenView extends View {
             float zx = vw - 80;
             roundRect(c, zx, 18, 40, 40, 20, 0xA6000000); strokeRect(c, zx, 18, 40, 40, 20, 0x59FFFFFF, 1);
             drawIcon(c, zx + 12, 30, 1f, 1.8f, zoom.zoomed() ? ICON_SHRINK : ICON_EXPAND);
-            if (live) hit(vw - 116, 0, 84, 90, () -> {
+            // A1 (Michael 12/10): alone in its corner, so a bigger area, growing left and down only (the right edge
+            // stays clear of the Eversolo's disc)
+            if (live) hit(vw - 150, 0, 118, 130, () -> {
                 long now = System.currentTimeMillis();
                 btnWakeAt = now;
                 if (zoom.zoomed()) {
@@ -2873,7 +2878,7 @@ public final class ScreenView extends View {
      */
     static final int HEADER_RIGHT = 1, HEADER_ROW = 3;
     static int lyrHeader = HEADER_RIGHT;
-    static final float LYR_THUMB = 56;
+    static final float LYR_THUMB = 112, HDR_TITLE = 26, HDR_LINE2 = 18, HDR_TIME = 16, HDR_SLACK = 6;
 
     /** Draws the header; returns the y the lyrics may start at, so they never run under it. */
     private float drawLyricsHeader(Canvas c, Poller.Snapshot sn, Bitmap cover) {
@@ -2881,23 +2886,30 @@ public final class ScreenView extends View {
         String title = t.title == null || t.title.isEmpty() ? "Unknown track" : t.title;
         String time = t.durationMs > 0 ? mss(position(sn)) + " / " + mss(t.durationMs) : mss(position(sn));
         String artist = t.artist == null ? "" : t.artist;
-        float tw, aw = measure(artist, 15, hanken500), mw = measure(time, 14, mono500);
+        // L2 (Michael 12/10 device test, "like 2x"): 112 thumbnail, the design's size; text scaled with it
+        float aw = measure(artist, HDR_LINE2, hanken500), mw = measure(time, HDR_TIME, mono500);
         boolean right = lyrHeader == HEADER_RIGHT;
-        float thumbX = right ? vw - 16 - LYR_THUMB : 20, thumbY = right ? 20 : 70;
-        float maxW = right ? vw - 16 - LYR_THUMB - 14 - 320 : vw - 120;   // right: clear of ✕ + ART + SAVE LYRICS
+        float thumbY = right ? 20 : 70;
+        float maxW = right ? vw - 16 - LYR_THUMB - 14 - 320 : vw - 60 - LYR_THUMB;   // right: clear of ✕ + ART + SAVE LYRICS
+        float tw = Math.min(maxW, measure(title, HDR_TITLE, hanken600));
+        float line2 = Math.min(maxW, aw + (aw > 0 ? 10 : 0) + mw);
+        float block = Math.max(tw, line2);
+        // L3-a (Michael 12/10: our still cover looked odd right next to the Eversolo's spinning one): the cover sits
+        // LEFT of the text, as in the 2c render, so the text separates the two. The group stays top right (H1).
+        float thumbX = right ? vw - 16 - block - 14 - LYR_THUMB : 20;
+        float textX = thumbX + LYR_THUMB + 14;
         if (cover != null) {
             p.reset(); p.setAntiAlias(true); p.setFilterBitmap(true);
             c.drawBitmap(cover, null, new RectF(X(thumbX), Y(thumbY), X(thumbX + LYR_THUMB), Y(thumbY + LYR_THUMB)), p);
-            strokeRect(c, thumbX, thumbY, LYR_THUMB, LYR_THUMB, 4, 0x33FFFFFF, 1);
+            strokeRect(c, thumbX, thumbY, LYR_THUMB, LYR_THUMB, 6, 0x33FFFFFF, 1);
         }
-        float textEdge = right ? thumbX - 14 : thumbX + LYR_THUMB + 14;
-        tw = Math.min(maxW, measure(title, 20, hanken600));
-        float line2 = Math.min(maxW, aw + (aw > 0 ? 10 : 0) + mw);
-        float tx = right ? textEdge - tw : textEdge, lx = right ? textEdge - line2 : textEdge;
-        text(c, title, tx, thumbY + 22, 20, hanken600, LIGHT, maxW);
+        float mid = thumbY + LYR_THUMB / 2;
+        // L1 (Michael 12/10: "Agnes Ob..." with room to spare): ellipsize at the measured width rounds just under it,
+        // so every width passed down gets a little slack; only a really long name is cut
+        text(c, title, textX, mid - 6, HDR_TITLE, hanken600, LIGHT, tw + HDR_SLACK);
         float artistW = Math.max(0, line2 - mw - (aw > 0 ? 10 : 0));
-        if (aw > 0) text(c, artist, lx, thumbY + 47, 15, hanken500, 0xB3FFFFFF, artistW);
-        text(c, time, lx + line2 - mw, thumbY + 47, 14, mono500, 0x99FFFFFF, mw + 2);
+        if (aw > 0) text(c, artist, textX, mid + 26, HDR_LINE2, hanken500, 0xB3FFFFFF, artistW + HDR_SLACK);
+        text(c, time, textX + line2 - mw, mid + 26, HDR_TIME, mono500, 0x99FFFFFF, mw + HDR_SLACK);
         return thumbY + LYR_THUMB + 14;
     }
 
