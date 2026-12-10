@@ -30,6 +30,10 @@ Your music keeps playing exactly as before; EverSignal just shows you what's goi
 
 [![Downloads to date](https://img.shields.io/github/downloads/malbers/eversignal/total?label=downloads%20to%20date&color=2ea043)](https://github.com/malbers/eversignal/releases)
 
+> **Made by Michael Albers.** I make honest videos about budget audio equipment, including a lot of Eversolo DMP-A6 how-tos. If you like this app, come find more on my YouTube channel: **[youtube.com/@malbers](https://www.youtube.com/@malbers)**
+>
+> **Enjoying EverSignal?** It's free. If you'd like to support it, you can [buy me a coffee](https://paypal.me/malberseversolo) or [subscribe to my YouTube channel](https://www.youtube.com/@malbers?sub_confirmation=1). Either one keeps me going. Thank you!
+
 **Contents**
 
 - [Why did I build this?](#why-did-i-build-this)
@@ -64,10 +68,6 @@ Your music keeps playing exactly as before; EverSignal just shows you what's goi
 ## Why did I build this?
 
 I always wanted to know what my DMP-A6 actually sends to my DAC. Is that TIDAL track really bit-perfect, or is something resampling it on the way? The player knows, it just doesn't show you. I was curious how much I could pull right on the device, and it turned out to be a lot. So I built a free app for it.
-
-> **Made by Michael Albers.** I make honest videos about budget audio equipment, including a lot of Eversolo DMP-A6 how-tos. If you like this app, come find more on my YouTube channel: **[youtube.com/@malbers](https://www.youtube.com/@malbers)**
->
-> **Enjoying EverSignal?** It's free. If you'd like to support it, you can [buy me a coffee](https://paypal.me/malberseversolo) or [subscribe to my YouTube channel](https://www.youtube.com/@malbers?sub_confirmation=1). Either one keeps me going. Thank you!
 
 | The stock player screen | The same track in EverSignal |
 |---|---|
