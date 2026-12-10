@@ -205,11 +205,19 @@ final class DrScan {
     private static final Map<String, String> ISO_TITLES = new java.util.concurrent.ConcurrentHashMap<>();
     static void isoTitle(String isoPath, int n, String title) { if (title != null && !title.isEmpty()) ISO_TITLES.put(isoPath + "#" + n, title); }
 
+    /** 1.0.20-beta.3-3: titles from each ISO's own track text, by ISO path, filled when the ISO is first read (isoArea). */
+    private static final Map<String, List<String>> DISC_TITLES = new java.util.concurrent.ConcurrentHashMap<>();
+    static void discTitles(String isoPath, List<String> titles) { if (titles != null && !titles.isEmpty()) DISC_TITLES.put(isoPath, titles); }
+
     /** What a file is called in the DR list: its file name, or for an ISO track "02 Piano Man". */
     static String nameOf(File f) {
         if (!isIsoTrack(f)) return f.getName();
         int n = isoNumber(f);
-        String title = ISO_TITLES.get(f.getPath());
+        String title = ISO_TITLES.get(f.getPath());   // the player's queue first: what its own screen shows
+        if (title == null) {   // 1.0.20-beta.3-3: else the disc's own text (cache only, never file IO here)
+            List<String> d = DISC_TITLES.get(isoOf(f).getPath());
+            if (d != null && n >= 1 && n <= d.size()) title = d.get(n - 1);
+        }
         return String.format(Locale.US, "%02d %s", n, title != null ? title : "Track " + n);
     }
 
@@ -259,7 +267,7 @@ final class DrScan {
         String k = iso.getPath() + "|" + iso.length() + "|" + iso.lastModified();
         SacdIso.Area a = AREAS.get(k);
         if (a == null) {
-            try { a = SacdIso.pick(SacdIso.areas(iso)); AREAS.put(k, a); } catch (Exception e) { return null; }
+            try { a = SacdIso.pick(SacdIso.areas(iso)); AREAS.put(k, a); discTitles(iso.getPath(), a.titles); } catch (Exception e) { return null; }
         }
         return a;
     }

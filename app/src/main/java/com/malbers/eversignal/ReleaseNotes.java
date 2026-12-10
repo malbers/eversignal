@@ -41,6 +41,7 @@ public final class ReleaseNotes {
             "## Dynamic range",
             "Dynamic range has its own page! Tap Detail and swipe once: it now sits right after Overview, and Overview tells you it's there. Everything else moves along one page.",
             "See the format next to the DR! FLAC, WAV, ALAC, DSF and more, for the track and the album. While it measures, you see what it's reading and for how long.",
+            "SACD ISO track names from the disc itself! The dynamic range list now names every track of an ISO, not only the one that's playing.",
             "DST-compressed SACD tracks now say \"DST not supported\" instead of \"can't read\".",
             "Saved files all go to one place: Download/EverSignal.",
             "No file access? The dynamic range page now has an Open Settings button to allow it.",

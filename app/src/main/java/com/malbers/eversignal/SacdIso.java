@@ -21,6 +21,8 @@ final class SacdIso {
         int channels, dsdRate;
         long tocStart;
         final List<long[]> tracks = new ArrayList<>();   // {start sector, length in sectors}
+        /** 1.0.20-beta.3-3: each track's title from the disc's own track text (SACDTTxt); null where it has none. */
+        final List<String> titles = new ArrayList<>();
     }
 
     /** The disc's areas (stereo first, then multichannel), or an exception if it isn't an SACD ISO. */
@@ -44,16 +46,27 @@ final class SacdIso {
                 a.dst = fmt == 0;
                 a.channels = t[32] & 0xff;
                 if (a.channels < 1 || a.channels > 6) a.channels = a.stereo ? 2 : 6;
-                // the track list lives in one of the area's TOC sectors, tagged SACDTRL1
+                // the track list lives in one of the area's TOC sectors, tagged SACDTRL1; 1.0.20-beta.3-3: the track
+                // text (titles) in another, tagged SACDTTxt
+                long textAt = -1;
                 for (int s = 1; s <= 32; s++) {
                     byte[] l = sector(raf, start + s);
-                    if (!id(l, 0).equals("SACDTRL1")) continue;
+                    String sid = id(l, 0);
+                    if (sid.equals("SACDTTxt") && textAt < 0) textAt = start + s;
+                    if (!sid.equals("SACDTRL1") || !a.tracks.isEmpty()) continue;
                     for (int i = 0; i < 255; i++) {
                         long ts = u32(l, 8 + i * 4), tl = u32(l, 8 + 255 * 4 + i * 4);
                         if (tl == 0) break;
                         a.tracks.add(new long[]{ts, tl});
                     }
-                    break;
+                }
+                if (textAt >= 0 && !a.tracks.isEmpty()) {
+                    try {   // the text can run over a few sectors; a disc without it just keeps the queue / "Track n"
+                        byte[] block = new byte[SECTOR * 8];
+                        raf.seek(textAt * SECTOR);
+                        int got = raf.read(block);
+                        if (got > 0) a.titles.addAll(trackTitles(block, a.tracks.size()));
+                    } catch (IOException ignored) { }
                 }
                 if (!a.tracks.isEmpty()) out.add(a);
             }
@@ -123,6 +136,42 @@ final class SacdIso {
         raf.seek(n * SECTOR);
         raf.readFully(s);
         return s;
+    }
+
+    /**
+     * 1.0.20-beta.3-3 (Michael: the Dire Straits ISO listed "Track 1, Track 2…"): titles from a "SACDTTxt" block. After
+     * the tag, one big-endian offset per track (from the block start); at each, an item count, 3 bytes, then items
+     * {type, 1 byte, text ending in 0x00, padding 0x00}; type 1 = title. Text read as ISO 8859-1; anything unreadable
+     * (control characters, a non-Latin disc) gives null rather than garbage. Empty list = not a text block.
+     */
+    static List<String> trackTitles(byte[] b, int trackCount) {
+        List<String> out = new ArrayList<>();
+        if (b == null || b.length < 8 + 2 * trackCount || !id(b, 0).equals("SACDTTxt")) return out;
+        for (int i = 0; i < trackCount; i++) {
+            int pos = ((b[8 + 2 * i] & 0xff) << 8) | (b[9 + 2 * i] & 0xff);
+            String title = null;
+            if (pos > 0 && pos < b.length) {
+                int amount = b[pos] & 0xff, p = pos + 4;
+                for (int j = 0; j < amount && p + 2 < b.length; j++) {
+                    int type = b[p] & 0xff;
+                    p += 2;
+                    int e = p;
+                    while (e < b.length && b[e] != 0) e++;
+                    if (type == 1 && title == null && e > p) title = readable(new String(b, p, e - p, java.nio.charset.StandardCharsets.ISO_8859_1));
+                    p = e;
+                    while (p < b.length && b[p] == 0) p++;
+                }
+            }
+            out.add(title);
+        }
+        return out;
+    }
+
+    private static String readable(String t) {
+        t = t.trim();
+        if (t.isEmpty()) return null;
+        for (int k = 0; k < t.length(); k++) if (t.charAt(k) < 0x20 || (t.charAt(k) >= 0x7f && t.charAt(k) < 0xa0)) return null;
+        return t;
     }
 
     private static String id(byte[] b, int off) { return new String(b, off, 8, java.nio.charset.StandardCharsets.ISO_8859_1); }

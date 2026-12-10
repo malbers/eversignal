@@ -280,6 +280,52 @@ public class Fixes120b3Test {
         org.junit.Assert.assertFalse(ScreenView.openCardStep(5, 4, 1, true, true, false, true));    // zoomed
     }
 
+    // ISO titles from the disc itself (Michael 12/10: Dire Straits ISO listed "Track 1, Track 2…" because the queue held
+    // only the playing track). Layout: "SACDTTxt", then one big-endian offset per track; at each offset a count, 3 pad
+    // bytes, then items {type, 1 byte, text, 0x00 …}; type 1 = title.
+    private static byte[] ttxt(String[][] perTrack) {
+        byte[] b = new byte[2048];
+        System.arraycopy("SACDTTxt".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1), 0, b, 0, 8);
+        int pos = 8 + 2 * perTrack.length + 6;
+        for (int i = 0; i < perTrack.length; i++) {
+            b[8 + 2 * i] = (byte) (pos >> 8); b[9 + 2 * i] = (byte) pos;
+            String[] items = perTrack[i];   // pairs: type, text
+            b[pos] = (byte) (items.length / 2);
+            int p = pos + 4;
+            for (int k = 0; k < items.length; k += 2) {
+                b[p++] = (byte) Integer.parseInt(items[k]); b[p++] = 0x20;
+                byte[] t = items[k + 1].getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+                System.arraycopy(t, 0, b, p, t.length); p += t.length;
+                p += 2;   // terminator + padding
+            }
+            pos = p + 2;
+        }
+        return b;
+    }
+
+    @Test public void isoTitlesFromTheDiscText() {
+        byte[] b = ttxt(new String[][]{
+            {"1", "Down to the Waterline", "2", "Dire Straits"},
+            {"2", "Dire Straits", "1", "Water of Love"},   // title not first
+            {"2", "Dire Straits"}});                         // no title
+        java.util.List<String> t = SacdIso.trackTitles(b, 3);
+        assertEquals("Down to the Waterline", t.get(0));
+        assertEquals("Water of Love", t.get(1));
+        assertEquals(null, t.get(2));
+        assertTrue(SacdIso.trackTitles(new byte[100], 3).isEmpty());   // not a text sector: no titles, no crash
+    }
+
+    // the player's queue wins (what its own screen shows); the disc text fills the rest; else "Track n"
+    @Test public void isoTrackNameUsesQueueThenDiscThenNumber() {
+        java.io.File iso = new java.io.File("/x/Dire Straits.iso");
+        DrScan.discTitles(iso.getPath(), java.util.Arrays.asList("Down to the Waterline", "Water of Love", null, "Six Blade Knife"));
+        DrScan.isoTitle(iso.getPath(), 4, "Six Blade Knife (queue)");
+        assertEquals("01 Down to the Waterline", DrScan.nameOf(DrScan.isoTrackFile(iso, 1)));
+        assertEquals("03 Track 3", DrScan.nameOf(DrScan.isoTrackFile(iso, 3)));
+        assertEquals("04 Six Blade Knife (queue)", DrScan.nameOf(DrScan.isoTrackFile(iso, 4)));
+        assertEquals("09 Track 9", DrScan.nameOf(DrScan.isoTrackFile(iso, 9)));
+    }
+
     // ---------------------------------------------------------------- Q5 hang watchdog (Jos V.'s A10 Detail hang)
 
     // the main thread answers in time: never stuck, one ping out at a time
