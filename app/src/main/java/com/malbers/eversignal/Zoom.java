@@ -25,9 +25,21 @@ final class Zoom {
         return new float[]{f[0] * z + tx, f[1] * z + ty, f[2] * z + tx, f[3] * z + ty};
     }
 
+    /**
+     * beta.4-3 (Z1-B, Michael 12/11, the In Utero fold-out at the old 6x ceiling: "I can't zoom in further to see lyrics
+     * 'bigger'"): the pinch ceiling counts from the picture FILLING THE SCREEN HEIGHT, not from the fitted picture. A
+     * wide page fitted to the width is a thin strip, so a fixed 6x spent most of its zoom just filling the screen. Now
+     * every picture gets MAX past full height: a cover that already fills the height keeps ~6x, a fold-out a third of the
+     * screen tall goes to ~18x of fitted. Double tap (2.5x) and the ZOOM button (2x) are unchanged.
+     */
+    static float maxFor(float[] f, float[] a) {
+        float fh = f[3] - f[1], ah = a[3] - a[1];
+        return fh > 0 && ah > fh ? MAX * (ah / fh) : MAX;
+    }
+
     /** Pinch by factor k about the point (px, py), which stays under the fingers. */
     void pinch(float k, float px, float py, float[] f, float[] a) {
-        float nz = Math.max(1f, Math.min(MAX, z * k)), kk = nz / z;
+        float nz = Math.max(1f, Math.min(maxFor(f, a), z * k)), kk = nz / z;
         tx = (tx - px) * kk + px;
         ty = (ty - py) * kk + py;
         z = nz;

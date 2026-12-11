@@ -29,7 +29,7 @@ public class ZoomTest {
     @Test public void zoomStopsAtMaxAndNeverShrinksBelowFitted() {
         Zoom z = new Zoom();
         z.pinch(100f, 450, 240, F, A);
-        assertEquals(Zoom.MAX, z.scale(), 0.001f);
+        assertEquals(Zoom.maxFor(F, A), z.scale(), 0.001f);   // beta.4-3 (Z1-B): 6x past filling the height
         z.pinch(0.001f, 450, 240, F, A);
         assertEquals(1f, z.scale(), 0.001f);
         assertFalse(z.zoomed());
@@ -99,5 +99,25 @@ public class ZoomTest {
         assertEquals(2, Zoom.sampleFor(2000, 900));
         assertEquals(4, Zoom.sampleFor(5000, 1000));
         assertTrue(5000 / Zoom.sampleFor(5000, 1000) >= 1000);
+    }
+
+    // beta.4-3 (Z1-B): a fold-out fitted to the width is a thin strip, so its ceiling is 6x past FILLING the height
+    @Test public void foldOutGetsSixTimesPastFillingTheHeight() {
+        float[] fold = {0, 200, 900, 280};                 // 900 x 80 strip in the 900 x 480 area: 6x to fill the height
+        assertEquals(36f, Zoom.maxFor(fold, A), 0.001f);  // 6 (to fill) x 6 (past it)
+        Zoom z = new Zoom();
+        z.pinch(100f, 450, 240, fold, A);
+        assertEquals(36f, z.scale(), 0.001f);
+    }
+
+    @Test public void aPictureThatFillsTheHeightKeepsSix() {
+        float[] full = {210, 0, 690, 480};
+        assertEquals(Zoom.MAX, Zoom.maxFor(full, A), 0.001f);
+        assertEquals(Zoom.MAX, Zoom.maxFor(new float[] {0, 0, 0, 0}, A), 0.001f);   // nothing drawn: no division by zero
+    }
+
+    @Test public void doubleTapAndButtonAreUnchanged() {
+        assertEquals(2.5f, Zoom.DOUBLE_TAP, 0.001f);
+        assertEquals(2f, Zoom.BUTTON, 0.001f);
     }
 }

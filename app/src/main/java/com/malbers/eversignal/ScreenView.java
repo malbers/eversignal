@@ -2977,7 +2977,9 @@ public final class ScreenView extends View {
     static final int LYR_BASE = 0xFF16181B;
     static final float LYR_MEDALLION = 620, LYR_DIM = 0.45f;
     // beta.2-4 (Michael 12/10: "I like the notches, but they are a tad too loud"): 30% white (was 50%), 2 past the bar
-    static final int TICK_COLOUR = 0x4DFFFFFF;
+    // beta.4-3 (Michael 12/11, on the A6 itself: "I can almost not see them on the screen, read fine on my PC"): back
+    // to 50% (the beta.2-4 "quieter" 30% read fine on a PC monitor but washes out on the player's screen)
+    static final int TICK_COLOUR = 0x80FFFFFF;
     /** beta.4 (L2): a tick on the played (near-white) part of the bar, dark so it stays visible. */
     static final int TICK_PLAYED = 0x8C000000;
 
