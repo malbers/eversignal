@@ -1533,7 +1533,10 @@ public final class ScreenView extends View {
         float qs = 300, pw = 560, ph = 400, px = (vw - pw) / 2, py = 40;
         hits.add(new Object[]{new RectF(X(px), Y(py), X(px + pw), Y(py + ph)), (Runnable) () -> { }});
         roundRect(c, px, py, pw, ph, 14, 0xFF1B1A19);
-        float qx = px + 24, qy = py + (ph - qs) / 2;
+        // beta.4-5 (Michael 12/11, his photo: "EverSignal 1.0.20-b…" cut off beside the QR): the version is the
+        // title, across the top of the box, so it always fits; the QR and the line sit below it
+        fitText(c, "EverSignal " + notesPhoneVersion, px + 24, py + 40, 22, hanken600, Color.WHITE, pw - 48);
+        float qx = px + 24, qy = py + 64;
         roundRect(c, qx, qy, qs, qs, 12, Color.WHITE);
         Bitmap b = qrBitmap(phoneQr);
         if (b != null) {
@@ -1547,8 +1550,7 @@ public final class ScreenView extends View {
         } else {
             drawCentered(c, "QR code unavailable", qx, qy, qs, qs, 13, hanken500, DARK_TEXT);
         }
-        float tx = qx + qs + 24, tw = px + pw - 24 - tx, ty = qy + 30;
-        text(c, "EverSignal " + notesPhoneVersion, tx, ty, 20, hanken600, Color.WHITE, tw); ty += 34;
+        float tx = qx + qs + 24, tw = px + pw - 24 - tx, ty = qy + 24;
         for (String line : wrap("Scan with your phone to read or translate the full notes.", 16, hanken400, tw)) {
             text(c, line, tx, ty, 16, hanken400, 0xD9FFFFFF, tw + 4); ty += 24;
         }

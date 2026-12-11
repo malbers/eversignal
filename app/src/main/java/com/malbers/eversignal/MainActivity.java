@@ -135,11 +135,17 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             asked[0] = true;
             if (uris.isEmpty()) { view.toast("Couldn't remove them here. Delete them in Files › Download.", 6000); return; }
             try {
-                android.app.PendingIntent pi = android.provider.MediaStore.createDeleteRequest(getContentResolver(), new java.util.ArrayList<>(uris));
+                // beta.4-5 (A1-c): beta.4-4 handed Android the scanner's plain "file" entries and the Gen 1 refused
+                // (IllegalArgumentException). The same items, addressed through the Downloads collection, may pass.
+                java.util.List<Uri> dl = new java.util.ArrayList<>();
+                for (Uri u : uris) dl.add(downloadsUri(u));
+                android.app.PendingIntent pi = android.provider.MediaStore.createDeleteRequest(getContentResolver(), dl);
                 apkPending = old;
                 startIntentSenderForResult(pi.getIntentSender(), REQ_DELETE_APKS, null, 0, 0, 0);
             } catch (Exception e) {
-                view.toast("Android didn't allow it here (" + e.getClass().getSimpleName() + "). Delete them in Files › Download.", 8000);
+                String why = e.getMessage() == null ? "" : ": " + e.getMessage();
+                if (why.length() > 140) why = why.substring(0, 140) + "…";
+                view.toast("Android didn't allow it here (" + e.getClass().getSimpleName() + why + "). Delete them in Files › Download.", 12000);
             }
         };
         android.media.MediaScannerConnection.scanFile(this, paths, null, (path, uri) -> {
@@ -147,6 +153,15 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             if (left.decrementAndGet() == 0) ui.post(ask);
         });
         ui.postDelayed(ask, 8000);   // a scan that never answers: ask with what came back
+    }
+
+    /** "content://media/external_primary/file/123" → the same item in the Downloads collection, same volume and id. */
+    @android.annotation.TargetApi(29)
+    private static Uri downloadsUri(Uri fileUri) {
+        java.util.List<String> seg = fileUri.getPathSegments();
+        String volume = seg.isEmpty() ? "external" : seg.get(0);
+        return android.content.ContentUris.withAppendedId(android.provider.MediaStore.Downloads.getContentUri(volume),
+            android.content.ContentUris.parseId(fileUri));
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
