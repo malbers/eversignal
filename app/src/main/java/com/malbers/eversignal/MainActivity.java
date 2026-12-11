@@ -521,9 +521,8 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                 trace = bo.toString("UTF-8");
             }
         } catch (Exception ignored) { }   // the trace buffer is shared and may be gone: the record alone still counts
-        String main = HangWatch.anrMain(trace, 6);
-        String summary = "ANR: Android closed EverSignal as not responding" + (main == null ? "" : " | " + main);
-        if (summary.length() > CrashLog.SUMMARY_MAX) summary = summary.substring(0, CrashLog.SUMMARY_MAX);
+        // beta.4 (Q5-B): Android's reason + the main thread + the drawing thread, not just the main thread
+        String summary = HangWatch.anrSummary(newest.getDescription(), trace, CrashLog.SUMMARY_MAX);
         p.edit().putLong("anr_seen", newest.getTimestamp()).putString("crash_summary", summary)
             .putString("crash_version", BuildConfig.VERSION_NAME).apply();
         if (android.os.Build.VERSION.SDK_INT >= 29) {
@@ -1046,15 +1045,28 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         view.setLyricsSavable(false);
         boolean local = canReadFiles() && ArtLoader.isLocal(path);
         if (!local && !canFetch) { view.setLyrics(null); return; }
+        lyricsUntimedFile = false;
         artExec.execute(() -> {
-            Lrc l = local ? ArtLoader.lyrics(path) : null;            // the .lrc next to the track wins
-            boolean fetched = false;
-            if (l == null && canFetch) { l = LrcLib.cached(getFilesDir(), artist, title); fetched = l != null; }   // fetched before
+            Lrc l = local ? ArtLoader.lyrics(path) : null;            // the .lrc (or, beta.4 L1, the .txt) next to the track wins
+            boolean fetched = false, fromFile = l != null;
+            // beta.4 (L1): untimed text from the owner's own file can still be swapped for timed lyrics fetched before
+            if ((l == null || !l.synced) && canFetch) {
+                Lrc cached = LrcLib.cached(getFilesDir(), artist, title);
+                if (cached != null && (l == null || cached.synced)) { l = cached; fetched = true; fromFile = false; }
+            }
             final Lrc found = l;
-            final boolean savable = fetched;
-            ui.post(() -> { if (key.equals(lyricsFor)) { view.setLyrics(found); view.setLyricsSavable(savable); } });
+            final boolean savable = fetched, untimedFile = fromFile && !l.synced;
+            ui.post(() -> {
+                if (!key.equals(lyricsFor)) return;
+                lyricsUntimedFile = untimedFile;
+                view.setLyrics(found);
+                view.setLyricsSavable(savable);
+            });
         });
     }
+
+    /** beta.4 (L1): the lyrics on screen are untimed text from a file beside the song (kept if LRCLIB has nothing better). */
+    private boolean lyricsUntimedFile;
 
     /** 1.0.16-beta.7 (Michael, I4): the "Fetch lyrics" tap. Asks LRCLIB once, keeps the answer in app storage. */
     @Override public void fetchLyrics() {
@@ -1079,8 +1091,14 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             final boolean fail = failed;
             ui.post(() -> {
                 if (key == null || !key.equals(lyricsFor)) return;   // the track changed meanwhile
-                if (l != null) { view.setLyrics(l); view.setLyricsSavable(true); view.toast("Lyrics from LRCLIB", 2500); }
-                else view.setLyricsFetch(fail ? ScreenView.FETCH_FAILED : ScreenView.FETCH_NOT_FOUND);
+                // beta.4 (L1, Pierre C.): the owner's own untimed file stays unless LRCLIB has TIMED lyrics
+                if (l != null && lyricsUntimedFile && !l.synced) { view.setLyricsFetch(ScreenView.FETCH_NO_TIMED); return; }
+                if (l != null) {
+                    lyricsUntimedFile = false;
+                    view.setLyrics(l); view.setLyricsSavable(true); view.toast("Lyrics from LRCLIB", 2500);
+                }
+                else view.setLyricsFetch(fail ? ScreenView.FETCH_FAILED
+                    : lyricsUntimedFile ? ScreenView.FETCH_NO_TIMED : ScreenView.FETCH_NOT_FOUND);
             });
         });
     }

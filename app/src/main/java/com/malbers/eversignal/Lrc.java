@@ -106,4 +106,10 @@ final class Lrc {
         int d = audioName.lastIndexOf('.');
         return (d > 0 ? audioName.substring(0, d) : audioName) + ".lrc";
     }
+
+    /** 1.0.20-beta.4 (L1): "01 Song.flac" → "01 Song.txt", plain lyrics beside the song (tried after the .lrc). */
+    static String txtNameFor(String audioName) {
+        int d = audioName.lastIndexOf('.');
+        return (d > 0 ? audioName.substring(0, d) : audioName) + ".txt";
+    }
 }

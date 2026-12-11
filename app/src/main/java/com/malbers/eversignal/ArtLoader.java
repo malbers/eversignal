@@ -194,18 +194,36 @@ final class ArtLoader {
         }
     }
 
-    /** 1.0.12: lyrics in "<track name>.lrc" next to the track (name match ignores case), or null. */
+    /**
+     * 1.0.12: lyrics in "<track name>.lrc" next to the track (name match ignores case), or null.
+     * 1.0.20-beta.4 (L1, Pierre C. 12/11: many of his songs have "<track name>.txt" beside them): with no .lrc, a .txt
+     * of the same name is read too. It has no timings, so it shows as untimed text; the .lrc always wins.
+     */
     static Lrc lyrics(String trackPath) {
         if (!isLocal(trackPath)) return null;
         File track = new File(trackPath), dir = track.getParentFile();
-        if (dir == null) return null;
-        String want = Lrc.lrcNameFor(track.getName());
-        File f = new File(dir, want);
-        if (!f.isFile()) {
-            f = null;
-            File[] all = dir.listFiles();
-            if (all != null) for (File x : all) if (x.getName().equalsIgnoreCase(want)) { f = x; break; }
+        return dir == null ? null : lyricsIn(dir, track.getName());
+    }
+
+    /** The .lrc, else the .txt, named after audioName in dir (pure file logic, testable off the device). */
+    static Lrc lyricsIn(File dir, String audioName) {
+        for (String want : new String[] { Lrc.lrcNameFor(audioName), Lrc.txtNameFor(audioName) }) {
+            Lrc l = readLyrics(beside(dir, want));
+            if (l != null) return l;
         }
+        return null;
+    }
+
+    /** The file called name in dir, matched ignoring case, or null. */
+    private static File beside(File dir, String name) {
+        File f = new File(dir, name);
+        if (f.isFile()) return f;
+        File[] all = dir.listFiles();
+        if (all != null) for (File x : all) if (x.isFile() && x.getName().equalsIgnoreCase(name)) return x;
+        return null;
+    }
+
+    private static Lrc readLyrics(File f) {
         if (f == null || f.length() > 512 * 1024) return null;
         try {
             return Lrc.parse(Lrc.decode(java.nio.file.Files.readAllBytes(f.toPath())));

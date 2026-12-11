@@ -57,22 +57,69 @@ final class HangWatch {
      * Android's own "not responding" trace (ApplicationExitInfo, API 30+): the first n lines of the "main" thread, as
      * "Class.method:line | …", or null when the trace has no main thread.
      */
-    static String anrMain(String trace, int n) {
+    static String anrMain(String trace, int n) { return anrThread(trace, "main", n); }
+
+    /** "  native: #03 pc 0000… /system/lib64/libhwui.so (android::uirenderer::renderthread::RenderThread::threadLoop()+520)" */
+    private static final Pattern NATIVE = Pattern.compile("^\\s*native: #\\d+ pc \\S+\\s+(\\S+?)(?: \\((.*?)(?:\\+\\d+)?\\))?(?: \\(BuildId.*)?$");
+
+    /**
+     * 1.0.20-beta.4 (Q5-B, Jos V.'s A10: two "not responding" closes with the main thread idle and the screen black):
+     * the first n frames of the named thread in Android's trace, Java frames as "Class.method:line" and native frames
+     * as the short function name ("RenderThread::threadLoop") or the library ("libhwui.so"). Null when not found.
+     */
+    static String anrThread(String trace, String name, int n) {
         if (trace == null) return null;
-        boolean inMain = false;
+        String head = "\"" + name + "\"";
+        boolean in = false;
         StringBuilder b = new StringBuilder();
         int k = 0;
         for (String line : trace.split("\n")) {
-            if (!inMain) { inMain = line.startsWith("\"main\""); continue; }
+            if (!in) { in = line.startsWith(head); continue; }
             if (line.trim().isEmpty()) break;
+            String frame = null;
             Matcher m = AT.matcher(line);
-            if (!m.find()) continue;
-            String cls = m.group(1);
-            cls = cls.substring(cls.lastIndexOf('.') + 1);
-            b.append(k == 0 ? "" : " | ").append(cls).append('.').append(m.group(2));
-            if (m.group(3) != null) b.append(':').append(m.group(3));
+            if (m.find()) {
+                String cls = m.group(1);
+                frame = cls.substring(cls.lastIndexOf('.') + 1) + '.' + m.group(2) + (m.group(3) != null ? ":" + m.group(3) : "");
+            } else {
+                Matcher nm = NATIVE.matcher(line);
+                if (nm.find()) frame = shortNative(nm.group(1), nm.group(2));
+            }
+            if (frame == null) continue;
+            b.append(k == 0 ? "" : " | ").append(frame);
             if (++k >= n) break;
         }
         return k == 0 ? null : b.toString();
+    }
+
+    /** "android::uirenderer::renderthread::RenderThread::threadLoop()" → "RenderThread::threadLoop"; no symbol → "libhwui.so". */
+    static String shortNative(String lib, String sym) {
+        if (sym == null || sym.isEmpty()) return lib.substring(lib.lastIndexOf('/') + 1);
+        int paren = sym.indexOf('(');
+        String s = paren > 0 ? sym.substring(0, paren) : sym;
+        String[] parts = s.split("::");
+        return parts.length >= 2 ? parts[parts.length - 2] + "::" + parts[parts.length - 1] : s;
+    }
+
+    /** The first line of Android's reason ("Input dispatching timed out (… Waited 5001ms for MotionEvent)"), at most max. */
+    static String anrReason(String description, int max) {
+        if (description == null) return null;
+        String s = description.trim().split("\\r?\\n")[0].replaceAll("\\s+", " ").trim();
+        if (s.isEmpty()) return null;
+        return s.length() > max ? s.substring(0, max - 1) + "…" : s;
+    }
+
+    /**
+     * beta.4 (Q5-B): the Feedback summary for a "not responding" close: Android's reason first, then the main thread,
+     * then the drawing thread (RenderThread), so a black-screen hang shows WHAT stalled. Cut to max.
+     */
+    static String anrSummary(String description, String trace, int max) {
+        StringBuilder b = new StringBuilder("ANR: not responding");
+        String why = anrReason(description, 130), main = anrThread(trace, "main", 3), rt = anrThread(trace, "RenderThread", 4);
+        if (why != null) b.append(" | why: ").append(why);
+        if (main != null) b.append(" | main: ").append(main);
+        if (rt != null) b.append(" | RenderThread: ").append(rt);
+        String s = b.toString();
+        return s.length() > max ? s.substring(0, max) : s;
     }
 }

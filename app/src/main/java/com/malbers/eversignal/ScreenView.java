@@ -227,6 +227,8 @@ public final class ScreenView extends View {
     public void setLyrics(Lrc l) { lyrics = l; invalidate(); }
     /** 1.0.16-beta.7 (Michael, I4): "Fetch lyrics" under "No lyrics". 0 = can't (no title/artist), else the state. */
     static final int FETCH_NONE = 0, FETCH_READY = 1, FETCH_BUSY = 2, FETCH_NOT_FOUND = 3, FETCH_FAILED = 4;
+    /** beta.4 (L1): LRCLIB had only untimed lyrics, so the owner's own untimed file stays on screen. */
+    static final int FETCH_NO_TIMED = 5;
     private int lyricsFetch;
     public void setLyricsFetch(int state) { lyricsFetch = state; invalidate(); }
     /** 1.0.18-beta.2: the shown lyrics were fetched (not an .lrc next to the song), so SAVE LYRICS is offered. */
@@ -2976,6 +2978,8 @@ public final class ScreenView extends View {
     static final float LYR_MEDALLION = 620, LYR_DIM = 0.45f;
     // beta.2-4 (Michael 12/10: "I like the notches, but they are a tad too loud"): 30% white (was 50%), 2 past the bar
     static final int TICK_COLOUR = 0x4DFFFFFF;
+    /** beta.4 (L2): a tick on the played (near-white) part of the bar, dark so it stays visible. */
+    static final int TICK_PLAYED = 0x8C000000;
 
     /** The 2c backdrop: dark base, then the cover blurred and dimmed in a round medallion that fades into the base. */
     private void drawLyricsBackdrop(Canvas c, Bitmap cover, float bottom) {
@@ -3051,13 +3055,24 @@ public final class ScreenView extends View {
         return durationMs > 30 * 60_000L ? 5 : 1;
     }
 
-    /** Minute ticks on a seek bar from x, w wide, centred on y. */
-    private void drawMinuteTicks(Canvas c, long durationMs, float x, float w, float y, float h, int colour) {
+    /**
+     * Minute ticks on a seek bar from x, w wide, centred on y.
+     * beta.4 (L2, Pierre C. 12/11: "les marques de minutes disparaissent au fur et à mesure"): a light tick vanished on
+     * the near-white played part, so a tick the song has passed is drawn dark (playedColour) instead.
+     */
+    private void drawMinuteTicks(Canvas c, long durationMs, float x, float w, float y, float h, int colour,
+                                 float playedFrac, int playedColour) {
         int step = tickStepMinutes(durationMs);
         for (long m = step; m * 60_000L < durationMs; m += step) {
             float fx = x + w * (m * 60_000L) / (float) durationMs;
-            roundRect(c, fx - 0.75f, y - h / 2, 1.5f, h, 0.75f, colour);
+            int col = tickPlayed(m, durationMs, playedFrac) ? playedColour : colour;
+            roundRect(c, fx - 0.75f, y - h / 2, 1.5f, h, 0.75f, col);
         }
+    }
+
+    /** beta.4 (L2): the tick at minute m sits on the played (light) part of the bar. */
+    static boolean tickPlayed(long minute, long durationMs, float playedFrac) {
+        return durationMs > 0 && minute * 60_000L <= playedFrac * durationMs;
     }
 
     private static boolean coverBar(Poller.Snapshot sn, boolean lyricsShown) {
@@ -3076,7 +3091,7 @@ public final class ScreenView extends View {
         float frac = Math.min(1f, position(sn) / (float) t.durationMs);
         roundRect(c, x, y, w, bh, bh / 2, 0x33FFFFFF);
         if (frac > 0) roundRect(c, x, y, w * frac, bh, bh / 2, 0xE6FFFFFF);
-        drawMinuteTicks(c, t.durationMs, x, w, y + bh / 2, bh + 4, TICK_COLOUR);   // beta.2-4: quieter (Michael)
+        drawMinuteTicks(c, t.durationMs, x, w, y + bh / 2, bh + 4, TICK_COLOUR, frac, TICK_PLAYED);   // beta.2-4: quieter (Michael)
         if (!live) return;
         final float left = X(x), width = w * s;
         hit(x, y - 16, w, bh + 28, () -> {
@@ -3087,10 +3102,11 @@ public final class ScreenView extends View {
     }
 
     /** 1.0.20 (A4): "No lyrics" and, when there is one, the LRCLIB pill, side by side and centred, one row at y. */
-    private void drawNoLyricsRow(Canvas c, float y) {
-        String note = "No lyrics";
+    private void drawNoLyricsRow(Canvas c, float y) { drawNoteRow(c, "No lyrics", fetchLabel(), y); }
+
+    /** beta.4 (L1): the same row under untimed text from a file beside the song: a short note and the LRCLIB pill. */
+    private void drawNoteRow(Canvas c, String note, String label, float y) {
         float nw = measure(note, 16, hanken500) + 4;
-        String label = fetchLabel();
         boolean tappable = lyricsFetch == FETCH_READY || lyricsFetch == FETCH_FAILED;
         float pw = label == null ? 0 : measure(label, 15, hanken600) + 32;
         float x0 = (vw - nw - (pw > 0 ? 16 + pw : 0)) / 2;
@@ -3108,7 +3124,18 @@ public final class ScreenView extends View {
         if (lyricsFetch == FETCH_NONE) return null;
         return lyricsFetch == FETCH_BUSY ? "Looking up lyrics…"
             : lyricsFetch == FETCH_NOT_FOUND ? "Not found on LRCLIB"
+            : lyricsFetch == FETCH_NO_TIMED ? "No timed lyrics on LRCLIB"
             : lyricsFetch == FETCH_FAILED ? "Couldn't reach LRCLIB, tap to retry" : "Fetch lyrics";
+    }
+
+    /** beta.4 (L1): the pill under untimed text from the owner's own file asks for TIMED lyrics. */
+    private String timedFetchLabel() {
+        return lyricsFetch == FETCH_READY ? "Look for timed lyrics" : fetchLabel();
+    }
+
+    /** beta.4 (L1): untimed text from a file beside the song (not fetched) gets the LRCLIB pill under it. */
+    static boolean offerTimedFetch(boolean synced, boolean fetchedFromLrclib, int fetchState) {
+        return !synced && !fetchedFromLrclib && fetchState != FETCH_NONE;
     }
 
     private void drawViewerChrome(Canvas c, Poller.Snapshot sn, long now, int n, boolean lyricsShown, float ca) {
@@ -3379,7 +3406,7 @@ public final class ScreenView extends View {
         roundRect(c, x, by, w, bh, bh / 2, alpha(0x33FFFFFF, a));
         if (frac > 0) roundRect(c, x, by, w * frac, bh, bh / 2, alpha(0xE6FFFFFF, a));
         // 1.0.20-beta.2 (Pierre C. 12/08: "a tick every minute"; design 2c): minute ticks, and the times at both ends
-        drawMinuteTicks(c, t.durationMs, x, w, by + bh / 2, bh + 4, alpha(TICK_COLOUR, a));   // beta.2-4: quieter (Michael)
+        drawMinuteTicks(c, t.durationMs, x, w, by + bh / 2, bh + 4, alpha(TICK_COLOUR, a), frac, alpha(TICK_PLAYED, a));   // beta.2-4: quieter (Michael)
         text(c, mss(posMs), 16, by + bh / 2 + 5, 14, mono500, alpha(0x99FFFFFF, a), 52);
         String end = mss(t.durationMs);
         text(c, end, vw - 16 - measure(end, 14, mono500), by + bh / 2 + 5, 14, mono500, alpha(0x99FFFFFF, a), 52);
@@ -3466,8 +3493,14 @@ public final class ScreenView extends View {
             }
         } else {
             // 1.0.18-beta.4 (B9, Michael's Dorian (Daniel Matz Rework): LRCLIB only has untimed text) say why it doesn't follow
-            drawCentered(c, UNTIMED_NOTE, cx, bottom - 26, w, 26, 16, hanken500, 0x80FFFFFF);
-            bottom -= 34;
+            if (offerTimedFetch(lyrics.synced, lyricsSavable, lyricsFetch)) {
+                // beta.4 (L1, Pierre C.): untimed text from a file beside the song; LRCLIB may have a timed version
+                drawNoteRow(c, "Not timed", timedFetchLabel(), bottom - 38);
+                bottom -= 46;
+            } else {
+                drawCentered(c, UNTIMED_NOTE, cx, bottom - 26, w, 26, 16, hanken500, 0x80FFFFFF);
+                bottom -= 34;
+            }
             float frac = t.durationMs > 0 ? Math.min(1f, pos / (float) t.durationMs) : 0f;
             float row = LyricSize.plainRow();
             int n = lyrics.lines.size(), rows = Math.max(1, (int) ((bottom - top) / row));
