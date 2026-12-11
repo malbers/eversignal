@@ -155,6 +155,14 @@ public class Fixes120b4Test {
         assertTrue(m, m.contains("Your music and other files are never touched."));
     }
 
+    @Test public void copiedInstallersGetAnHonestNote() {
+        assertEquals("1 old EverSignal installer was copied into Download another way, so EverSignal can't remove it. "
+            + "Delete it in Files › Download if you like.", ApkCleanup.copiedNote(1, false));
+        String m = ApkCleanup.copiedNote(5, true);
+        assertTrue(m, m.startsWith("5 more old EverSignal installers were copied"));
+        assertTrue(m, m.contains("can't remove them. Delete them in Files › Download"));
+    }
+
     // ---- W1: "Read on phone" points at the public release page, also from a private test build
 
     @Test public void testBuildsPointAtTheirPublicRelease() {

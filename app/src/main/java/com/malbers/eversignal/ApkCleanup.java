@@ -14,7 +14,8 @@ import java.util.regex.Pattern;
  * Rules (Michael's app rules, 2026-12-04: "the user is always in control"): nothing is removed without a tap; the
  * confirm names every file and its size, Cancel has the focus; only files named "EverSignal-<version>.apk" directly in
  * Download are ever considered; an installer for a version NEWER than the one installed (an update not yet installed)
- * is always left alone. Android 11+ then asks its own permission too, because EverSignal only has read access.
+ * is always left alone. beta.4-6 (A1-b): only installers EverSignal downloaded itself are removed (Android 11 refuses
+ * a delete request for an .apk; see MainActivity); copied ones get a note pointing to Files › Download.
  * Pure Java (the selection and the wording), so it is unit tested.
  */
 final class ApkCleanup {
@@ -42,6 +43,16 @@ final class ApkCleanup {
         for (File f : files) if (f != null && f.isFile() && isOld(f.getName(), installedVersion)) out.add(f);
         out.sort((a, b) -> a.getName().compareToIgnoreCase(b.getName()));
         return out;
+    }
+
+    /**
+     * beta.4-6 (A1-b): installers copied into Download another way (from a PC, a browser) can't be removed by EverSignal
+     * on Android 11, so say how many and where to delete them. more = there's also a list of its own above.
+     */
+    static String copiedNote(int n, boolean more) {
+        String what = n == 1 ? "old EverSignal installer was" : "old EverSignal installers were";
+        return (more ? n + " more " : n + " ") + what + " copied into Download another way, so EverSignal can't remove "
+            + (n == 1 ? "it" : "them") + ". Delete " + (n == 1 ? "it" : "them") + " in Files › Download if you like.";
     }
 
     static String mb(long bytes) { return String.format(Locale.US, "%.1f MB", bytes / 1_000_000.0); }

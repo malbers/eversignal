@@ -55,7 +55,7 @@ public final class ReleaseNotes {
             "When Android closes EverSignal for not responding, the report now says why, and what the screen was busy drawing. Thanks to Jos V.",
             "## Housekeeping",
             "Read the notes on your phone! What's New has a Read on phone button that shows a QR code to the full release notes, handy for reading or translating them. Thanks to Pierre C.",
-            "Old installers tidied up! After an update, EverSignal offers to remove the installer files earlier updates left in Download. It lists every file first, and nothing goes without your tap. Thanks to Pierre C."},
+            "Old installers tidied up! After an update, EverSignal offers to remove the old installers its own Download button saved. It lists every file first, and nothing goes without your tap. Installers you copied in yourself are only pointed out, in Files › Download. Thanks to Pierre C."},
         {"1.0.19", "2026-12-09",
             "Big release! Thank you to Pierre C., Václav H., Rich P., Justin P. and Ola L. Most of what's below came from your feedback, so keep it coming!",
             "## Dynamic range",

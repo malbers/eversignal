@@ -80,97 +80,96 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         offerInstallerCleanup();
     }
 
-    // ---- 1.0.20-beta.4-4 (A1-a, see ApkCleanup): old installers in Download, once per version, only on a tap
-    private static final int REQ_DELETE_APKS = 4201;
-    private java.util.List<File> apkPending;
+    // ---- 1.0.20-beta.4-6 (A1-b, see ApkCleanup): old installers, once per version, only on a tap.
+    // beta.4-4/4-5 tried Android 11's delete request for every installer in Download; the Gen 1 refused both times
+    // ("All requested items must be referenced by specific ID": on Android 11 that request takes photos, music and
+    // videos only). So EverSignal removes only the installers it downloaded itself (its own DownloadManager entries,
+    // which an app may remove with no extra permission) and points to Files › Download for any copied in another way.
+
+    private static final class OwnInstaller {
+        final long id; final String name; final long size;
+        OwnInstaller(long id, String name, long size) { this.id = id; this.name = name; this.size = size; }
+    }
 
     private void offerInstallerCleanup() {
-        if (android.os.Build.VERSION.SDK_INT < 30 || !hasFilePermission()) return;
         final int code = BuildConfig.VERSION_CODE;
         if (prefs().getInt("apk_clean_seen", 0) >= code) return;
         new Thread(() -> {
-            File dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-            final java.util.List<File> old = ApkCleanup.oldInstallers(dl == null ? null : dl.listFiles(), BuildConfig.VERSION_NAME);
-            if (old.isEmpty()) return;
+            final java.util.List<OwnInstaller> own = ownOldInstallers();
+            java.util.Set<String> ownNames = new java.util.HashSet<>();
+            for (OwnInstaller o : own) ownNames.add(o.name.toLowerCase(java.util.Locale.ROOT));
+            int copied = 0;
+            if (hasFilePermission()) {
+                File dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                for (File f : ApkCleanup.oldInstallers(dl == null ? null : dl.listFiles(), BuildConfig.VERSION_NAME))
+                    if (!ownNames.contains(f.getName().toLowerCase(java.util.Locale.ROOT))) copied++;
+            }
+            if (own.isEmpty() && copied == 0) return;
+            final int copiedN = copied;
             ui.postDelayed(new Runnable() {
                 int waited;
                 @Override public void run() {
                     // never on top of What's New or another dialog: wait until the screen is free (up to 2 minutes)
                     if (view.dialogOpen() && waited++ < 120) { ui.postDelayed(this, 1000); return; }
-                    prefs().edit().putInt("apk_clean_seen", code).apply();   // asked once per version, whatever the answer
-                    askInstallerCleanup(old);
+                    prefs().edit().putInt("apk_clean_seen", code).apply();   // once per version, whatever the answer
+                    if (own.isEmpty()) view.toast(ApkCleanup.copiedNote(copiedN, false), 8000);
+                    else askInstallerCleanup(own, copiedN);
                 }
             }, 2500);
         }, "apk-clean").start();
     }
 
-    private void askInstallerCleanup(java.util.List<File> old) {
+    /** EverSignal's own finished downloads of old installers (DownloadManager only lists this app's own downloads). */
+    private java.util.List<OwnInstaller> ownOldInstallers() {
+        java.util.List<OwnInstaller> out = new java.util.ArrayList<>();
+        DownloadManager dm = getSystemService(DownloadManager.class);
+        if (dm == null) return out;
+        try (Cursor c = dm.query(new DownloadManager.Query().setFilterByStatus(DownloadManager.STATUS_SUCCESSFUL))) {
+            while (c != null && c.moveToNext()) {
+                String local = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI));
+                if (local == null) continue;
+                Uri u = Uri.parse(local);
+                String name = u.getLastPathSegment();
+                if (!ApkCleanup.isOld(name, BuildConfig.VERSION_NAME)) continue;
+                if ("file".equals(u.getScheme()) && u.getPath() != null && !new File(u.getPath()).exists()) continue;   // already gone
+                out.add(new OwnInstaller(c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)), name,
+                    c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))));
+            }
+        } catch (Exception ignored) { }
+        out.sort((a, b) -> a.name.compareToIgnoreCase(b.name));
+        return out;
+    }
+
+    private void askInstallerCleanup(java.util.List<OwnInstaller> own, int copied) {
         java.util.List<String> names = new java.util.ArrayList<>();
         java.util.List<Long> sizes = new java.util.ArrayList<>();
-        for (File f : old) { names.add(f.getName()); sizes.add(f.length()); }
+        for (OwnInstaller o : own) { names.add(o.name); sizes.add(o.size); }
+        String msg = ApkCleanup.message(names, sizes, 12) + (copied > 0 ? "\n\n" + ApkCleanup.copiedNote(copied, true) : "");
         android.app.AlertDialog ad = new android.app.AlertDialog.Builder(this, android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
             .setTitle("Remove old EverSignal installers?")
-            .setMessage(ApkCleanup.message(names, sizes, 12))
+            .setMessage(msg)
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Remove", (x, y) -> removeInstallers(old))
+            .setPositiveButton("Remove", (x, y) -> removeOwnInstallers(own))
             .create();
         ad.show();
         android.widget.Button cancel = ad.getButton(android.app.AlertDialog.BUTTON_NEGATIVE);
         if (cancel != null) cancel.requestFocus();   // the safe choice has the focus (remote OK = Cancel)
     }
 
-    /**
-     * EverSignal can only read other apps' files, so Android 11+ asks its own permission to delete them
-     * (MediaStore.createDeleteRequest). The files are scanned first so each has a MediaStore entry to ask about.
-     */
-    @android.annotation.TargetApi(30)
-    private void removeInstallers(java.util.List<File> old) {
-        String[] paths = new String[old.size()];
-        for (int i = 0; i < paths.length; i++) paths[i] = old.get(i).getPath();
-        final java.util.List<Uri> uris = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
-        final java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(paths.length);
-        final boolean[] asked = {false};
-        Runnable ask = () -> {
-            if (asked[0]) return;
-            asked[0] = true;
-            if (uris.isEmpty()) { view.toast("Couldn't remove them here. Delete them in Files › Download.", 6000); return; }
-            try {
-                // beta.4-5 (A1-c): beta.4-4 handed Android the scanner's plain "file" entries and the Gen 1 refused
-                // (IllegalArgumentException). The same items, addressed through the Downloads collection, may pass.
-                java.util.List<Uri> dl = new java.util.ArrayList<>();
-                for (Uri u : uris) dl.add(downloadsUri(u));
-                android.app.PendingIntent pi = android.provider.MediaStore.createDeleteRequest(getContentResolver(), dl);
-                apkPending = old;
-                startIntentSenderForResult(pi.getIntentSender(), REQ_DELETE_APKS, null, 0, 0, 0);
-            } catch (Exception e) {
-                String why = e.getMessage() == null ? "" : ": " + e.getMessage();
-                if (why.length() > 140) why = why.substring(0, 140) + "…";
-                view.toast("Android didn't allow it here (" + e.getClass().getSimpleName() + why + "). Delete them in Files › Download.", 12000);
+    /** DownloadManager.remove deletes the file and its download entry; only EverSignal's own downloads are passed. */
+    private void removeOwnInstallers(java.util.List<OwnInstaller> own) {
+        new Thread(() -> {
+            int removed = 0;
+            DownloadManager dm = getSystemService(DownloadManager.class);
+            if (dm != null) {
+                long[] ids = new long[own.size()];
+                for (int i = 0; i < ids.length; i++) ids[i] = own.get(i).id;
+                try { removed = dm.remove(ids); } catch (Exception ignored) { }
             }
-        };
-        android.media.MediaScannerConnection.scanFile(this, paths, null, (path, uri) -> {
-            if (uri != null) uris.add(uri);
-            if (left.decrementAndGet() == 0) ui.post(ask);
-        });
-        ui.postDelayed(ask, 8000);   // a scan that never answers: ask with what came back
-    }
-
-    /** "content://media/external_primary/file/123" → the same item in the Downloads collection, same volume and id. */
-    @android.annotation.TargetApi(29)
-    private static Uri downloadsUri(Uri fileUri) {
-        java.util.List<String> seg = fileUri.getPathSegments();
-        String volume = seg.isEmpty() ? "external" : seg.get(0);
-        return android.content.ContentUris.withAppendedId(android.provider.MediaStore.Downloads.getContentUri(volume),
-            android.content.ContentUris.parseId(fileUri));
-    }
-
-    @Override protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (request != REQ_DELETE_APKS || apkPending == null) return;
-        int gone = 0;
-        for (File f : apkPending) if (!f.exists()) gone++;
-        apkPending = null;
-        view.toast(gone > 0 ? "Removed " + gone + (gone == 1 ? " old installer." : " old installers.") : "Nothing was removed.", 5000);
+            final int n = removed;
+            ui.post(() -> view.toast(n > 0 ? "Removed " + n + (n == 1 ? " old installer." : " old installers.")
+                : "Nothing was removed. Delete them in Files › Download.", 5000));
+        }, "apk-remove").start();
     }
 
     /**
