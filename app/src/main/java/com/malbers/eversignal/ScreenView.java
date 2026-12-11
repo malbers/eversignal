@@ -435,15 +435,43 @@ public final class ScreenView extends View {
     /** Same dialog with a chosen cancel label (the reset confirmation says No / Yes, reset). */
     public void showNotes(String title, java.util.List<String> lines, String button, Runnable action, String cancel) {
         notesTitle = title; notes = lines; notesButton = button; notesAction = action; notesCancel = cancel; notesScroll = 0;
+        notesPhoneUrl = null; phoneQr = null;
         info = null;
         invalidate();
     }
 
-    private void closeNotes() { notes = null; notesAction = null; invalidate(); }
+    /**
+     * beta.4-4 (W1, Michael 12/11: "the new release notes needs a QR to the release notes + release"; Pierre C. wants
+     * to translate them): release notes get a "Read on phone" pill left of Close; it shows a QR to the release page.
+     */
+    public void showReleaseNotes(String title, java.util.List<String> lines, String button, Runnable action, String version) {
+        showNotes(title, lines, button, action);
+        notesPhoneUrl = releaseUrl(version);
+        notesPhoneVersion = releaseTag(version);
+    }
+
+    /** "1.0.20-beta.4-3" (a private test build) → "1.0.20-beta.4", the public release it belongs to; others unchanged. */
+    static String releaseTag(String version) {
+        return version == null ? "" : version.replaceFirst("^(\\d+\\.\\d+\\.\\d+-beta\\.\\d+)-\\d+$", "$1");
+    }
+
+    static String releaseUrl(String version) {
+        return "https://github.com/malbers/eversignal/releases/tag/v" + releaseTag(version);
+    }
+
+    private String notesPhoneUrl, notesPhoneVersion;
+    /** W1: the release-page QR, shown over the notes while non-null. */
+    private String phoneQr;
+
+    private void closeNotes() { notes = null; notesAction = null; notesPhoneUrl = null; phoneQr = null; invalidate(); }
 
     /** 1.0.15: Back closes an open dialog (release notes, a confirmation) or an info popup before anything else. */
     public boolean dialogOpen() { return notes != null || (info != null && System.currentTimeMillis() < infoUntil); }
-    public void closeDialog() { if (notes != null) closeNotes(); else { info = null; invalidate(); } }
+    public void closeDialog() {
+        if (phoneQr != null) { phoneQr = null; invalidate(); }   // W1: Back leaves the QR first, the notes stay
+        else if (notes != null) closeNotes();
+        else { info = null; invalidate(); }
+    }
 
     public void toast(String text) { toast(text, 1600); }
     /** 1.0.19 (Michael, owner feedback): every pop-up stays at least 5 s, so there's time to read it. */
@@ -1409,7 +1437,7 @@ public final class ScreenView extends View {
     private long checkLabelUntil;
     public void checkStatus(String label, long ms) { checkLabel = label; checkLabelUntil = System.currentTimeMillis() + ms; invalidate(); }
     /** The link on the Feedback page: every bundled release, newest first. */
-    private void openAllNotes() { showNotes("What's new in EverSignal", ReleaseNotes.all(), null, null); }
+    private void openAllNotes() { showReleaseNotes("What's new in EverSignal", ReleaseNotes.all(), null, null, BuildConfig.VERSION_NAME); }
 
     /** 1.0.10: release notes dialog. Scrolls (drag or wheel); tap outside or Close to dismiss. */
     private void drawNotes(Canvas c) {
@@ -1482,7 +1510,52 @@ public final class ScreenView extends View {
         roundRect(c, bx, by, cw, bh, bh / 2, 0x1AFFFFFF);
         drawCentered(c, close, bx, by, cw, bh, 17, hanken600, Color.WHITE);
         hit(bx, by, cw, bh, this::closeNotes);
+        if (notesPhoneUrl != null) {   // W1: "Read on phone", a visible pill directly left of Close
+            String ph = "Read on phone";
+            float pw = measure(ph, 17, hanken600) + 36;
+            bx -= 12 + pw;
+            roundRect(c, bx, by, pw, bh, bh / 2, 0x1AFFFFFF);
+            strokeRect(c, bx, by, pw, bh, bh / 2, 0x4DFFFFFF, 1);
+            drawCentered(c, ph, bx, by, pw, bh, 17, hanken600, Color.WHITE);
+            final String url = notesPhoneUrl;
+            hit(bx, by, pw, bh, () -> { phoneQr = url; invalidate(); });
+        }
         if (notesMax > 0) text(c, "Scroll for more", x + padX, by + 26, 14, hanken400, 0x80FFFFFF, 200);
+        if (phoneQr != null) drawPhoneQr(c);
+    }
+
+    /** W1: a big QR to the release page over the notes. Back, Close or a tap outside returns to the notes. */
+    private void drawPhoneQr(Canvas c) {
+        p.reset(); p.setColor(0xE6000000);
+        c.drawRect(X(0), Y(0), X(vw), Y(480), p);
+        Runnable back = () -> { phoneQr = null; invalidate(); };
+        hits.add(new Object[]{new RectF(0, 0, getWidth(), getHeight()), back});
+        float qs = 300, pw = 560, ph = 400, px = (vw - pw) / 2, py = 40;
+        hits.add(new Object[]{new RectF(X(px), Y(py), X(px + pw), Y(py + ph)), (Runnable) () -> { }});
+        roundRect(c, px, py, pw, ph, 14, 0xFF1B1A19);
+        float qx = px + 24, qy = py + (ph - qs) / 2;
+        roundRect(c, qx, qy, qs, qs, 12, Color.WHITE);
+        Bitmap b = qrBitmap(phoneQr);
+        if (b != null) {
+            float innerPx = (qs - 20) * s;
+            int mod = Math.max(1, (int) Math.floor(innerPx / b.getWidth()));
+            float sizePx = mod * b.getWidth();
+            float left = (float) Math.floor(X(qx + qs / 2f) - sizePx / 2f), topPx = (float) Math.floor(Y(qy + qs / 2f) - sizePx / 2f);
+            Paint qp = new Paint();
+            qp.setFilterBitmap(false); qp.setAntiAlias(false);
+            c.drawBitmap(b, null, new RectF(left, topPx, left + sizePx, topPx + sizePx), qp);
+        } else {
+            drawCentered(c, "QR code unavailable", qx, qy, qs, qs, 13, hanken500, DARK_TEXT);
+        }
+        float tx = qx + qs + 24, tw = px + pw - 24 - tx, ty = qy + 30;
+        text(c, "EverSignal " + notesPhoneVersion, tx, ty, 20, hanken600, Color.WHITE, tw); ty += 34;
+        for (String line : wrap("Scan with your phone to read or translate the full notes.", 16, hanken400, tw)) {
+            text(c, line, tx, ty, 16, hanken400, 0xD9FFFFFF, tw + 4); ty += 24;
+        }
+        float bw = measure("Close", 17, hanken600) + 36, bh = 40, bxx = px + pw - 24 - bw, byy = py + ph - bh - 20;
+        roundRect(c, bxx, byy, bw, bh, bh / 2, 0x1AFFFFFF);
+        drawCentered(c, "Close", bxx, byy, bw, bh, 17, hanken600, Color.WHITE);
+        hit(bxx, byy, bw, bh, back);
     }
 
     private void drawProgress(Canvas c, Poller.Snapshot sn, float x, float y, float w, float size) {
@@ -2980,6 +3053,8 @@ public final class ScreenView extends View {
     // beta.4-3 (Michael 12/11, on the A6 itself: "I can almost not see them on the screen, read fine on my PC"): back
     // to 50% (the beta.2-4 "quieter" 30% read fine on a PC monitor but washes out on the player's screen)
     static final int TICK_COLOUR = 0x80FFFFFF;
+    /** beta.4-4 (Michael 12/11, on the A6: "a tad wider maybe 2x width from now, then we are good"): 3 wide (was 1.5). */
+    static final float TICK_W = 3f;
     /** beta.4 (L2): a tick on the played (near-white) part of the bar, dark so it stays visible. */
     static final int TICK_PLAYED = 0x8C000000;
 
@@ -3068,7 +3143,7 @@ public final class ScreenView extends View {
         for (long m = step; m * 60_000L < durationMs; m += step) {
             float fx = x + w * (m * 60_000L) / (float) durationMs;
             int col = tickPlayed(m, durationMs, playedFrac) ? playedColour : colour;
-            roundRect(c, fx - 0.75f, y - h / 2, 1.5f, h, 0.75f, col);
+            roundRect(c, fx - TICK_W / 2, y - h / 2, TICK_W, h, TICK_W / 2, col);
         }
     }
 
@@ -3833,13 +3908,13 @@ public final class ScreenView extends View {
         ay += 76;
         rowDivider(c, c2, ay, colW);
         if (filesAllowed) {   // 1.0.12-5: a real On/Off switch once Android has granted it
-            String fdesc = filesOn ? "Needed for DR, album art and lyrics files. Never changes anything."   // 1.0.19: name DR (Ola L.)
+            String fdesc = filesOn ? "Needed for DR, album art and lyrics files. Never changes your music."   // 1.0.19: name DR (Ola L.)
                 : "Off: reads no files. To remove the permission too, use Android Settings › Apps.";
             rowText(c, "File access", fdesc, c2, ay, 76, colW - 52 - 14);
             drawSwitch(c, c2 + colW - 52, ay + 22, filesOn, live ? actions::toggleFiles : null);
         } else {
             float aw = Math.max(92, measure("Allow", 15, hanken600) + 32);
-            rowText(c, "File access", "Needed for DR, album art and lyrics files. Never changes anything.", c2, ay, 76, colW - aw - 14);
+            rowText(c, "File access", "Needed for DR, album art and lyrics files. Never changes your music.", c2, ay, 76, colW - aw - 14);
             button(c, "Allow", c2 + colW - aw, ay + 16, aw, BTN_STROKE, LIGHT, live ? actions::allowFiles : null);
         }
         ay += 76;

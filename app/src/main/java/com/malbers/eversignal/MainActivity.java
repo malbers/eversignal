@@ -77,6 +77,85 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         showUpdate();
         checkForUpdate();
         whatsNewAfterUpdate();
+        offerInstallerCleanup();
+    }
+
+    // ---- 1.0.20-beta.4-4 (A1-a, see ApkCleanup): old installers in Download, once per version, only on a tap
+    private static final int REQ_DELETE_APKS = 4201;
+    private java.util.List<File> apkPending;
+
+    private void offerInstallerCleanup() {
+        if (android.os.Build.VERSION.SDK_INT < 30 || !hasFilePermission()) return;
+        final int code = BuildConfig.VERSION_CODE;
+        if (prefs().getInt("apk_clean_seen", 0) >= code) return;
+        new Thread(() -> {
+            File dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+            final java.util.List<File> old = ApkCleanup.oldInstallers(dl == null ? null : dl.listFiles(), BuildConfig.VERSION_NAME);
+            if (old.isEmpty()) return;
+            ui.postDelayed(new Runnable() {
+                int waited;
+                @Override public void run() {
+                    // never on top of What's New or another dialog: wait until the screen is free (up to 2 minutes)
+                    if (view.dialogOpen() && waited++ < 120) { ui.postDelayed(this, 1000); return; }
+                    prefs().edit().putInt("apk_clean_seen", code).apply();   // asked once per version, whatever the answer
+                    askInstallerCleanup(old);
+                }
+            }, 2500);
+        }, "apk-clean").start();
+    }
+
+    private void askInstallerCleanup(java.util.List<File> old) {
+        java.util.List<String> names = new java.util.ArrayList<>();
+        java.util.List<Long> sizes = new java.util.ArrayList<>();
+        for (File f : old) { names.add(f.getName()); sizes.add(f.length()); }
+        android.app.AlertDialog ad = new android.app.AlertDialog.Builder(this, android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+            .setTitle("Remove old EverSignal installers?")
+            .setMessage(ApkCleanup.message(names, sizes, 12))
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Remove", (x, y) -> removeInstallers(old))
+            .create();
+        ad.show();
+        android.widget.Button cancel = ad.getButton(android.app.AlertDialog.BUTTON_NEGATIVE);
+        if (cancel != null) cancel.requestFocus();   // the safe choice has the focus (remote OK = Cancel)
+    }
+
+    /**
+     * EverSignal can only read other apps' files, so Android 11+ asks its own permission to delete them
+     * (MediaStore.createDeleteRequest). The files are scanned first so each has a MediaStore entry to ask about.
+     */
+    @android.annotation.TargetApi(30)
+    private void removeInstallers(java.util.List<File> old) {
+        String[] paths = new String[old.size()];
+        for (int i = 0; i < paths.length; i++) paths[i] = old.get(i).getPath();
+        final java.util.List<Uri> uris = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        final java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(paths.length);
+        final boolean[] asked = {false};
+        Runnable ask = () -> {
+            if (asked[0]) return;
+            asked[0] = true;
+            if (uris.isEmpty()) { view.toast("Couldn't remove them here. Delete them in Files › Download.", 6000); return; }
+            try {
+                android.app.PendingIntent pi = android.provider.MediaStore.createDeleteRequest(getContentResolver(), new java.util.ArrayList<>(uris));
+                apkPending = old;
+                startIntentSenderForResult(pi.getIntentSender(), REQ_DELETE_APKS, null, 0, 0, 0);
+            } catch (Exception e) {
+                view.toast("Android didn't allow it here (" + e.getClass().getSimpleName() + "). Delete them in Files › Download.", 8000);
+            }
+        };
+        android.media.MediaScannerConnection.scanFile(this, paths, null, (path, uri) -> {
+            if (uri != null) uris.add(uri);
+            if (left.decrementAndGet() == 0) ui.post(ask);
+        });
+        ui.postDelayed(ask, 8000);   // a scan that never answers: ask with what came back
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != REQ_DELETE_APKS || apkPending == null) return;
+        int gone = 0;
+        for (File f : apkPending) if (!f.exists()) gone++;
+        apkPending = null;
+        view.toast(gone > 0 ? "Removed " + gone + (gone == 1 ? " old installer." : " old installers.") : "Nothing was removed.", 5000);
     }
 
     /**
@@ -96,11 +175,11 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         // 1.0.12: file access is asked for HERE, after the notes say why (Michael 2026-11-20: set the expectation
         // first, never a bare prompt at launch). Already granted = the plain notes dialog.
         if (hasFilePermission()) {   // switched Off is a choice already made: no Allow button
-            ui.postDelayed(() -> view.showNotes("Updated to EverSignal " + BuildConfig.VERSION_NAME + ". What's new:",
-                ReleaseNotes.all(), null, null), 800);
+            ui.postDelayed(() -> view.showReleaseNotes("Updated to EverSignal " + BuildConfig.VERSION_NAME + ". What's new:",
+                ReleaseNotes.all(), null, null, BuildConfig.VERSION_NAME), 800);
         } else {
-            ui.postDelayed(() -> view.showNotes("Updated to EverSignal " + BuildConfig.VERSION_NAME + ". What's new:",
-                ReleaseNotes.all(), "Allow file access", this::askFiles), 800);
+            ui.postDelayed(() -> view.showReleaseNotes("Updated to EverSignal " + BuildConfig.VERSION_NAME + ". What's new:",
+                ReleaseNotes.all(), "Allow file access", this::askFiles, BuildConfig.VERSION_NAME), 800);
         }
     }
 
@@ -161,7 +240,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         if (v != null && downloadState == null) {
             java.util.List<String> lines = ReleaseNotes.fromMarkdown(prefs().getString("upd_notes", null));
             if (!lines.isEmpty()) {
-                view.showNotes("EverSignal " + v + " is available. What's new:", lines, "Download " + v, this::download);
+                view.showReleaseNotes("EverSignal " + v + " is available. What's new:", lines, "Download " + v, this::download, v);
                 return;
             }
         }
