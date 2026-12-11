@@ -151,6 +151,30 @@ final class ArtLoader {
         }
     }
 
+    /**
+     * 1.0.20-beta.4: a decoded picture may use at most this much memory. Bytes, not just pixels, are the limit: a
+     * 16-bit PNG decodes at 8 bytes a pixel, so Michael's 4000x4000 In Rainbows cover came out at 128 MB and Android
+     * refused to draw it (over ~100 MB) and the app crashed on the swipe.
+     */
+    static final long MAX_DECODED_BYTES = 32L * 1024 * 1024;
+
+    /** Android's own limit for drawing one bitmap (RecordingCanvas): anything bigger throws instead of drawing. */
+    static final long MAX_DRAW_BYTES = 100L * 1024 * 1024;
+
+    /**
+     * The power-of-two sample for a w x h picture: halve while the longest side stays at least maxDim (the old rule),
+     * then keep halving until the worst case (8 bytes a pixel, a 16-bit PNG) fits maxBytes.
+     */
+    static int sampleFor(int w, int h, int maxDim, long maxBytes) {
+        int sample = 1;
+        while (Math.max(w, h) / (sample * 2) >= maxDim) sample *= 2;
+        while ((long) (w / sample) * (h / sample) * 8 > maxBytes && sample < (1 << 12)) sample *= 2;
+        return sample;
+    }
+
+    /** True when a decoded picture of this many bytes can be drawn; a bigger one is skipped, never drawn. */
+    static boolean drawable(long bytes) { return bytes > 0 && bytes <= MAX_DRAW_BYTES; }
+
     /** Decodes a picture no larger than maxDim on its longest side (booklet scans can be 5000+ px). */
     static Bitmap decode(Item it, int maxDim) {
         try {
@@ -159,10 +183,10 @@ final class ArtLoader {
             if (it.data != null) BitmapFactory.decodeByteArray(it.data, 0, it.data.length, o);
             else BitmapFactory.decodeFile(it.file.getPath(), o);
             if (o.outWidth <= 0) return null;
-            int sample = 1;
-            while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= maxDim) sample *= 2;
+            int sample = sampleFor(o.outWidth, o.outHeight, maxDim, MAX_DECODED_BYTES);
             o = new BitmapFactory.Options();
             o.inSampleSize = sample;
+            o.inPreferredConfig = Bitmap.Config.ARGB_8888;
             return it.data != null ? BitmapFactory.decodeByteArray(it.data, 0, it.data.length, o)
                 : BitmapFactory.decodeFile(it.file.getPath(), o);
         } catch (Throwable t) {   // OutOfMemoryError included: skip the picture, never the app
