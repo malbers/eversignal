@@ -841,8 +841,9 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         restoreDrOnce();   // queued first on the single DR executor, so the cache read below already sees it
         final File ff = f;
         drExec.execute(() -> {
-            DrScan.Item i = DrScan.cached(ff);
+            DrScan.Item own = DrScan.cached(ff);
             DrScan.Album a = DrScan.fromCache(DrScan.albumOf(ff));
+            DrScan.Item i = own != null ? own : DrScan.fromLog(a, ff);   // 1.0.20-beta.5 (F6): a foobar log fills it too
             String w = why(ff);
             String fmt = DrScan.formatLabel(ff);   // 1.0.20-beta.3-3 (an .m4a is read here, off the screen thread)
             ui.post(() -> {
@@ -905,9 +906,10 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         pushDr();
         final String key = f.getPath();
         drExec.execute(() -> {
-            DrScan.Item i = DrScan.measureTrack(f, () -> drCancel, fresh);
+            DrScan.Item measured = DrScan.measureTrack(f, () -> drCancel, fresh);
             backupDr();
             DrScan.Album a = DrScan.fromCache(DrScan.albumOf(f));
+            DrScan.Item i = measured != null ? measured : DrScan.fromLog(a, f);   // F6: e.g. a DST track foobar could read
             String w = i == null ? why(f) : null;
             ui.post(() -> {
                 drTrackRunning = false;

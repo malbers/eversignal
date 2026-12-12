@@ -2302,6 +2302,8 @@ public final class ScreenView extends View {
         // 1.0.20-beta.3-3 (Michael): the file's type on both rows, and while measuring what is being read and for how long
         d.row("This track", trackDrLabel(drTrackRunning, drTrack, drWhy, a, drFormat, drDsdName, drTrackStartedAt, now));
         d.row("Album", albumDrLabel(a, now));
+        String src = drSourceLabel(a);   // 1.0.20-beta.5 (F6, Michael: "say somewhere that the results came from foobar DR log")
+        if (src != null) d.row("Source", src);
         if (drTrackRunning || (a != null && a.running)) postInvalidateDelayed(500);   // the running clock ticks
         // 1.0.15-beta.3 (Michael + Pierre C.): a single measured track is listed too (was hidden until two)
         // 1.0.19 (Michael's crash, track 7 of Blood, Sweat & Tears): one snapshot per draw. The old code read the live
@@ -2343,6 +2345,8 @@ public final class ScreenView extends View {
         "• DR = how much the master was compressed, roughly the gap between the loud passages and the peaks."
             + " 14+ very dynamic, 8-13 healthy, 7 or below heavily compressed.",
         "• Peak = the loudest moment. The same peak on every track (often -1.0 dB) means a limiter.",
+        "• Already measured in foobar? Keep its DR log (foo_dr.txt, or any foo_dr…txt) in the album folder, and EverSignal"
+            + " shows those results, marked foobar log. Re-measure to measure on the player instead.",
         "• RMS = the average loudness. The closer to 0, the louder and more squashed.",
         // Michael 12/09 (Pierre C.: "will the A6 give a value on PCM?"): say it's the file, not the output
         "• Measured from the file itself, with the same method and numbers as foobar's DR Meter, so it doesn't matter"
@@ -2374,11 +2378,18 @@ public final class ScreenView extends View {
             return "measuring " + (what == null ? clk : clk == null ? what : what + " · " + clk) + "…";
         }
         // 1.0.20-beta.5 (F6): a result read from a foobar log says so, never passed off as EverSignal's own
-        if (t != null) return (fmt != null ? fmt + " · " : "") + String.format(Locale.US, "DR%d   peak %.1f dB · rms %.1f dB", t.rounded(), t.peakDb, t.rmsDb)
-            + (t.foobar ? " · foobar log" : "");
+        if (t != null) return (fmt != null ? fmt + " · " : "") + (t.foobar ? "foobar log · " : "")
+            + String.format(Locale.US, "DR%d   peak %.1f dB · rms %.1f dB", t.rounded(), t.peakDb, t.rmsDb);
         if (why != null) return "can't measure: " + why;
         if (a != null && a.running) return "waiting, album at " + Math.min(a.done + 1, a.total) + " of " + a.total + "…";
         return "not measured";
+    }
+
+    /** 1.0.20-beta.5 (F6): where the album's results came from, when any came from a foobar DR log; else null. */
+    static String drSourceLabel(DrScan.Album a) {
+        if (a == null || a.fromFoobar <= 0) return null;
+        if (a.fromFoobar >= a.items.size()) return "foobar's DR log (foo_dr.txt) in the album folder";
+        return a.fromFoobar + " from foobar's DR log (foo_dr.txt), the rest measured here";
     }
 
     /** The "Album" DR row. 1.0.20-beta.3-3: the files' type(s), and a running clock while measuring. */

@@ -489,6 +489,14 @@ final class DrScan {
         return a;
     }
 
+    /** 1.0.20-beta.5 (F6, Michael: "This track" said "not measured"): the track's row from the album's foobar log, or null. */
+    static Item fromLog(Album a, File f) {
+        if (a == null || f == null) return null;
+        String n = nameOf(f);
+        for (Item i : a.items) if (i.foobar && i.name.equals(n)) return i;
+        return null;
+    }
+
     interface Progress { void update(Album a); }
     interface Cancelled { boolean get(); }
 

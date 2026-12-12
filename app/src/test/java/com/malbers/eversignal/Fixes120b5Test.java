@@ -91,7 +91,7 @@ public class Fixes120b5Test {
 
     @Test public void foobarResultIsLabelled() {
         DrScan.Item i = new DrScan.Item("01 - So Far Away.flac", 18, -5.16, -24.73, true);
-        assertTrue(ScreenView.trackDrLabel(false, i, null, null, "FLAC", null, -1, 0).endsWith(" · foobar log"));
+        assertTrue(ScreenView.trackDrLabel(false, i, null, null, "FLAC", null, -1, 0).startsWith("FLAC · foobar log · DR18"));
         DrScan.Item own = new DrScan.Item("01 - So Far Away.flac", 18, -5.16, -24.73);
         assertFalse(ScreenView.trackDrLabel(false, own, null, null, "FLAC", null, -1, 0).contains("foobar"));
     }
