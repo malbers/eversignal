@@ -18,7 +18,8 @@ public final class ReleaseNotes {
 
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
-        {"1.0.20", "2026-12-09",
+        {"1.0.20", "2026-12-12",
+            "Big release! Thank you to Pierre C., Jos V., Rich P. and Václav H. Most of what's below came from your feedback, so keep it coming!",
             "## Signal path",
             "DSD sent as PCM over HDMI? Now you see why! When your HDMI amp or TV is off, in standby, or can't take DSD, the Eversolo sends PCM, and the OUTPUT box now says \"HDMI: no DSD\". Tap the badge for the full story. Thanks to Pierre C.",
             "## Lyrics",
