@@ -73,6 +73,7 @@ public final class ScreenView extends View {
         void saveLyrics();    // 1.0.18-beta.2 (Pierre C.): fetched lyrics → Download/EverSignal/Lyrics (only on tap)
         boolean coverAppInstalled();   // 1.0.20 (More art card): is AddMyCoverArt on this player?
         void openCoverApp();           // 1.0.20: open AddMyCoverArt on the playing album
+        void toggleLevelView();        // 1.0.21 (R1): the Level page's BARS | NUMBERS switch, remembered
     }
 
     // 1.0.12: full-screen album art viewer. Flips on its own every SLIDE_MS; a swipe steps; a tap or Back closes.
@@ -430,6 +431,9 @@ public final class ScreenView extends View {
         meterFrame();   // 1.0.19-beta.10: capped (was invalidate() on every reading)
     }
     private boolean showMeter() { return meterSupported && meter != null; }
+    /** 1.0.21 (R1, Rich P.): the Level page's left panel shows NUMBERS instead of the spectrum. BARS by default. */
+    private boolean levelNumbers;
+    public void setLevelNumbers(boolean on) { levelNumbers = on; invalidate(); }
     /** Whether the meter would be on screen now, so MeterPoller asks the player only then. */
     public boolean meterVisible(boolean foreground) {
         return meterVisible(meterSupported, detail, page, viewerOpen(), onSettings(), foreground);
@@ -808,24 +812,11 @@ public final class ScreenView extends View {
             text(c, SCALE_TEXT[i], tx, 183, 13, mono400, 0x99F4F1EC, tw + 2);
         }
 
-        // spectrum (left channel)
-        labelV4(c, "SPECTRUM", 16, 219, 0.1f);
-        text(c, "left channel", 16 + measure("SPECTRUM", 13, hanken600) + 18, 219, 13, hanken400, 0x99F4F1EC, 120);
-        float sx = 16, sy = 230, sw = vw - 348, sh = 192, colGap = 6, segGap = 3;
-        float cw = (sw - colGap * 19) / 20, segH = (sh - segGap * 15) / 16;
-        int[] sp = m.spec(), hold = m.specHold();
-        for (int b = 0; b < 20; b++) {
-            float x = sx + b * (cw + colGap);
-            int lit = MeterScale.specLit(m.shownSpec(b)), h = MeterScale.specLit(hold[b]) - 1;
-            for (int k = 0; k < 16; k++) {
-                float y = sy + sh - (k + 1) * segH - k * segGap;
-                int zone = k >= 14 ? 2 : k >= 11 ? 1 : 0;
-                ledSegment(c, x, y, cw, segH, zone, k < lit || (k == h && h >= lit));
-            }
-            String lab = m.scale().bands()[b];   // 1.0.19-beta.2: the A8 has its own bands
-            float tw = measure(lab, 13, mono400);
-            text(c, lab, x + cw / 2 - tw / 2, (b % 2 == 0 ? 428 : 444) + 12, 13, mono400, 0x99F4F1EC, tw + 2);
-        }
+        // 1.0.21 (R1, Rich P.): the left panel is the spectrum (BARS) or the NUMBERS, switched top right
+        float px = 16, pw = vw - 348;
+        if (levelNumbers) drawLevelNumbers(c, t, m, px, pw);
+        else drawLevelSpectrum(c, m);
+        drawLevelSwitch(c, px + pw - LSW_W, 202);   // after the panel: hits are searched last-first, so the switch wins
 
         // readouts
         float rx = vw - 16 - 288, c1 = (288 - 20) * 1.4f / 2.4f, c2x = rx + c1 + 20;
@@ -882,6 +873,136 @@ public final class ScreenView extends View {
                 y += 18;
             }
         }
+    }
+
+    /** The Level page's spectrum (left channel), unchanged from 1.0.20; the BARS side of the 1.0.21 switch. */
+    private void drawLevelSpectrum(Canvas c, MeterState m) {
+        // spectrum (left channel)
+        labelV4(c, "SPECTRUM", 16, 219, 0.1f);
+        text(c, "left channel", 16 + measure("SPECTRUM", 13, hanken600) + 18, 219, 13, hanken400, 0x99F4F1EC, 120);
+        float sx = 16, sy = 230, sw = vw - 348, sh = 192, colGap = 6, segGap = 3;
+        float cw = (sw - colGap * 19) / 20, segH = (sh - segGap * 15) / 16;
+        int[] sp = m.spec(), hold = m.specHold();
+        for (int b = 0; b < 20; b++) {
+            float x = sx + b * (cw + colGap);
+            int lit = MeterScale.specLit(m.shownSpec(b)), h = MeterScale.specLit(hold[b]) - 1;
+            for (int k = 0; k < 16; k++) {
+                float y = sy + sh - (k + 1) * segH - k * segGap;
+                int zone = k >= 14 ? 2 : k >= 11 ? 1 : 0;
+                ledSegment(c, x, y, cw, segH, zone, k < lit || (k == h && h >= lit));
+            }
+            String lab = m.scale().bands()[b];   // 1.0.19-beta.2: the A8 has its own bands
+            float tw = measure(lab, 13, mono400);
+            text(c, lab, x + cw / 2 - tw / 2, (b % 2 == 0 ? 428 : 444) + 12, 13, mono400, 0x99F4F1EC, tw + 2);
+        }
+    }
+
+    private static final float LSW_W = 172, LSW_H = 26;
+
+    /** 1.0.21 (R1): BARS | NUMBERS, in the style of the Simple | Detail switch. Tap area well past the pill. */
+    private void drawLevelSwitch(Canvas c, float x, float y) {
+        float half = LSW_W / 2;
+        roundRect(c, x, y, LSW_W, LSW_H, LSW_H / 2, 0xFF1D1C1B);
+        roundRect(c, levelNumbers ? x + half : x + 2, y + 2, half - 2, LSW_H - 4, (LSW_H - 4) / 2, LIGHT);
+        spacedCentered(c, "BARS", x + half / 2 + 1, y + 18, 12, hanken600, levelNumbers ? 0x99F4F1EC : DARK_TEXT, 0.08f);
+        spacedCentered(c, "NUMBERS", x + half + half / 2 - 1, y + 18, 12, hanken600, levelNumbers ? DARK_TEXT : 0x99F4F1EC, 0.08f);
+        Runnable flip = () -> actions.toggleLevelView();
+        hit(x - 20, y - 14, half + 20, LSW_H + 26, () -> { if (levelNumbers) flip.run(); });
+        hit(x + half, y - 14, half + 14, LSW_H + 26, () -> { if (!levelNumbers) flip.run(); });
+    }
+
+    /**
+     * 1.0.21 (R1, Rich P.'s "monitor mode", mock 2026-12-12): per channel, MEASURED (NOW, MAX = PEAK, MIN) and
+     * ESTIMATED (RMS, CREST, DR, amber "est", a shade dimmer), then the file's own DR scan. A tap clears like PEAK.
+     */
+    private void drawLevelNumbers(Canvas c, Track t, MeterState m, float px, float pw) {
+        LevelScale sc = m.scale();
+        LevelStats st = m.stats();
+        hit(px, 236, pw, 136, () -> { m.clearPeak(); invalidate(); });   // tap to clear, like PEAK
+        labelV4(c, "NUMBERS", px, 219, 0.1f);
+        text(c, "this track · per channel", px + measure("NUMBERS", 13, hanken600) + 26, 219, 13, hanken400, 0x99F4F1EC, 220);
+
+        // measured; the estimated block is anchored to the panel's right edge (mock, 960 wide: X0 340), this sits left of it
+        final float X0 = px + pw - 288, R1 = X0 - 50, L1 = R1 - 94;
+        labelV4(c, "MEASURED", px, 254, 0.1f);
+        text(c, "dBFS", px + 90, 254, 12, hanken400, 0x99F4F1EC, 40);
+        textRight(c, "L", L1, 254, 13, mono500, 0x99F4F1EC);
+        textRight(c, "R", R1, 254, 13, mono500, 0x99F4F1EC);
+        String[] keys = {"NOW", "MAX", "MIN"};
+        int[][] raws = {{st.nowL(), st.nowR()},
+                {m.peakL() > 0 ? m.peakL() : LevelStats.NONE, m.peakR() > 0 ? m.peakR() : LevelStats.NONE},
+                {st.minL(), st.minR()}};
+        for (int i = 0; i < 3; i++) {
+            float y = 290 + i * 36;
+            spaced(c, keys[i], px, y, 14, hanken600, 0xBFF4F1EC, 0.08f);
+            levelValue(c, LevelStats.levelCell(sc, raws[i][0]), L1, y);
+            levelValue(c, LevelStats.levelCell(sc, raws[i][1]), R1, y);
+        }
+        roundRect(c, X0 - 23, 238, 3, 126, 1, 0x33F4F1EC);   // 3 wide: thin lines vanish on the player's screen
+
+        // estimated
+        final float L2 = px + pw - 92, R2 = px + pw;
+        labelV4(c, "ESTIMATED", X0, 254, 0.1f);
+        textRight(c, "L", L2, 254, 13, mono500, 0x99F4F1EC);
+        textRight(c, "R", R2, 254, 13, mono500, 0x99F4F1EC);
+        String[] ek = {"RMS", "CREST", "DR"}, unit = {"dBFS", "dB", ""};
+        String[][] ev = {{LevelStats.dbText(st.rmsL()), LevelStats.dbText(st.rmsR())},
+                {LevelStats.crestText(sc, m.peakL(), st.rmsL()), LevelStats.crestText(sc, m.peakR(), st.rmsR())},
+                {LevelStats.drText(st.drL()), LevelStats.drText(st.drR())}};
+        for (int i = 0; i < 3; i++) {
+            float y = 290 + i * 36;
+            spaced(c, ek[i], X0, y, 14, hanken600, 0xBFF4F1EC, 0.08f);
+            float kw = measureSpaced(ek[i], 14, hanken600, 0.08f);
+            strokeRect(c, X0 + kw + 6, y - 13, 30, 16, 8, 0x8CE7C15A, 1.5f);
+            drawCentered(c, "est", X0 + kw + 6, y - 13, 30, 16, 11, hanken600, AMBER);
+            if (!unit[i].isEmpty()) text(c, unit[i], X0 + kw + 42, y - 1, 11, hanken400, 0x99F4F1EC, 40);
+            textRight(c, ev[i][0], L2, y, 24, mono500, 0xD1F4F1EC);
+            textRight(c, ev[i][1], R2, y, 24, mono500, 0xD1F4F1EC);
+        }
+
+        // the file's own DR scan, under both
+        roundRect(c, px, 375, pw, 3, 1, 0x33F4F1EC);
+        labelV4(c, "FROM THE FILE", px, 404, 0.1f);
+        float fx = px + measureSpaced("FROM THE FILE", 13, hanken600, 0.1f) + 22;
+        DrScan.Item it = t.externalApp ? null : drTrack;
+        if (it != null) {
+            String dr = "DR" + it.rounded();
+            text(c, dr, fx, 405, 22, mono500, LIGHT, 80);
+            String detail = "peak " + LevelStats.dbText(it.peakDb) + " dB · rms " + LevelStats.dbText(it.rmsDb) + " dB";
+            text(c, detail, fx + measure(dr, 22, mono500) + 12, 404, 14, mono400, 0x99F4F1EC, 300);
+            textRight(c, it.foobar ? "foobar log" : "measured", px + pw, 404, 12, hanken400, 0x99F4F1EC);
+        } else text(c, drTrackRunning ? "measuring…" : "not measured", fx, 404, 14, hanken400, 0x99F4F1EC, 300);
+        text(c, "est = worked out from the player's level readings (about 25 a second), not from the music itself.",
+                px, 434, 12.5f, hanken400, 0x80F4F1EC, pw);
+    }
+
+    /** One measured value, right-aligned at xr: the number in mono 24, a small "below" before it at the floor. */
+    private void levelValue(Canvas c, String[] cell, float xr, float y) {
+        float nw = measure(cell[1], 24, mono500);
+        text(c, cell[1], xr - nw, y, 24, mono500, LIGHT, nw + 2);
+        if (!cell[0].isEmpty()) textRight(c, cell[0], xr - nw - 5, y, 12, hanken500, 0xBFF4F1EC);
+    }
+
+    private void textRight(Canvas c, String s0, float xr, float y, float size, Typeface tf, int col) {
+        float w = measure(s0, size, tf);
+        text(c, s0, xr - w, y, size, tf, col, w + 2);
+    }
+
+    private void spaced(Canvas c, String s0, float x, float y, float size, Typeface tf, int col, float spacing) {
+        tp.setTypeface(tf); tp.setTextSize(size * s); tp.setColor(col); tp.setLetterSpacing(spacing);
+        c.drawText(s0, X(x), Y(y), tp);
+        tp.setLetterSpacing(0);
+    }
+
+    private void spacedCentered(Canvas c, String s0, float cx, float y, float size, Typeface tf, int col, float spacing) {
+        spaced(c, s0, cx - measureSpaced(s0, size, tf, spacing) / 2, y, size, tf, col, spacing);
+    }
+
+    private float measureSpaced(String s0, float size, Typeface tf, float spacing) {
+        tp.setTypeface(tf); tp.setTextSize(size * s); tp.setLetterSpacing(spacing);
+        float w = tp.measureText(s0) / s;
+        tp.setLetterSpacing(0);
+        return w;
     }
 
     private void drawHotLamp(Canvas c, float x, float y, float w, float h, float size, boolean on) {

@@ -53,6 +53,8 @@ final class MeterState {
     static final double SILENT_OTHER_DB = -15;
 
     private String key;
+    /** 1.0.21 (R1): NOW / MIN / RMS est / CREST est / DR est for the Level page's NUMBERS view. */
+    private final LevelStats stats = new LevelStats();
     /** 1.0.19-beta.1: the model's raw-to-dB scale (A6 table unless the player is a DMP-A8). */
     private LevelScale scale = LevelScale.A6;
     private long last = -1;
@@ -122,6 +124,7 @@ final class MeterState {
             Arrays.fill(spec, 0); Arrays.fill(specHold, 0); Arrays.fill(specTimer, 0);
             silentLSince = silentRSince = -1;
             levelMisses = specMisses = 0;
+            stats.read(now, true, 0, 0, scale);
             readTails();
             return;
         }
@@ -140,6 +143,7 @@ final class MeterState {
             else if (rawR <= scale.rearm()) armedR = true;
             prevL = rawL; prevR = rawR;
             balance(now, rawL, rawR);
+            stats.read(now, false, rawL, rawR, scale);
         }
         long[] t = {timerL};
         double barPeakFall = BAR_PEAK_FALL_DB_PER_MS * scale.rawPerDb();
@@ -193,6 +197,7 @@ final class MeterState {
         tailL.reset(); tailR.reset();
         sumL = sumR = 0; balanceN = 0;
         silentLSince = silentRSince = -1; silentL = silentR = false;
+        stats.reset();
     }
 
     /**
@@ -233,6 +238,7 @@ final class MeterState {
         hotCountL = hotCountR = 0;
         hotL = hotR = false;
         armedL = armedR = true;
+        stats.clear();   // 1.0.21 (R1): MIN and the estimates start over too
     }
 
     /** 1.0.19-beta.1: set before update(); a different scale starts the track over. */
@@ -242,6 +248,8 @@ final class MeterState {
     }
 
     LevelScale scale() { return scale; }
+
+    LevelStats stats() { return stats; }
 
     int barL() { return barL; }
     int barR() { return barR; }

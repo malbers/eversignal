@@ -59,6 +59,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         view.setFrame(prefs().getBoolean("frame", true));
         view.setBeta(prefs().getBoolean("beta", false));
         view.setLyricsLarge(prefs().getBoolean("lyrics_large", true));
+        view.setLevelNumbers(LevelStats.numbers(levelStore()));   // 1.0.21 (R1): BARS unless NUMBERS was chosen
         view.setSlideSecs(prefs().getInt("slide_s", 10));
         view.setFilesAllowed(hasFilePermission(), filesOn());
         DrScan.init(getFilesDir());
@@ -449,6 +450,18 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         // instead of drawing the player's last, frozen readings.
         meterState.update(System.currentTimeMillis(), MeterState.keyFor(t), t.state != 3 || t.badge == Track.Badge.PAUSED, r.l, r.r, r.spectrum);
         view.setMeter(meterSeen ? meterState : null, true);
+    }
+
+    /** 1.0.21 (R1, Rich P.): the Level page's BARS | NUMBERS switch, kept in prefs. */
+    @Override public void toggleLevelView() {
+        view.setLevelNumbers(LevelStats.toggle(levelStore()));
+    }
+
+    private LevelStats.Store levelStore() {
+        return new LevelStats.Store() {
+            @Override public boolean get(String key, boolean def) { return prefs().getBoolean(key, def); }
+            @Override public void put(String key, boolean value) { prefs().edit().putBoolean(key, value).apply(); }
+        };
     }
 
     @Override public void openLevel() {

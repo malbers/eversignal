@@ -18,6 +18,8 @@ public final class ReleaseNotes {
 
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
+        {"1.0.21", "2026-12-12",
+            "Numbers on the Level page! Switch the spectrum to NUMBERS for each channel's level now, max and min, plus estimated RMS, crest and DR next to the file's own DR. Thanks to Rich P."},
         {"1.0.20", "2026-12-12",
             "Big release! Thank you to Pierre C., Jos V., Rich P. and Václav H. Most of what's below came from your feedback, so keep it coming!",
             "## Signal path",
