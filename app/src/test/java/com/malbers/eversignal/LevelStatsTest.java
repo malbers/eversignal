@@ -140,6 +140,22 @@ public class LevelStatsTest {
         assertEquals(LevelStats.NONE, m.stats().minL());
     }
 
+    // ---------------------------------------------------------------- FROM THE FILE on DSD (beta.1-4, Michael: D1)
+
+    /**
+     * Device test 12/12, Gen 2: PCM (Arches) MAX -1.1 vs the file's -1.0, a match; DSD native (Walk Of Life, Your
+     * Latest Trick) MAX 3-5.4 dB above the file's peak, the DSD-to-PCM -6 dB convention. The note shows only there.
+     */
+    @Test public void dsdNoteOnlyForDsdNativeWithAResult() {
+        assertEquals(LevelStats.DSD_FILE_NOTE, LevelStats.fileNote(true, "DSD64", true));
+        assertEquals(LevelStats.DSD_FILE_NOTE, LevelStats.fileNote(true, "DSD 128", true));
+        assertNull("PCM", LevelStats.fileNote(false, "FLAC", true));
+        assertNull("DSD converted to PCM: the meter's scale there is untested", LevelStats.fileNote(true, "PCM", true));
+        assertNull("output unknown", LevelStats.fileNote(true, null, true));
+        assertNull("no DR result, no peak to compare", LevelStats.fileNote(true, "DSD64", false));
+        assertTrue(LevelStats.DSD_FILE_NOTE.contains("about 6 dB below the meter"));
+    }
+
     // ---------------------------------------------------------------- the BARS | NUMBERS switch
 
     @Test public void barsByDefaultAndTheChoiceIsRemembered() {

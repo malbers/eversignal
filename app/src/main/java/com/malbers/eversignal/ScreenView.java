@@ -953,6 +953,9 @@ public final class ScreenView extends View {
             text(c, detail, fx + measure(dr, 22, mono500) + 12, 408, 14, mono400, 0x99F4F1EC, 300);
             textRight(c, it.foobar ? "foobar log" : "measured", px + pw, 408, 12, hanken400, 0x99F4F1EC);
         } else text(c, drTrackRunning ? "measuring…" : "not measured", fx, 408, 14, hanken400, 0x99F4F1EC, 300);
+        // beta.1-4 (Michael, D1): on DSD native the meter reads ~6 dB above the scan's PCM-scale peak; say why
+        String note = LevelStats.fileNote(t.dsd, t.outCodec, it != null);
+        if (note != null) text(c, note, px, 436, 12.5f, hanken400, 0x80F4F1EC, pw);
     }
 
     /** One measured value, right-aligned at xr: the number in mono 28 (as PEAK), a small "below" before it at the floor. */

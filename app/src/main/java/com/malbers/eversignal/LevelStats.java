@@ -97,6 +97,21 @@ final class LevelStats {
         return d < 0 && !v.equals("0.0") ? "−" + v : v;
     }
 
+    // ---------------------------------------------------------------- FROM THE FILE on DSD
+
+    /**
+     * 1.0.21-beta.1-4 (Michael 2026-12-12, D1). Device test on the Gen 2: on PCM the meter's MAX matched the file's
+     * peak (Arches: -1.1 vs -1.0); on DSD native it read 3-5.4 dB above it (Walk Of Life, Your Latest Trick). A DR
+     * scan of DSD (DsdDecoder, and foobar's) is on the PCM scale where SACD's 0 dB reads about -6 dBFS; the player's
+     * meter is not. DR, a ratio, is unaffected. Only for DSD sent native: DSD converted to PCM is untested.
+     */
+    static final String DSD_FILE_NOTE = "DSD: the file's peak and rms are on the PCM scale, about 6 dB below the meter.";
+
+    /** The note under FROM THE FILE, or null. */
+    static String fileNote(boolean dsdSource, String outCodec, boolean hasResult) {
+        return dsdSource && hasResult && Track.isDsdCodec(outCodec) ? DSD_FILE_NOTE : null;
+    }
+
     // ---------------------------------------------------------------- the BARS | NUMBERS switch (remembered)
 
     /** Where the choice is kept: the app's prefs (MainActivity), a map in tests. */
