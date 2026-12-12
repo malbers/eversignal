@@ -7,17 +7,14 @@ import java.util.Map;
 
 import org.junit.Test;
 
-/** 1.0.21 (R1, Rich P.'s "monitor mode"): the Level page's NUMBERS view. */
+/**
+ * 1.0.21 (R1, Rich P.'s "monitor mode"): the Level page's NUMBERS view. MEASURED only (Michael 2026-12-12, E1):
+ * the beta.1-2 estimates (RMS / CREST / DR from the readings) read DR2 next to the file's DR13 on the device, because
+ * the player's readings are a smoothed peak level, not the music, so they were dropped.
+ */
 public class LevelStatsTest {
     private static final int[] SPEC = new int[20];
     private static final LevelScale A6 = LevelScale.A6, A8 = LevelScale.A8;
-
-    /** Expected power average of raw readings, in dBFS, worked out here independently. */
-    private static double powerAvg(LevelScale s, int... raws) {
-        double sum = 0;
-        for (int r : raws) sum += Math.pow(10, s.db(r) / 10);
-        return 10 * Math.log10(sum / raws.length);
-    }
 
     /** n readings 40 ms apart from t0, alternating a and b, both channels. Returns the next time. */
     private static long feed(LevelStats st, LevelScale s, long t0, int n, int a, int b) {
@@ -25,80 +22,7 @@ public class LevelStatsTest {
         return t0 + n * 40L;
     }
 
-    // ---------------------------------------------------------------- estimators
-
-    @Test public void rmsIsThePowerAverageOfTheReadings() {
-        LevelStats st = new LevelStats();
-        feed(st, A8, 0, 50, 127, 64);   // 0 dBFS and -24.8 dBFS, half each
-        assertEquals(powerAvg(A8, 127, 64), st.rmsL(), 1e-9);
-        assertEquals(st.rmsL(), st.rmsR(), 1e-9);
-        assertEquals(-2.99, st.rmsL(), 0.02);   // hand check: (1 + 0.0033) / 2 = 0.5017 -> -3.0 dB
-    }
-
-    @Test public void rmsNeedsEnoughReadings() {
-        LevelStats st = new LevelStats();
-        feed(st, A8, 0, LevelStats.MIN_RMS_READINGS - 1, 100, 100);
-        assertTrue(Double.isNaN(st.rmsL()));
-        feed(st, A8, 10_000, 1, 100, 100);
-        assertFalse(Double.isNaN(st.rmsL()));
-    }
-
-    @Test public void crestIsMaxMinusRms() {
-        assertEquals(13.8, LevelStats.crest(-1.3, -15.1), 1e-9);
-        assertTrue(Double.isNaN(LevelStats.crest(-1.3, Double.NaN)));
-        assertTrue(Double.isNaN(LevelStats.crest(Double.NEGATIVE_INFINITY, -15)));
-    }
-
-    /** Same method as DrMeter: RMS of the loudest 20% of blocks vs the SECOND-highest block peak. */
-    @Test public void drUsesTheDrMeterMethod() {
-        double[] rms = {-10, -12, -14, -16, -18}, peak = {-1, -2, -3, -4, -5};
-        double[] ra = new double[5], pa = new double[5];
-        for (int i = 0; i < 5; i++) { ra[i] = Math.pow(10, rms[i] / 20); pa[i] = Math.pow(10, peak[i] / 20); }
-        // 5 blocks: top 20% = the -10 block; second-highest peak = -2; DR = -2 - (-10) = 8
-        assertEquals(8.0, LevelStats.dr(ra, pa, 5), 1e-9);
-        // 10 blocks: top 20% = two blocks, RMS of their amplitudes
-        double[] r10 = new double[10], p10 = new double[10];
-        for (int i = 0; i < 10; i++) { r10[i] = Math.pow(10, (-10 - i) / 20.0); p10[i] = Math.pow(10, -1 / 20.0); }
-        double top = Math.sqrt((Math.pow(r10[0], 2) + Math.pow(r10[1], 2)) / 2);
-        assertEquals(-1 - 20 * Math.log10(top), LevelStats.dr(r10, p10, 10), 1e-9);
-    }
-
-    @Test public void readingsFallIntoThreeSecondBlocks() {
-        LevelStats st = new LevelStats();
-        for (int i = 0; i <= 375; i++) st.read(i * 40L, false, 100, 100, A8);   // 0 .. 15.0 s
-        assertEquals(5, st.blocks());
-        assertFalse(Double.isNaN(st.drL()));
-    }
-
-    @Test public void drOnASteadyPatternMatchesTheBlockMaths() {
-        LevelStats st = new LevelStats();
-        // L: loud 0 dBFS reading then three at -24.8, over and over; R: steady -24.8 (DR 0)
-        for (int i = 0; i < 400; i++) st.read(i * 40L, false, i % 4 == 0 ? 127 : 64, 64, A8);
-        double blockRms = powerAvg(A8, 127, 64, 64, 64);   // every block holds the same mix (75 readings, close enough)
-        assertEquals(0 - blockRms, st.drL(), 0.15);
-        assertEquals(0, st.drR(), 1e-9);
-    }
-
-    @Test public void drNeedsTwoBlocks() {
-        LevelStats st = new LevelStats();
-        for (int i = 0; i <= 74; i++) st.read(i * 40L, false, 100, 100, A8);
-        assertTrue(Double.isNaN(st.drL()));
-        for (int i = 75; i <= 150; i++) st.read(i * 40L, false, 100, 100, A8);
-        assertEquals(2, st.blocks());
-        assertFalse(Double.isNaN(st.drL()));
-    }
-
-    // ---------------------------------------------------------------- floor
-
-    @Test public void readingsAtTheFloorDoNotCount() {
-        LevelStats st = new LevelStats();
-        feed(st, A6, 0, 60, 79, 20);   // A6: raw 79 = -6 dBFS, raw 20 = below -20 (the floor)
-        assertEquals(-6.0, st.rmsL(), 1e-9);   // only the -6 readings count
-        LevelStats silent = new LevelStats();
-        feed(silent, A6, 0, 200, 20, 20);
-        assertTrue("too few above the floor", Double.isNaN(silent.rmsL()));
-        assertTrue(Double.isNaN(silent.drL()));
-    }
+    // ---------------------------------------------------------------- floor and scale
 
     @Test public void floorReadingShowsTheScalesFloorTextNeverANumber() {
         assertArrayEquals(new String[]{"below", "−20"}, LevelStats.levelCell(A6, 20));
@@ -113,17 +37,12 @@ public class LevelStatsTest {
         assertArrayEquals(new String[]{"", "−39.8"}, LevelStats.levelCell(A8, 26));
         assertArrayEquals(new String[]{"", "≥−1"}, LevelStats.levelCell(A6, 127));
         assertArrayEquals(new String[]{"", "0.0"}, LevelStats.levelCell(A8, 127));
-        // crest on a topped-out A6 is a lower bound
-        assertEquals("≥13.8", LevelStats.crestText(A6, 127, -14.8));
-        assertEquals("13.8", LevelStats.crestText(A8, 127, -13.8));
-        assertEquals("—", LevelStats.crestText(A6, 20, -14.8));
     }
 
-    @Test public void estimateTexts() {
+    @Test public void dbText() {
         assertEquals("−15.1", LevelStats.dbText(-15.08));
+        assertEquals("0.0", LevelStats.dbText(-0.01));
         assertEquals("—", LevelStats.dbText(Double.NaN));
-        assertEquals("DR13", LevelStats.drText(12.6));
-        assertEquals("—", LevelStats.drText(Double.NaN));
     }
 
     // ---------------------------------------------------------------- MIN
@@ -165,19 +84,12 @@ public class LevelStatsTest {
         assertEquals("not yet: could be the gap", 79, st.minL());
         feed(st, A6, t, 5, 79, 79);        // music again: it was inside the track
         assertTrue(Double.isInfinite(A6.db(st.minL())));
+        assertArrayEquals(new String[]{"below", "−20"}, LevelStats.levelCell(A6, st.minL()));
 
         LevelStats end = new LevelStats();
         t = feed(end, A6, 0, 50, 79, 79);
         feed(end, A6, t, 20, 20, 20);      // the end of the track, then the key changes (reset)
         assertEquals(79, end.minL());
-    }
-
-    @Test public void minFloorTextComesFromTheScale() {
-        LevelStats st = new LevelStats();
-        long t = feed(st, A6, 0, 50, 79, 79);
-        t = feed(st, A6, t, 10, 20, 20);
-        feed(st, A6, t, 5, 79, 79);
-        assertArrayEquals(new String[]{"below", "−20"}, LevelStats.levelCell(A6, st.minL()));
     }
 
     // ---------------------------------------------------------------- NOW
@@ -198,39 +110,34 @@ public class LevelStatsTest {
 
     // ---------------------------------------------------------------- resets, via MeterState
 
-    @Test public void trackChangeResetsEverything() {
+    @Test public void trackChangeResetsMin() {
         MeterState m = new MeterState();
-        for (int i = 0; i < 400; i++) m.update(i * 40L, "a", false, 79, 64, SPEC);
-        assertFalse(Double.isNaN(m.stats().rmsL()));
-        assertFalse(Double.isNaN(m.stats().drL()));
-        m.update(16_000, "b", false, 79, 64, SPEC);
-        assertTrue(Double.isNaN(m.stats().rmsL()));
-        assertTrue(Double.isNaN(m.stats().drL()));
+        for (int i = 0; i < 100; i++) m.update(i * 40L, "a", false, 79, 64, SPEC);
+        assertEquals(79, m.stats().minL());
+        m.update(4_000, "b", false, 79, 64, SPEC);
         assertEquals(LevelStats.NONE, m.stats().minL());
-        assertEquals(0, m.stats().blocks());
+        assertEquals(LevelStats.NONE, m.stats().minR());
     }
 
-    @Test public void tapToClearClearsMaxMinAndEstimates() {
+    @Test public void tapToClearClearsMaxAndMinNotNow() {
         MeterState m = new MeterState();
-        for (int i = 0; i < 400; i++) m.update(i * 40L, "a", false, i == 300 ? 105 : 79, 64, SPEC);
+        for (int i = 0; i < 100; i++) m.update(i * 40L, "a", false, i == 80 ? 105 : 79, 64, SPEC);
         assertEquals(105, m.peakL());
         m.clearPeak();
         assertEquals("MAX = PEAK, cleared", 0, m.peakL());
         assertEquals(LevelStats.NONE, m.stats().minL());
-        assertTrue(Double.isNaN(m.stats().rmsL()));
-        assertEquals(0, m.stats().blocks());
-        m.update(16_040, "a", false, 79, 64, SPEC);
         assertEquals("NOW carries on", 79, m.stats().nowL());
+        m.update(4_000, "a", false, 64, 64, SPEC);
+        assertEquals("MIN starts again", 64, m.stats().minL());
     }
 
     @Test public void statsFollowTheMeterScale() {
         MeterState m = new MeterState();
         m.setScale(A8);
-        for (int i = 0; i < 50; i++) m.update(i * 40L, "a", false, 26, 26, SPEC);   // -39.8 on the A8
-        assertEquals(A8.db(26), m.stats().rmsL(), 1e-9);
+        for (int i = 0; i < 50; i++) m.update(i * 40L, "a", false, 26, 26, SPEC);
+        assertArrayEquals(new String[]{"", "−39.8"}, LevelStats.levelCell(m.scale(), m.stats().minL()));
         m.setScale(A6);   // a different scale starts the track over
-        for (int i = 0; i < 50; i++) m.update(2000 + i * 40L, "a", false, 26, 26, SPEC);   // below -20 on the A6
-        assertTrue(Double.isNaN(m.stats().rmsL()));
+        assertEquals(LevelStats.NONE, m.stats().minL());
     }
 
     // ---------------------------------------------------------------- the BARS | NUMBERS switch

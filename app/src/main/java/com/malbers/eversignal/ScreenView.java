@@ -912,8 +912,9 @@ public final class ScreenView extends View {
     }
 
     /**
-     * 1.0.21 (R1, Rich P.'s "monitor mode", mock 2026-12-12): per channel, MEASURED (NOW, MAX = PEAK, MIN) and
-     * ESTIMATED (RMS, CREST, DR, amber "est", a shade dimmer), then the file's own DR scan. A tap clears like PEAK.
+     * 1.0.21 (R1, Rich P.'s "monitor mode", mock 2026-12-12): per channel NOW, MAX (= PEAK) and MIN in dBFS, then
+     * the file's own DR scan. A tap clears like PEAK. beta.1-3 (Michael, E1): MEASURED only, across the panel; the
+     * beta.1-2 estimates (RMS / CREST / DR from the readings) read DR2 next to the file's DR13, so they are gone.
      */
     private void drawLevelNumbers(Canvas c, Track t, MeterState m, float px, float pw) {
         LevelScale sc = m.scale();
@@ -922,64 +923,42 @@ public final class ScreenView extends View {
         labelV4(c, "NUMBERS", px, 219, 0.1f);
         text(c, "this track · per channel", px + measure("NUMBERS", 13, hanken600) + 26, 219, 13, hanken400, 0x99F4F1EC, 220);
 
-        // measured; the estimated block is anchored to the panel's right edge (mock, 960 wide: X0 340), this sits left of it
-        final float X0 = px + pw - 288, R1 = X0 - 50, L1 = R1 - 94;
+        final float L1 = px + 230, R1 = px + 360, NX = px + 392;
         labelV4(c, "MEASURED", px, 254, 0.1f);
-        text(c, "dBFS", px + 90, 254, 12, hanken400, 0x99F4F1EC, 40);
+        text(c, "dBFS", px + measureSpaced("MEASURED", 13, hanken600, 0.1f) + 10, 254, 12, hanken400, 0x99F4F1EC, 40);
         textRight(c, "L", L1, 254, 13, mono500, 0x99F4F1EC);
         textRight(c, "R", R1, 254, 13, mono500, 0x99F4F1EC);
         String[] keys = {"NOW", "MAX", "MIN"};
+        String[] notes = {"4 times a second", "same as PEAK · tap to clear", "while music plays"};
         int[][] raws = {{st.nowL(), st.nowR()},
                 {m.peakL() > 0 ? m.peakL() : LevelStats.NONE, m.peakR() > 0 ? m.peakR() : LevelStats.NONE},
                 {st.minL(), st.minR()}};
         for (int i = 0; i < 3; i++) {
-            float y = 290 + i * 36;
+            float y = 291 + i * 37;
             spaced(c, keys[i], px, y, 14, hanken600, 0xBFF4F1EC, 0.08f);
             levelValue(c, LevelStats.levelCell(sc, raws[i][0]), L1, y);
             levelValue(c, LevelStats.levelCell(sc, raws[i][1]), R1, y);
-        }
-        roundRect(c, X0 - 23, 238, 3, 126, 1, 0x33F4F1EC);   // 3 wide: thin lines vanish on the player's screen
-
-        // estimated
-        final float L2 = px + pw - 92, R2 = px + pw;
-        labelV4(c, "ESTIMATED", X0, 254, 0.1f);
-        textRight(c, "L", L2, 254, 13, mono500, 0x99F4F1EC);
-        textRight(c, "R", R2, 254, 13, mono500, 0x99F4F1EC);
-        String[] ek = {"RMS", "CREST", "DR"}, unit = {"dBFS", "dB", ""};
-        String[][] ev = {{LevelStats.dbText(st.rmsL()), LevelStats.dbText(st.rmsR())},
-                {LevelStats.crestText(sc, m.peakL(), st.rmsL()), LevelStats.crestText(sc, m.peakR(), st.rmsR())},
-                {LevelStats.drText(st.drL()), LevelStats.drText(st.drR())}};
-        for (int i = 0; i < 3; i++) {
-            float y = 290 + i * 36;
-            spaced(c, ek[i], X0, y, 14, hanken600, 0xBFF4F1EC, 0.08f);
-            float kw = measureSpaced(ek[i], 14, hanken600, 0.08f);
-            strokeRect(c, X0 + kw + 6, y - 13, 30, 16, 8, 0x8CE7C15A, 1.5f);
-            drawCentered(c, "est", X0 + kw + 6, y - 13, 30, 16, 11, hanken600, AMBER);
-            if (!unit[i].isEmpty()) text(c, unit[i], X0 + kw + 42, y - 1, 11, hanken400, 0x99F4F1EC, 40);
-            textRight(c, ev[i][0], L2, y, 24, mono500, 0xD1F4F1EC);
-            textRight(c, ev[i][1], R2, y, 24, mono500, 0xD1F4F1EC);
+            text(c, notes[i], NX, y - 2, 12, hanken400, 0x80F4F1EC, px + pw - NX);
         }
 
-        // the file's own DR scan, under both
-        roundRect(c, px, 375, pw, 3, 1, 0x33F4F1EC);
-        labelV4(c, "FROM THE FILE", px, 404, 0.1f);
+        // the file's own DR scan
+        roundRect(c, px, 377, pw, 3, 1, 0x33F4F1EC);   // 3 tall: thin lines vanish on the player's screen
+        labelV4(c, "FROM THE FILE", px, 408, 0.1f);
         float fx = px + measureSpaced("FROM THE FILE", 13, hanken600, 0.1f) + 22;
         DrScan.Item it = t.externalApp ? null : drTrack;
         if (it != null) {
             String dr = "DR" + it.rounded();
-            text(c, dr, fx, 405, 22, mono500, LIGHT, 80);
+            text(c, dr, fx, 409, 22, mono500, LIGHT, 80);
             String detail = "peak " + LevelStats.dbText(it.peakDb) + " dB · rms " + LevelStats.dbText(it.rmsDb) + " dB";
-            text(c, detail, fx + measure(dr, 22, mono500) + 12, 404, 14, mono400, 0x99F4F1EC, 300);
-            textRight(c, it.foobar ? "foobar log" : "measured", px + pw, 404, 12, hanken400, 0x99F4F1EC);
-        } else text(c, drTrackRunning ? "measuring…" : "not measured", fx, 404, 14, hanken400, 0x99F4F1EC, 300);
-        text(c, "est = worked out from the player's level readings (about 25 a second), not from the music itself.",
-                px, 434, 12.5f, hanken400, 0x80F4F1EC, pw);
+            text(c, detail, fx + measure(dr, 22, mono500) + 12, 408, 14, mono400, 0x99F4F1EC, 300);
+            textRight(c, it.foobar ? "foobar log" : "measured", px + pw, 408, 12, hanken400, 0x99F4F1EC);
+        } else text(c, drTrackRunning ? "measuring…" : "not measured", fx, 408, 14, hanken400, 0x99F4F1EC, 300);
     }
 
-    /** One measured value, right-aligned at xr: the number in mono 24, a small "below" before it at the floor. */
+    /** One measured value, right-aligned at xr: the number in mono 28 (as PEAK), a small "below" before it at the floor. */
     private void levelValue(Canvas c, String[] cell, float xr, float y) {
-        float nw = measure(cell[1], 24, mono500);
-        text(c, cell[1], xr - nw, y, 24, mono500, LIGHT, nw + 2);
+        float nw = measure(cell[1], 28, mono500);
+        text(c, cell[1], xr - nw, y, 28, mono500, LIGHT, nw + 2);
         if (!cell[0].isEmpty()) textRight(c, cell[0], xr - nw - 5, y, 12, hanken500, 0xBFF4F1EC);
     }
 
