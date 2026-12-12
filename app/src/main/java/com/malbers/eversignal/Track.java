@@ -659,6 +659,20 @@ public final class Track {
         return ifaceRaw != null && ifaceRaw.toUpperCase(Locale.US).matches("USB|IIS|I2S|SPDIF|OPT|COAX|HDMI");
     }
 
+    /**
+     * 1.0.20-beta.2 (Rich P., A8 Gen 2): on the DMP-A8 family and the A10 the player's DSP (PEQ, filters, loudness,
+     * delay) serves the analog XLR/RCA outputs and its EQ only the digital outputs (A8 Gen 2 manual p.31-32; same DSP
+     * lines in the A8, A8 Master Gen 2 and A10 manuals). So on those models, on XLR/RCA, the button is DSP.
+     */
+    boolean dspButton() {
+        return analogVolumeModel(model) && !digitalPort();
+    }
+
+    /** 1.0.20-beta.2 (Jos V., A10): the player's own model in on-screen text, never a hardcoded "DMP-A6". */
+    static String playerName(String model) {
+        return model == null || model.trim().isEmpty() ? "player" : model.trim();
+    }
+
     /** 1.0.18: every DMP-A8 (Gen 1, Gen 2, Master Gen 2) and the DMP-A10. Not the A6 family, T8/T10 or Play. */
     static boolean analogVolumeModel(String model) {
         return model != null && model.toUpperCase(Locale.US).matches("(?s).*\\bA(8|10)\\b.*");
@@ -667,6 +681,49 @@ public final class Track {
     /** 1.0.18 (Michael, Pierre's 5.1): the OUTPUT node says when a multichannel source leaves as 2 channels. */
     String downmixShort() {
         return downmixNote().isEmpty() ? "" : "2 ch · downmix";
+    }
+
+    /**
+     * 1.0.20-beta.3 (D1, Pierre C. 12/10: a bare "DSD → PCM" makes an owner doubt their gear, and amp-off "silent" use
+     * is the normal case): WHY a DSD file leaves as PCM over HDMI, only from what the player reports. Measured on the
+     * Gen 1 2026-12-10 (DSD64, HDMI DSD audio Auto): cable out or monitor in standby = isConnect false, format "";
+     * monitor on = isConnect true, format "2ch,PCM 24bit"; PCM 44.1k out each time. It explains; it never changes the
+     * verdict. NONE = the player reports no reason, so nothing is said.
+     */
+    enum PcmWhy { NONE, SETTING_PCM, NOT_CONNECTED, NO_DSD }
+
+    public PcmWhy pcmWhy = PcmWhy.NONE;
+    /** The HDMI device's formats as the player reports them ("2ch · PCM 24bit"), for the NO_DSD panel line. */
+    public String pcmFormats;
+
+    static PcmWhy pcmWhy(boolean dsdIn, String outCodec, String ifaceRaw, Boolean connected, String formats, List<String[]> settings) {
+        if (!dsdIn || outCodec == null || isDsdCodec(outCodec) || !"HDMI".equalsIgnoreCase(ifaceRaw)) return PcmWhy.NONE;
+        if (settings != null) for (String[] s : settings) {
+            // the HDMI page's own setting; "PCM" is the value read as "convert on purpose" (Auto was measured, PCM not yet)
+            if (s != null && s.length > 1 && s[0] != null && s[0].trim().equalsIgnoreCase("DSD audio")
+                    && s[1] != null && s[1].toUpperCase(Locale.US).contains("PCM")) return PcmWhy.SETTING_PCM;
+        }
+        if (Boolean.FALSE.equals(connected)) return PcmWhy.NOT_CONNECTED;
+        if (Boolean.TRUE.equals(connected) && formats != null && !formats.trim().isEmpty()
+                && !formats.toUpperCase(Locale.US).contains("DSD")) return PcmWhy.NO_DSD;
+        return PcmWhy.NONE;
+    }
+
+    /** The short tag under OUTPUT (a Signal Path column fits ~14 characters). */
+    static String pcmTag(PcmWhy w) {
+        switch (w == null ? PcmWhy.NONE : w) {
+            case SETTING_PCM: return "DSD audio: PCM";
+            case NOT_CONNECTED:
+            case NO_DSD: return "HDMI: no DSD";
+            default: return "";
+        }
+    }
+
+    /** OUTPUT's last line: the downmix note, else (D1) why DSD left as PCM, only while the verdict says DSD → PCM. */
+    String outputNote() {
+        String d = downmixShort();
+        if (!d.isEmpty()) return d;
+        return badge == Badge.DSD_TO_PCM ? pcmTag(pcmWhy) : "";
     }
 
     /** "Aja (1977 Original Master · Analogue Productions SACD · DSD64)" -> album "Aja" + tags. */

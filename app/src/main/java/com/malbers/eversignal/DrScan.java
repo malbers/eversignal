@@ -39,7 +39,12 @@ final class DrScan {
 
     static final class Item {
         final String name; final double dr, peakDb, rmsDb;
-        Item(String name, double dr, double peakDb, double rmsDb) { this.name = name; this.dr = dr; this.peakDb = peakDb; this.rmsDb = rmsDb; }
+        /** 1.0.20-beta.5 (F6): read from a foobar DR Meter log in the album folder, not measured by EverSignal. */
+        final boolean foobar;
+        Item(String name, double dr, double peakDb, double rmsDb) { this(name, dr, peakDb, rmsDb, false); }
+        Item(String name, double dr, double peakDb, double rmsDb, boolean foobar) {
+            this.name = name; this.dr = dr; this.peakDb = peakDb; this.rmsDb = rmsDb; this.foobar = foobar;
+        }
         int rounded() { return (int) Math.round(dr); }
     }
 
@@ -47,13 +52,30 @@ final class DrScan {
     static final class Album {
         final String folder;
         int total, done, failed;
+        int fromFoobar;   // 1.0.20-beta.5 (F6): how many of items came from a foobar log
         boolean running;
         // 1.0.19 (Michael's crash, Blood, Sweat & Tears, track 7): the measuring thread adds to these while the screen
         // draws them, so they are copy-on-write (safe to read while one is added) and the screen draws from rows().
         final List<Item> items = new java.util.concurrent.CopyOnWriteArrayList<>();
         final List<String> failedNames = new java.util.concurrent.CopyOnWriteArrayList<>();   // 1.0.14 (Pierre C.): name the files that can't be read
         String failWhy;                                         // fix14: why the first unreadable file failed (plain words)
+        // 1.0.20 (Václav H., Era "The Mass", DST64: every row said "can't read" and read like an error): the short
+        // reason per unreadable file, keyed by name. Missing = a real read failure, shown as "can't read".
+        final java.util.Map<String, String> failedLabel = new java.util.concurrent.ConcurrentHashMap<>();
         Album(String folder) { this.folder = folder; }
+        /** 1.0.20-beta.3-3 (Michael): the files' own type(s), "FLAC" / "FLAC + WAV" / "mixed"; null = not known. */
+        volatile String formats;
+        /** When this album's measuring started (System.currentTimeMillis), for the running clock; 0 = not running. */
+        volatile long startedAt;
+
+        /** 1.0.20: one unreadable file: counted, named, and given its short row label ("DST not supported"). */
+        void addFailed(File f) {
+            String n = nameOf(f), why = whyUnreadable(f);
+            failed++;
+            failedNames.add(n);
+            if (failWhy == null) failWhy = why;
+            failedLabel.put(n, rowLabel(why));
+        }
         /** Album DR = the rounded average of the tracks' rounded DRs, as foobar's album "Official DR value". Null until all are in. */
         Integer value() {
             List<Item> it = new ArrayList<>(items);   // one snapshot: the size and the sum come from the same list
@@ -66,8 +88,9 @@ final class DrScan {
         /** One consistent view for one draw: the rows and their short names always match in count. */
         static final class Rows {
             final List<Item> items; final List<String> failedNames; final List<String> shortNames;
-            Rows(List<Item> items, List<String> failedNames, List<String> shortNames) {
-                this.items = items; this.failedNames = failedNames; this.shortNames = shortNames;
+            final List<String> failedLabels;   // 1.0.20: same order as failedNames
+            Rows(List<Item> items, List<String> failedNames, List<String> shortNames, List<String> failedLabels) {
+                this.items = items; this.failedNames = failedNames; this.shortNames = shortNames; this.failedLabels = failedLabels;
             }
         }
 
@@ -77,7 +100,9 @@ final class DrScan {
             List<String> names = new ArrayList<>();
             for (Item i : it) names.add(i.name);
             names.addAll(fn);
-            return new Rows(it, fn, shortNames(names));
+            List<String> labels = new ArrayList<>();
+            for (String n : fn) { String l = failedLabel.get(n); labels.add(l != null ? l : CANT_READ); }
+            return new Rows(it, fn, shortNames(names), labels);
         }
     }
 
@@ -109,7 +134,10 @@ final class DrScan {
         b.append(line).append(String.format(Locale.US, "%-8s %10s %11s    %s%n", "DR", "Peak", "RMS", "Track")).append(line);
         List<String[]> rows = new ArrayList<>();
         for (Item i : a.items) rows.add(new String[]{i.name, String.format(Locale.US, "DR%-6d %7.2f dB %8.2f dB    ", i.rounded(), i.peakDb, i.rmsDb)});
-        for (String n : a.failedNames) rows.add(new String[]{n, String.format(Locale.US, "%-31s", "can't read")});
+        for (String n : a.failedNames) {
+            String l = a.failedLabel.get(n);
+            rows.add(new String[]{n, String.format(Locale.US, "%-31s", l != null ? l : CANT_READ)});
+        }
         rows.sort((x, y) -> x[0].compareToIgnoreCase(y[0]));
         for (String[] r : rows) b.append(r[1]).append(r[0]).append('\n');
         b.append(line);
@@ -124,6 +152,16 @@ final class DrScan {
         if (n == null) return false;
         String l = n.toLowerCase(Locale.US);
         return l.endsWith(".dsf") || l.endsWith(".dff") || l.endsWith(".iso");   // 1.0.15: SACD ISO (Michael, Ultra)
+    }
+
+    static final String CANT_READ = "can't read";
+
+    /**
+     * 1.0.20 (Václav H. + Michael: plain "DST" is fuzzy): the short label on a file's row in the DR list. A DST-compressed
+     * file is a known limit, not a broken file, so its row says so; anything else keeps "can't read".
+     */
+    static String rowLabel(String why) {
+        return why != null && why.startsWith("DST-compressed") ? "DST not supported" : CANT_READ;
     }
 
     /** 1.0.14: why a file couldn't be measured, in plain words. Reads only the file header. */
@@ -173,15 +211,58 @@ final class DrScan {
     private static final Map<String, String> ISO_TITLES = new java.util.concurrent.ConcurrentHashMap<>();
     static void isoTitle(String isoPath, int n, String title) { if (title != null && !title.isEmpty()) ISO_TITLES.put(isoPath + "#" + n, title); }
 
+    /** 1.0.20-beta.3-3: titles from each ISO's own track text, by ISO path, filled when the ISO is first read (isoArea). */
+    private static final Map<String, List<String>> DISC_TITLES = new java.util.concurrent.ConcurrentHashMap<>();
+    static void discTitles(String isoPath, List<String> titles) { if (titles != null && !titles.isEmpty()) DISC_TITLES.put(isoPath, titles); }
+
     /** What a file is called in the DR list: its file name, or for an ISO track "02 Piano Man". */
     static String nameOf(File f) {
         if (!isIsoTrack(f)) return f.getName();
         int n = isoNumber(f);
-        String title = ISO_TITLES.get(f.getPath());
+        String title = ISO_TITLES.get(f.getPath());   // the player's queue first: what its own screen shows
+        if (title == null) {   // 1.0.20-beta.3-3: else the disc's own text (cache only, never file IO here)
+            List<String> d = DISC_TITLES.get(isoOf(f).getPath());
+            if (d != null && n >= 1 && n <= d.size()) title = d.get(n - 1);
+        }
         return String.format(Locale.US, "%02d %s", n, title != null ? title : "Track " + n);
     }
 
     /** The album a DR file belongs to: its folder, or for an ISO track the ISO itself. */
+    /**
+     * 1.0.20-beta.3-3 (Michael: "in the DR screen I'd like to see the format"): the measured file's own type, from its
+     * name, and for .m4a from the codec inside (m4aCodec, from M4aCodec.sniff). Unknown inside an .m4a = "M4A", never a guess.
+     */
+    static String formatLabel(String name, String m4aCodec) {
+        if (name == null) return null;
+        String l = name.toLowerCase(Locale.US);
+        if (l.matches("(?s).*\\.iso#\\d+$")) return "SACD ISO";
+        if (M4aCodec.isM4a(l)) return "alac".equals(m4aCodec) ? "ALAC" : "mp4a".equals(m4aCodec) ? "AAC" : "M4A";
+        if (l.endsWith(".aif") || l.endsWith(".aiff")) return "AIFF";
+        int dot = l.lastIndexOf('.'), slash = l.lastIndexOf('/');
+        return dot > slash && dot < l.length() - 1 ? l.substring(dot + 1).toUpperCase(Locale.US) : null;
+    }
+
+    /** Reads an .m4a's codec (file IO: never on the screen thread). */
+    static String formatLabel(File f) {
+        if (f == null) return null;
+        return formatLabel(f.getPath(), M4aCodec.isM4a(f.getName()) ? M4aCodec.sniff(f) : null);
+    }
+
+    /** The album's types: one ("FLAC"), two ("FLAC + WAV", first seen first), more = "mixed"; none = null. */
+    static String formatsLabel(java.util.Collection<String> labels) {
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
+        for (String x : labels) if (x != null) set.add(x);
+        if (set.isEmpty()) return null;
+        if (set.size() > 2) return "mixed";
+        return String.join(" + ", set);
+    }
+
+    static String formatsOf(File[] fs) {
+        List<String> l = new ArrayList<>();
+        if (fs != null) for (File f : fs) l.add(formatLabel(f));
+        return formatsLabel(l);
+    }
+
     /** 1.0.19-beta.9 (Václav H.'s "(1 tracks)"): "1 track", "2 tracks". */
     static String trackCount(int n) { return n + (n == 1 ? " track" : " tracks"); }
 
@@ -192,7 +273,7 @@ final class DrScan {
         String k = iso.getPath() + "|" + iso.length() + "|" + iso.lastModified();
         SacdIso.Area a = AREAS.get(k);
         if (a == null) {
-            try { a = SacdIso.pick(SacdIso.areas(iso)); AREAS.put(k, a); } catch (Exception e) { return null; }
+            try { a = SacdIso.pick(SacdIso.areas(iso)); AREAS.put(k, a); discTitles(iso.getPath(), a.titles); } catch (Exception e) { return null; }
         }
         return a;
     }
@@ -382,12 +463,38 @@ final class DrScan {
         Album a = new Album(dir.getPath());
         File[] fs = tracks(dir);
         a.total = fs.length;
-        for (File f : fs) {
+        a.formats = formatsOf(fs);   // 1.0.20-beta.3-3
+        // 1.0.20-beta.5 (F6): a foobar DR Meter log in the album folder fills the tracks EverSignal hasn't measured
+        // (our own result always wins; "Re-measure" still measures). An SACD ISO's log sits beside the ISO.
+        FoobarLog.Row[] foo = null;
+        boolean anyMissing = false;
+        for (File f : fs) if (cached(f) == null) { anyMissing = true; break; }
+        if (anyMissing && fs.length > 0) {
+            boolean iso = dir.isFile();
+            List<String> names = new ArrayList<>();
+            for (File f : fs) names.add(nameOf(f));
+            foo = FoobarLog.find(iso ? dir.getParentFile() : dir, names, iso);
+        }
+        for (int k = 0; k < fs.length; k++) {
+            File f = fs[k];
             Item i = cached(f);
             if (i != null) { a.items.add(i); a.done++; }
-            else if (knownUnreadable(f)) { a.failed++; a.done++; a.failedNames.add(nameOf(f)); if (a.failWhy == null) a.failWhy = whyUnreadable(f); }
+            else if (foo != null) {
+                FoobarLog.Row r = foo[k];
+                a.items.add(new Item(nameOf(f), r.dr, r.peakDb, r.rmsDb, true));
+                a.fromFoobar++; a.done++;
+            }
+            else if (knownUnreadable(f)) { a.addFailed(f); a.done++; }
         }
         return a;
+    }
+
+    /** 1.0.20-beta.5 (F6, Michael: "This track" said "not measured"): the track's row from the album's foobar log, or null. */
+    static Item fromLog(Album a, File f) {
+        if (a == null || f == null) return null;
+        String n = nameOf(f);
+        for (Item i : a.items) if (i.foobar && i.name.equals(n)) return i;
+        return null;
     }
 
     interface Progress { void update(Album a); }
@@ -422,6 +529,8 @@ final class DrScan {
         Album a = new Album(dir.getPath());
         File[] fs = tracks(dir);
         a.total = fs.length;
+        a.formats = formatsOf(fs);   // 1.0.20-beta.3-3
+        a.startedAt = System.currentTimeMillis();
         a.running = true;
         // 1.0.15-beta.3 (Michael + Pierre C., 2026-11-26): tracks already measured show at once, instead of only
         // when the pass reaches them in file order (a track measured alone "went missing" from the album list).
@@ -429,7 +538,7 @@ final class DrScan {
         for (File f : fs) {
             Item c = fresh ? null : cached(f);
             if (c != null) { a.items.add(c); a.done++; }
-            else if (!fresh && knownUnreadable(f)) { a.failed++; a.done++; a.failedNames.add(nameOf(f)); if (a.failWhy == null) a.failWhy = whyUnreadable(f); }
+            else if (!fresh && knownUnreadable(f)) { a.addFailed(f); a.done++; }
             else todo.add(f);
         }
         p.update(a);
@@ -437,7 +546,7 @@ final class DrScan {
             if (cancel.get()) break;
             Item i = measureTrack(f, cancel, fresh);
             if (cancel.get()) break;
-            if (i != null) a.items.add(slot(a.items, i.name), i); else { a.failed++; a.failedNames.add(nameOf(f)); if (a.failWhy == null) a.failWhy = whyUnreadable(f); }
+            if (i != null) a.items.add(slot(a.items, i.name), i); else { a.addFailed(f); }
             a.done++;
             p.update(a);
         }

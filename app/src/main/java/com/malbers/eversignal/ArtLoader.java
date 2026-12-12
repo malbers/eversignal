@@ -151,6 +151,30 @@ final class ArtLoader {
         }
     }
 
+    /**
+     * 1.0.20-beta.4: a decoded picture may use at most this much memory. Bytes, not just pixels, are the limit: a
+     * 16-bit PNG decodes at 8 bytes a pixel, so Michael's 4000x4000 In Rainbows cover came out at 128 MB and Android
+     * refused to draw it (over ~100 MB) and the app crashed on the swipe.
+     */
+    static final long MAX_DECODED_BYTES = 32L * 1024 * 1024;
+
+    /** Android's own limit for drawing one bitmap (RecordingCanvas): anything bigger throws instead of drawing. */
+    static final long MAX_DRAW_BYTES = 100L * 1024 * 1024;
+
+    /**
+     * The power-of-two sample for a w x h picture: halve while the longest side stays at least maxDim (the old rule),
+     * then keep halving until the worst case (8 bytes a pixel, a 16-bit PNG) fits maxBytes.
+     */
+    static int sampleFor(int w, int h, int maxDim, long maxBytes) {
+        int sample = 1;
+        while (Math.max(w, h) / (sample * 2) >= maxDim) sample *= 2;
+        while ((long) (w / sample) * (h / sample) * 8 > maxBytes && sample < (1 << 12)) sample *= 2;
+        return sample;
+    }
+
+    /** True when a decoded picture of this many bytes can be drawn; a bigger one is skipped, never drawn. */
+    static boolean drawable(long bytes) { return bytes > 0 && bytes <= MAX_DRAW_BYTES; }
+
     /** Decodes a picture no larger than maxDim on its longest side (booklet scans can be 5000+ px). */
     static Bitmap decode(Item it, int maxDim) {
         try {
@@ -159,10 +183,10 @@ final class ArtLoader {
             if (it.data != null) BitmapFactory.decodeByteArray(it.data, 0, it.data.length, o);
             else BitmapFactory.decodeFile(it.file.getPath(), o);
             if (o.outWidth <= 0) return null;
-            int sample = 1;
-            while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= maxDim) sample *= 2;
+            int sample = sampleFor(o.outWidth, o.outHeight, maxDim, MAX_DECODED_BYTES);
             o = new BitmapFactory.Options();
             o.inSampleSize = sample;
+            o.inPreferredConfig = Bitmap.Config.ARGB_8888;
             return it.data != null ? BitmapFactory.decodeByteArray(it.data, 0, it.data.length, o)
                 : BitmapFactory.decodeFile(it.file.getPath(), o);
         } catch (Throwable t) {   // OutOfMemoryError included: skip the picture, never the app
@@ -170,18 +194,36 @@ final class ArtLoader {
         }
     }
 
-    /** 1.0.12: lyrics in "<track name>.lrc" next to the track (name match ignores case), or null. */
+    /**
+     * 1.0.12: lyrics in "<track name>.lrc" next to the track (name match ignores case), or null.
+     * 1.0.20-beta.4 (L1, Pierre C. 12/11: many of his songs have "<track name>.txt" beside them): with no .lrc, a .txt
+     * of the same name is read too. It has no timings, so it shows as untimed text; the .lrc always wins.
+     */
     static Lrc lyrics(String trackPath) {
         if (!isLocal(trackPath)) return null;
         File track = new File(trackPath), dir = track.getParentFile();
-        if (dir == null) return null;
-        String want = Lrc.lrcNameFor(track.getName());
-        File f = new File(dir, want);
-        if (!f.isFile()) {
-            f = null;
-            File[] all = dir.listFiles();
-            if (all != null) for (File x : all) if (x.getName().equalsIgnoreCase(want)) { f = x; break; }
+        return dir == null ? null : lyricsIn(dir, track.getName());
+    }
+
+    /** The .lrc, else the .txt, named after audioName in dir (pure file logic, testable off the device). */
+    static Lrc lyricsIn(File dir, String audioName) {
+        for (String want : new String[] { Lrc.lrcNameFor(audioName), Lrc.txtNameFor(audioName) }) {
+            Lrc l = readLyrics(beside(dir, want));
+            if (l != null) return l;
         }
+        return null;
+    }
+
+    /** The file called name in dir, matched ignoring case, or null. */
+    private static File beside(File dir, String name) {
+        File f = new File(dir, name);
+        if (f.isFile()) return f;
+        File[] all = dir.listFiles();
+        if (all != null) for (File x : all) if (x.isFile() && x.getName().equalsIgnoreCase(name)) return x;
+        return null;
+    }
+
+    private static Lrc readLyrics(File f) {
         if (f == null || f.length() > 512 * 1024) return null;
         try {
             return Lrc.parse(Lrc.decode(java.nio.file.Files.readAllBytes(f.toPath())));

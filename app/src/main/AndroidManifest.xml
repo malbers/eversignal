@@ -8,6 +8,11 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <!-- fix13: install a downloaded EverSignal update from the pill. Android asks the owner once; nothing installs without their tap. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 1.0.20: Android 11+ hides other apps unless asked; EverSignal only looks for AddMyCoverArt (the More art card) -->
+    <queries>
+        <package android:name="com.malbers.addmycoverart" />
+    </queries>
+
     <application
         android:requestLegacyExternalStorage="true"
         android:label="EverSignal"

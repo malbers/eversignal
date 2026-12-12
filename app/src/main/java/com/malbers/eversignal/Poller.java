@@ -49,6 +49,8 @@ public final class Poller implements Runnable {
         public final List<String> inputs = new ArrayList<>(), outputs = new ArrayList<>();
         public int inputIndex = -1, outputIndex = -1;
         public String capFormat, capMax;
+        /** 1.0.20-beta.3 (D1): the active output's isConnect (HDMI: false = off, standby or no cable); null = not reported. */
+        public Boolean connected;
     }
 
     public interface Listener { void onSnapshot(Snapshot s); }
@@ -56,6 +58,9 @@ public final class Poller implements Runnable {
     /** Read by KeepOnTopService, so it needs no polling of its own while the app is alive. */
     static volatile long lastStartAt = 0;
     static volatile boolean alive = false;
+    /** 1.0.20-beta.3 (Q5): run on this thread once a cycle (~2x a second): MainActivity's hang watch. */
+    static volatile Runnable onCycle;
+    private String lastOutCodec;
 
     private static final long SETTLE_MS = 2000;
 
@@ -124,7 +129,11 @@ public final class Poller implements Runnable {
                 if (recheck) { recheck = false; settle.reset(); }   // 1.0.12-2: back from another screen
                 settle.apply(t, now);   // after the hold: only decides when the badge may change
 
-                if (changed || now - lastSlow > 20_000) {
+                // 1.0.20-beta.3 (D1): also when the output format changes (an HDMI amp switched off mid-track), so the
+                // reason under OUTPUT never waits the 20 s
+                boolean outMoved = !java.util.Objects.equals(t.outCodec, lastOutCodec);
+                lastOutCodec = t.outCodec;
+                if (changed || outMoved || now - lastSlow > 20_000) {
                     lastSlow = now;
                     readIo();
                     readQueue(s, t);
@@ -144,6 +153,10 @@ public final class Poller implements Runnable {
                 lastPoll = now;
                 lastState = t.state;
 
+                synchronized (device) {   // 1.0.20-beta.3 (D1): why DSD leaves as PCM, from what the player reports
+                    t.pcmFormats = device.capFormat;
+                    t.pcmWhy = Track.pcmWhy(t.dsd, t.outCodec, t.ifaceRaw, device.connected, device.capFormat, outputSettings);
+                }
                 snap.track = t;
                 snap.stateRaw = Raw.clean(s);
                 snap.stateAt = now;
@@ -172,6 +185,8 @@ public final class Poller implements Runnable {
             snap.queuePos = queuePos; snap.queueTotal = queueTotal; snap.queueDurationMs = queueDurationMs;
             snap.upNext.addAll(upNext);
             listener.onSnapshot(snap);
+            Runnable cycle = onCycle;
+            if (cycle != null) try { cycle.run(); } catch (Throwable ignored) { }   // never let the watch stop the Poller
             long wait = (snap.online ? 500 : 2500) - (System.currentTimeMillis() - t0);
             if (wait > 0) try { Thread.sleep(wait); } catch (InterruptedException e) { break; }
         }
@@ -235,6 +250,7 @@ public final class Poller implements Runnable {
                 JSONObject info = j.optJSONObject("outputInfo");
                 readOutputSettings(info);
                 device.capFormat = null; device.capMax = null;
+                device.connected = info != null && info.has("isConnect") ? info.optBoolean("isConnect") : null;
                 if (info != null) {
                     String f = info.optString("format", "");
                     device.capFormat = f.isEmpty() ? null : f.replace(",", " · ");

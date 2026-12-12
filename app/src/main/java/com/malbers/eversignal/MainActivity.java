@@ -45,7 +45,11 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             ui.postDelayed(() -> view.showMessage("EverSignal closed unexpectedly last time.",
                 "To send me the crash report, tap the gear, then Feedback, and scan the code with your phone. The report is already filled in: add what you were doing and press Submit.",
                 "A copy is also saved in Download › EverSignal."), 500);
+            prefs().edit().putBoolean("hang_new", false).apply();   // a crash message says enough
+        } else {
+            checkLastExit();   // 1.0.20-beta.3 (Q5): Android's "not responding" record, or a hang the watch saw
         }
+        Poller.onCycle = this::hangTick;   // 1.0.20-beta.3 (Q5): the Poller pings the screen thread
         // fix9 (Michael 2026-11-23): a fresh open always starts on Simple. Landing in Detail was jarring, and opening
         // Settings saves "detail" too, so a peek at the gear decided the next launch. Switching back to the app (no
         // new onCreate) or Android recreating it (b != null) keeps the screen you were on.
@@ -73,6 +77,99 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         showUpdate();
         checkForUpdate();
         whatsNewAfterUpdate();
+        offerInstallerCleanup();
+    }
+
+    // ---- 1.0.20-beta.4-6 (A1-b, see ApkCleanup): old installers, once per version, only on a tap.
+    // beta.4-4/4-5 tried Android 11's delete request for every installer in Download; the Gen 1 refused both times
+    // ("All requested items must be referenced by specific ID": on Android 11 that request takes photos, music and
+    // videos only). So EverSignal removes only the installers it downloaded itself (its own DownloadManager entries,
+    // which an app may remove with no extra permission) and points to Files › Download for any copied in another way.
+
+    private static final class OwnInstaller {
+        final long id; final String name; final long size;
+        OwnInstaller(long id, String name, long size) { this.id = id; this.name = name; this.size = size; }
+    }
+
+    private void offerInstallerCleanup() {
+        final int code = BuildConfig.VERSION_CODE;
+        if (prefs().getInt("apk_clean_seen", 0) >= code) return;
+        new Thread(() -> {
+            final java.util.List<OwnInstaller> own = ownOldInstallers();
+            java.util.Set<String> ownNames = new java.util.HashSet<>();
+            for (OwnInstaller o : own) ownNames.add(o.name.toLowerCase(java.util.Locale.ROOT));
+            int copied = 0;
+            if (hasFilePermission()) {
+                File dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                for (File f : ApkCleanup.oldInstallers(dl == null ? null : dl.listFiles(), BuildConfig.VERSION_NAME))
+                    if (!ownNames.contains(f.getName().toLowerCase(java.util.Locale.ROOT))) copied++;
+            }
+            if (own.isEmpty() && copied == 0) return;
+            final int copiedN = copied;
+            ui.postDelayed(new Runnable() {
+                int waited;
+                @Override public void run() {
+                    // never on top of What's New or another dialog: wait until the screen is free (up to 2 minutes)
+                    if (view.dialogOpen() && waited++ < 120) { ui.postDelayed(this, 1000); return; }
+                    prefs().edit().putInt("apk_clean_seen", code).apply();   // once per version, whatever the answer
+                    if (own.isEmpty()) view.toast(ApkCleanup.copiedNote(copiedN, false), 8000);
+                    else askInstallerCleanup(own, copiedN);
+                }
+            }, 2500);
+        }, "apk-clean").start();
+    }
+
+    /** EverSignal's own finished downloads of old installers (DownloadManager only lists this app's own downloads). */
+    private java.util.List<OwnInstaller> ownOldInstallers() {
+        java.util.List<OwnInstaller> out = new java.util.ArrayList<>();
+        DownloadManager dm = getSystemService(DownloadManager.class);
+        if (dm == null) return out;
+        try (Cursor c = dm.query(new DownloadManager.Query().setFilterByStatus(DownloadManager.STATUS_SUCCESSFUL))) {
+            while (c != null && c.moveToNext()) {
+                String local = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI));
+                if (local == null) continue;
+                Uri u = Uri.parse(local);
+                String name = u.getLastPathSegment();
+                if (!ApkCleanup.isOld(name, BuildConfig.VERSION_NAME)) continue;
+                if ("file".equals(u.getScheme()) && u.getPath() != null && !new File(u.getPath()).exists()) continue;   // already gone
+                out.add(new OwnInstaller(c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)), name,
+                    c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))));
+            }
+        } catch (Exception ignored) { }
+        out.sort((a, b) -> a.name.compareToIgnoreCase(b.name));
+        return out;
+    }
+
+    private void askInstallerCleanup(java.util.List<OwnInstaller> own, int copied) {
+        java.util.List<String> names = new java.util.ArrayList<>();
+        java.util.List<Long> sizes = new java.util.ArrayList<>();
+        for (OwnInstaller o : own) { names.add(o.name); sizes.add(o.size); }
+        String msg = ApkCleanup.message(names, sizes, 12) + (copied > 0 ? "\n\n" + ApkCleanup.copiedNote(copied, true) : "");
+        android.app.AlertDialog ad = new android.app.AlertDialog.Builder(this, android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+            .setTitle("Remove old EverSignal installers?")
+            .setMessage(msg)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Remove", (x, y) -> removeOwnInstallers(own))
+            .create();
+        ad.show();
+        android.widget.Button cancel = ad.getButton(android.app.AlertDialog.BUTTON_NEGATIVE);
+        if (cancel != null) cancel.requestFocus();   // the safe choice has the focus (remote OK = Cancel)
+    }
+
+    /** DownloadManager.remove deletes the file and its download entry; only EverSignal's own downloads are passed. */
+    private void removeOwnInstallers(java.util.List<OwnInstaller> own) {
+        new Thread(() -> {
+            int removed = 0;
+            DownloadManager dm = getSystemService(DownloadManager.class);
+            if (dm != null) {
+                long[] ids = new long[own.size()];
+                for (int i = 0; i < ids.length; i++) ids[i] = own.get(i).id;
+                try { removed = dm.remove(ids); } catch (Exception ignored) { }
+            }
+            final int n = removed;
+            ui.post(() -> view.toast(n > 0 ? "Removed " + n + (n == 1 ? " old installer." : " old installers.")
+                : "Nothing was removed. Delete them in Files › Download.", 5000));
+        }, "apk-remove").start();
     }
 
     /**
@@ -92,11 +189,11 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         // 1.0.12: file access is asked for HERE, after the notes say why (Michael 2026-11-20: set the expectation
         // first, never a bare prompt at launch). Already granted = the plain notes dialog.
         if (hasFilePermission()) {   // switched Off is a choice already made: no Allow button
-            ui.postDelayed(() -> view.showNotes("Updated to EverSignal " + BuildConfig.VERSION_NAME + ". What's new:",
-                ReleaseNotes.all(), null, null), 800);
+            ui.postDelayed(() -> view.showReleaseNotes("Updated to EverSignal " + BuildConfig.VERSION_NAME + ". What's new:",
+                ReleaseNotes.all(), null, null, BuildConfig.VERSION_NAME), 800);
         } else {
-            ui.postDelayed(() -> view.showNotes("Updated to EverSignal " + BuildConfig.VERSION_NAME + ". What's new:",
-                ReleaseNotes.all(), "Allow file access", this::askFiles), 800);
+            ui.postDelayed(() -> view.showReleaseNotes("Updated to EverSignal " + BuildConfig.VERSION_NAME + ". What's new:",
+                ReleaseNotes.all(), "Allow file access", this::askFiles, BuildConfig.VERSION_NAME), 800);
         }
     }
 
@@ -157,7 +254,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         if (v != null && downloadState == null) {
             java.util.List<String> lines = ReleaseNotes.fromMarkdown(prefs().getString("upd_notes", null));
             if (!lines.isEmpty()) {
-                view.showNotes("EverSignal " + v + " is available. What's new:", lines, "Download " + v, this::download);
+                view.showReleaseNotes("EverSignal " + v + " is available. What's new:", lines, "Download " + v, this::download, v);
                 return;
             }
         }
@@ -321,6 +418,9 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         }
         if (stayOn() && Settings.canDrawOverlays(this)) startForegroundService(new Intent(this, KeepOnTopService.class));
         view.setStayOn(stayOn());
+        // 1.0.20-beta.5 (D2, Pierre C. 12/12): pictures may have been added while away (AddMyCoverArt), so count again
+        countedFolder = null;
+        countArt();
         resumed = true;
         meterActive();
     }
@@ -381,7 +481,9 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         // Stay in front is untouched: Back from Simple still just leaves, as since 1.0.11.
         switch (BackStep.of(view.viewerOpen(), view.dialogOpen(), view.feedbackOpen(), view.onSettings(),
                 prefs().getBoolean("detail", false))) {
-            case CLOSE_VIEWER: view.closeViewer(); return;      // 1.0.12
+            case CLOSE_VIEWER:                                  // 1.0.12; 1.0.20 (Q1, Michael): zoomed, Back zooms out first
+                if (!view.viewerZoomOut()) view.closeViewer();
+                return;
             case CLOSE_DIALOG: view.closeDialog(); return;
             case CLOSE_FEEDBACK: view.closeFeedback(); return;  // 1.0.12-3
             case LEAVE_SETTINGS: openSettings(); return;        // the gear's second tap: back to Simple or the Detail page
@@ -392,6 +494,9 @@ public class MainActivity extends Activity implements ScreenView.Actions {
 
     /** 1.0.12: remote / keyboard left-right step the art viewer. */
     @Override public boolean onKeyDown(int code, android.view.KeyEvent e) {
+        // 1.0.20-beta.3-2 (B3): Up/Down scroll a badge panel that is taller than the screen
+        if (code == android.view.KeyEvent.KEYCODE_DPAD_DOWN && view.infoScrollStep(1)) return true;
+        if (code == android.view.KeyEvent.KEYCODE_DPAD_UP && view.infoScrollStep(-1)) return true;
         if (view.viewerOpen()) {
             // 1.0.16-beta.5 (Michael): Up/Down read the lyrics ahead or back, never seek
             if (code == android.view.KeyEvent.KEYCODE_DPAD_DOWN && view.lyricsStep(1)) return true;
@@ -415,6 +520,122 @@ public class MainActivity extends Activity implements ScreenView.Actions {
      * Android close it exactly as before. A text file in Download/EverSignal, plus a one-line summary kept for the
      * Feedback QR code. Nothing is sent from the player.
      */
+    /** {screen, device, what was playing} for a crash or hang report; any part that can't be read is null. Never throws. */
+    private static String[] crashContext(MainActivity a) {
+        String where = null, device = null, playing = null;
+        try { if (a != null && a.view != null) where = a.view.crashWhere(); } catch (Throwable ignored) { }
+        try {
+            Poller.Snapshot s = a == null ? null : a.last;
+            java.util.Map<String, String> m = s == null ? null : s.modelRaw;
+            if (m != null) device = Flat.str(m, "disModel") + " / " + Flat.str(m, "model") + ", firmware "
+                + Flat.str(m, "firmware") + ", Android " + android.os.Build.VERSION.RELEASE;
+        } catch (Throwable ignored) { }
+        try {   // beta.13 (Michael): source, format, bitrate and song, so a crash on one stream type shows it
+            Poller.Snapshot s = a == null ? null : a.last;
+            Track t = s == null ? null : s.track;
+            if (t != null) {
+                String src = t.ownPlayer ? (t.service == null ? "Local library" : Track.pretty(t.service)) : t.playerLabel;
+                playing = CrashLog.playing(src, t.container != null ? t.container : t.codec, t.rateHz, t.bits, t.dsd, t.lossy,
+                    s.queueItem != null && Flat.str(s.queueItem, "fileName") != null, t.bitrateBps, t.title, t.artist);
+            }
+        } catch (Throwable ignored) { }
+        return new String[]{where, device, playing};
+    }
+
+    // ---------------------------------------------------------------- 1.0.20-beta.3 (Q5): hang watch (see HangWatch)
+
+    private final HangWatch hangWatch = new HangWatch();
+    private final Runnable hangAnswer = hangWatch::answered;
+
+    /** Poller thread, once a cycle: ping the screen thread, or report it once it has been stuck HangWatch.STUCK_MS. */
+    private void hangTick() {
+        long now = android.os.SystemClock.uptimeMillis();   // stops while the player sleeps: waking is never a hang
+        if (hangWatch.stuck(now)) { reportHang(hangWatch.stuckFor(now)); return; }
+        if (hangWatch.shouldPing(now)) ui.post(hangAnswer);
+    }
+
+    /** Poller thread: where the screen thread is stuck, into the Feedback summary and a file in Download/EverSignal. */
+    private void reportHang(long stuckMs) {
+        try {
+            Throwable h = HangWatch.asThrowable(stuckMs, android.os.Looper.getMainLooper().getThread().getStackTrace());
+            String[] ctx = crashContext(this);
+            long now = System.currentTimeMillis();
+            String summary = CrashLog.withPlaying(CrashLog.summary(h, ctx[0]), ctx[2]);
+            prefs().edit().putString("crash_summary", summary).putString("crash_version", BuildConfig.VERSION_NAME)
+                .putBoolean("hang_new", true).commit();
+            ui.post(() -> view.setCrashSummary(summary));   // runs once the screen thread is free again
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                String text = CrashLog.report(h, now, BuildConfig.VERSION_NAME, ctx[1], ctx[0], ctx[2])
+                    .replaceFirst("EverSignal crash report", "EverSignal hang report");
+                saveOurs(CrashLog.fileName(now).replace("crash", "hang"), text, null, "text/plain");
+            }
+        } catch (Throwable ignored) { }   // never let the watch itself cause trouble
+    }
+
+    static final String REPORT_HOWTO = "To send me the report, tap the gear, then Feedback, and scan the code with your phone. The report is already filled in: add what you were doing and press Submit.";
+
+    /**
+     * On open, off the screen thread: Android's own record of why EverSignal last closed (API 30+). A "not responding"
+     * (ANR) close newer than the last one seen comes with the system's trace: its file goes to Download/EverSignal and
+     * its main-thread lines into the Feedback summary. Otherwise a hang the watch saw last time gets its message.
+     * The first open of a version only marks the time, so records from before it never show up.
+     */
+    private void checkLastExit() {
+        new Thread(() -> {
+            boolean shown = false;
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 30) shown = checkAnr();
+            } catch (Throwable ignored) { }
+            if (!shown && prefs().getBoolean("hang_new", false)) {
+                ui.postDelayed(() -> view.showMessage("EverSignal got stuck last time.",
+                    "Its screen stopped responding for a few seconds. " + REPORT_HOWTO, "A copy is also saved in Download › EverSignal."), 500);
+            }
+            prefs().edit().putBoolean("hang_new", false).apply();
+        }, "last-exit").start();
+    }
+
+    @android.annotation.TargetApi(30)
+    private boolean checkAnr() throws Exception {
+        android.content.SharedPreferences p = prefs();
+        long seen = p.getLong("anr_seen", -1);
+        if (seen < 0) { p.edit().putLong("anr_seen", System.currentTimeMillis()).apply(); return false; }
+        android.app.ActivityManager am = getSystemService(android.app.ActivityManager.class);
+        if (am == null) return false;
+        android.app.ApplicationExitInfo newest = null;
+        for (android.app.ApplicationExitInfo e : am.getHistoricalProcessExitReasons(null, 0, 5)) {
+            if (e.getReason() == android.app.ApplicationExitInfo.REASON_ANR && e.getTimestamp() > seen
+                    && (newest == null || e.getTimestamp() > newest.getTimestamp())) newest = e;
+        }
+        if (newest == null) return false;
+        String trace = null;
+        try (java.io.InputStream in = newest.getTraceInputStream()) {
+            if (in != null) {
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0 && bo.size() < 512 * 1024) bo.write(buf, 0, n);
+                trace = bo.toString("UTF-8");
+            }
+        } catch (Exception ignored) { }   // the trace buffer is shared and may be gone: the record alone still counts
+        // beta.4 (Q5-B): Android's reason + the main thread + the drawing thread, not just the main thread
+        String summary = HangWatch.anrSummary(newest.getDescription(), trace, CrashLog.SUMMARY_MAX);
+        p.edit().putLong("anr_seen", newest.getTimestamp()).putString("crash_summary", summary)
+            .putString("crash_version", BuildConfig.VERSION_NAME).apply();
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            String text = "EverSignal not-responding report (from Android)\nVersion: " + BuildConfig.VERSION_NAME
+                + "\nDescription: " + newest.getDescription() + "\n\n" + (trace == null ? "(no trace kept)" : trace);
+            try { saveOurs(CrashLog.fileName(newest.getTimestamp()).replace("crash", "not responding"), text, null, "text/plain"); }
+            catch (Exception ignored) { }
+        }
+        final String s = summary;
+        ui.postDelayed(() -> {
+            view.setCrashSummary(s);
+            view.showMessage("Android closed EverSignal last time, because it stopped responding.",
+                REPORT_HOWTO, "A copy is also saved in Download › EverSignal.");
+        }, 500);
+        return true;
+    }
+
     private void installCrashLog() {
         if (crashLogInstalled) return;
         crashLogInstalled = true;
@@ -423,32 +644,21 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         Thread.setDefaultUncaughtExceptionHandler((th, ex) -> {
             try {
                 MainActivity a = live;
-                String where = null, device = null;
-                try { if (a != null && a.view != null) where = a.view.crashWhere(); } catch (Throwable ignored) { }
-                try {
-                    Poller.Snapshot s = a == null ? null : a.last;
-                    java.util.Map<String, String> m = s == null ? null : s.modelRaw;
-                    if (m != null) device = Flat.str(m, "disModel") + " / " + Flat.str(m, "model") + ", firmware "
-                        + Flat.str(m, "firmware") + ", Android " + android.os.Build.VERSION.RELEASE;
-                } catch (Throwable ignored) { }
-                String playing = null;
-                try {   // beta.13 (Michael): source, format, bitrate and song, so a crash on one stream type shows it
-                    Poller.Snapshot s = a == null ? null : a.last;
-                    Track t = s == null ? null : s.track;
-                    if (t != null) {
-                        String src = t.ownPlayer ? (t.service == null ? "Local library" : Track.pretty(t.service)) : t.playerLabel;
-                        playing = CrashLog.playing(src, t.container != null ? t.container : t.codec, t.rateHz, t.bits, t.dsd, t.lossy,
-                            s.queueItem != null && Flat.str(s.queueItem, "fileName") != null, t.bitrateBps, t.title, t.artist);
-                    }
-                } catch (Throwable ignored) { }
+                String[] ctx = crashContext(a);
+                String where = ctx[0], device = ctx[1], playing = ctx[2];
                 long now = System.currentTimeMillis();
                 // commit(), not apply(): the process is about to end
                 p.edit().putString("crash_summary", CrashLog.withPlaying(CrashLog.summary(ex, where), playing))
                     .putString("crash_version", BuildConfig.VERSION_NAME).putBoolean("crash_new", true).commit();
                 if (a != null && android.os.Build.VERSION.SDK_INT >= 29) {
                     String text = CrashLog.report(ex, now, BuildConfig.VERSION_NAME, device, where, playing), name = CrashLog.fileName(now);
-                    try { a.saveText(name, text, Environment.DIRECTORY_DOWNLOADS + "/EverSignal"); }
-                    catch (Throwable e1) { try { a.saveText(name, text, Environment.DIRECTORY_DOWNLOADS); } catch (Throwable ignored) { } }
+                    // 1.0.20 (Michael's 12/08 crash report landed in plain Download): same retries as every other
+                    // save, so it goes to Download/EverSignal; only if that fails three times does it fall back, and
+                    // then the report says why, so the next one can be fixed.
+                    try { a.saveOurs(name, text, null, "text/plain"); }
+                    catch (Throwable e1) {
+                        try { a.saveText(name, text + CrashLog.fallbackNote(e1), Environment.DIRECTORY_DOWNLOADS); } catch (Throwable ignored) { }
+                    }
                 }
             } catch (Throwable ignored) {
                 // never let the crash log hide the crash
@@ -598,7 +808,18 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         return p.substring(dot + 1).toUpperCase(java.util.Locale.US);
     }
 
-    private void pushDr() { view.setDr(drFile() != null, drDsd(), drUnsupported(), drTrack, drTrackWhy, drTrackRunning, drAlbum); }
+    /** 1.0.20-beta.3-3 (Michael): the DR file's type ("FLAC"), read on the DR executor; when this track's measure started. */
+    private String drFormat;
+    private long drTrackStartedAt = -1;
+
+    private void pushDr() {
+        view.setDr(drFile() != null, drDsd(), drUnsupported(), drTrack, drTrackWhy, drTrackRunning, drAlbum);
+        File f = drFile();
+        Track t = last == null ? null : last.track;
+        // DSD and ISO files are decoded by EverSignal itself, the slow ones: name the rate the player reports
+        String dsd = f != null && t != null && t.dsd && (DrScan.isDsdFile(f.getName()) || DrScan.isIsoTrack(f)) ? Track.dsdName(t.rateHz) : null;
+        view.setDrDetail(drFormat, dsd, drTrackRunning ? drTrackStartedAt : -1);
+    }
 
     /** Executor side: the reason, only when the cache says this file is unreadable. */
     private static String why(File f) { return f != null && DrScan.knownUnreadable(f) ? DrScan.whyUnreadable(f) : null; }
@@ -612,6 +833,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         drFor = key;
         drTrack = null;
         drTrackWhy = null;
+        drFormat = null;
         if (f == null || !canReadFiles()) { if (drAlbum != null && !drAlbum.running) drAlbum = null; pushDr(); return; }
         boolean sameFolder = DrScan.albumOf(f) != null && DrScan.albumOf(f).getPath().equals(oldFolder);
         if (!(sameFolder && drAlbum != null && drAlbum.running)) drAlbum = null;
@@ -619,11 +841,14 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         restoreDrOnce();   // queued first on the single DR executor, so the cache read below already sees it
         final File ff = f;
         drExec.execute(() -> {
-            DrScan.Item i = DrScan.cached(ff);
+            DrScan.Item own = DrScan.cached(ff);
             DrScan.Album a = DrScan.fromCache(DrScan.albumOf(ff));
+            DrScan.Item i = own != null ? own : DrScan.fromLog(a, ff);   // 1.0.20-beta.5 (F6): a foobar log fills it too
             String w = why(ff);
+            String fmt = DrScan.formatLabel(ff);   // 1.0.20-beta.3-3 (an .m4a is read here, off the screen thread)
             ui.post(() -> {
                 if (!key.equals(drFor)) return;
+                drFormat = fmt;
                 drTrack = i;
                 drTrackWhy = w;
                 if (drAlbum == null || !drAlbum.running) drAlbum = a;
@@ -677,12 +902,14 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         if (f == null || !canReadFiles()) return;
         drCancel = false;
         drTrackRunning = true;
+        drTrackStartedAt = System.currentTimeMillis();   // 1.0.20-beta.3-3: the running clock
         pushDr();
         final String key = f.getPath();
         drExec.execute(() -> {
-            DrScan.Item i = DrScan.measureTrack(f, () -> drCancel, fresh);
+            DrScan.Item measured = DrScan.measureTrack(f, () -> drCancel, fresh);
             backupDr();
             DrScan.Album a = DrScan.fromCache(DrScan.albumOf(f));
+            DrScan.Item i = measured != null ? measured : DrScan.fromLog(a, f);   // F6: e.g. a DST track foobar could read
             String w = i == null ? why(f) : null;
             ui.post(() -> {
                 drTrackRunning = false;
@@ -755,7 +982,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                     o.write(json.getBytes(StandardCharsets.UTF_8));
                 }
             } else {
-                saveText(DrScan.BACKUP_PREFIX + ".json", json, rel, "application/json");
+                saveOurs(DrScan.BACKUP_PREFIX + ".json", json, null, "application/json");   // 1.0.20: three tries, never plain Download
             }
             DrScan.backedUp();
         } catch (Exception ignored) { }   // a backup that fails is retried after the next measure
@@ -775,6 +1002,28 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             if (DrScan.needBackupNow(dir) || imported > 0) backupDr();
             if (imported > 0) ui.post(() -> { drFor = null; followDr(); view.toast(imported + " DR result" + (imported == 1 ? "" : "s") + " taken from saved DR logs", 4000); });
         });
+    }
+
+    /** 1.0.20 (Michael: "anything we write should go to the same place"): EverSignal's own folder in Download. */
+    static final String OUR_DIR = Environment.DIRECTORY_DOWNLOADS + "/EverSignal";
+
+    /**
+     * 1.0.20: the one way EverSignal writes a file: into Download/EverSignal (or sub, a folder inside it). fix11: the
+     * A6's storage can lag behind a folder it just made, so the first save of a session failed with ENOENT while the
+     * next one worked. So: try, wait, try again, and once more. Returns the folder it landed in; throws the first
+     * error if all three failed (the caller decides whether plain Download is an acceptable last resort).
+     */
+    private String saveOurs(String name, String text, String sub, String mime) throws Exception {
+        String rel = sub == null || sub.isEmpty() ? OUR_DIR : OUR_DIR + "/" + sub;
+        Exception first = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                if (attempt > 0) Thread.sleep(600L * attempt);
+                saveText(name, text, rel, mime);
+                return rel;
+            } catch (Exception e) { if (first == null) first = e; }
+        }
+        throw first;
     }
 
     /** fix11: one MediaStore write into Download/<rel>; on any failure the half-made entry is removed. */
@@ -835,17 +1084,20 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                 // fix11: the FIRST save of a session failed with ENOENT on Michael's A6 (twice) while the next one
                 // worked: the A6's storage lags behind a just-made entry. So: try, wait, try again, then fall back
                 // to plain Download, which always exists.
-                String sub = Environment.DIRECTORY_DOWNLOADS + "/EverSignal";
+                // 1.0.20: the shared save (Download/EverSignal, three tries); plain Download only as the last resort
                 Exception last = null;
                 msg = null;
-                for (int attempt = 0; attempt < 3 && msg == null; attempt++) {
-                    String rel = attempt < 2 ? sub : Environment.DIRECTORY_DOWNLOADS;
+                try {
+                    saveOurs(name, text, null, "text/plain");
+                    msg = "Saved: Download › EverSignal › " + name;
+                    where = "Files › Storage › Download › EverSignal";
+                } catch (Exception e) {
+                    last = e;
                     try {
-                        if (attempt > 0) Thread.sleep(600);
-                        saveText(name, text, rel);
-                        msg = "Saved: " + (attempt < 2 ? "Download › EverSignal › " : "Download › ") + name;
-                        where = (attempt < 2 ? "Files › Storage › Download › EverSignal" : "Files › Storage › Download");
-                    } catch (Exception e) { last = e; }
+                        saveText(name, text, Environment.DIRECTORY_DOWNLOADS);
+                        msg = "Saved: Download › " + name;
+                        where = "Files › Storage › Download";
+                    } catch (Exception e2) { last = e2; }
                 }
                 if (msg == null) {
                     String why = last == null || last.getMessage() == null ? "unknown" : last.getMessage();
@@ -891,15 +1143,52 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         view.setLyricsSavable(false);
         boolean local = canReadFiles() && ArtLoader.isLocal(path);
         if (!local && !canFetch) { view.setLyrics(null); return; }
+        lyricsUntimedFile = false;
         artExec.execute(() -> {
-            Lrc l = local ? ArtLoader.lyrics(path) : null;            // the .lrc next to the track wins
-            boolean fetched = false;
-            if (l == null && canFetch) { l = LrcLib.cached(getFilesDir(), artist, title); fetched = l != null; }   // fetched before
+            Lrc l = local ? ArtLoader.lyrics(path) : null;            // the .lrc (or, beta.4 L1, the .txt) next to the track wins
+            boolean fetched = false, fromFile = l != null;
+            // beta.4 (L1): untimed text from the owner's own file can still be swapped for timed lyrics fetched before
+            if ((l == null || !l.synced) && canFetch) {
+                Lrc cached = LrcLib.cached(getFilesDir(), artist, title);
+                if (cached != null && (l == null || cached.synced)) { l = cached; fetched = true; fromFile = false; }
+            }
             final Lrc found = l;
-            final boolean savable = fetched;
-            ui.post(() -> { if (key.equals(lyricsFor)) { view.setLyrics(found); view.setLyricsSavable(savable); } });
+            final boolean savable = fetched, untimedFile = fromFile && !l.synced;
+            ui.post(() -> {
+                if (!key.equals(lyricsFor)) return;
+                lyricsUntimedFile = untimedFile;
+                view.setLyrics(found);
+                view.setLyricsSavable(savable);
+                if (savable) checkLyricsSaved(key);   // C2-A
+            });
         });
     }
+
+    /**
+     * 1.0.20-beta.5 (C2-A, Pierre C. 12/12): is the song's lyrics file already in Download/EverSignal/Lyrics? Then SAVE
+     * LYRICS reads LYRICS SAVED. Same name and folder saveLyrics() would use; checked off the screen thread.
+     */
+    private void checkLyricsSaved(String key) {
+        Poller.Snapshot s = last;
+        Track t = s == null ? null : s.track;
+        if (t == null || t.title == null) return;
+        final String path = s.playingFrom, artist = LrcLib.artistFor(t.artist, path), title = t.title, album = t.album;
+        if (artist == null) return;
+        artExec.execute(() -> {
+            String text = LrcLib.cachedText(getFilesDir(), artist, title);
+            if (text == null) return;
+            String cue = LrcExport.cuePathFor(path);
+            boolean oneFile = LrcExport.oneFileAlbum(path, cue != null && new java.io.File(cue).isFile());
+            Lrc parsed = Lrc.parse(text);
+            boolean timed = parsed != null && parsed.synced;
+            String name = LrcExport.fileName(path, artist, title, oneFile, timed), folder = LrcExport.folder(artist, album);
+            boolean saved = savedAlready(Environment.DIRECTORY_DOWNLOADS + "/EverSignal/Lyrics/" + folder, name);
+            ui.post(() -> { if (key != null && key.equals(lyricsFor)) view.setLyricsSaved(saved); });
+        });
+    }
+
+    /** beta.4 (L1): the lyrics on screen are untimed text from a file beside the song (kept if LRCLIB has nothing better). */
+    private boolean lyricsUntimedFile;
 
     /** 1.0.16-beta.7 (Michael, I4): the "Fetch lyrics" tap. Asks LRCLIB once, keeps the answer in app storage. */
     @Override public void fetchLyrics() {
@@ -924,8 +1213,15 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             final boolean fail = failed;
             ui.post(() -> {
                 if (key == null || !key.equals(lyricsFor)) return;   // the track changed meanwhile
-                if (l != null) { view.setLyrics(l); view.setLyricsSavable(true); view.toast("Lyrics from LRCLIB", 2500); }
-                else view.setLyricsFetch(fail ? ScreenView.FETCH_FAILED : ScreenView.FETCH_NOT_FOUND);
+                // beta.4 (L1, Pierre C.): the owner's own untimed file stays unless LRCLIB has TIMED lyrics
+                if (l != null && lyricsUntimedFile && !l.synced) { view.setLyricsFetch(ScreenView.FETCH_NO_TIMED); return; }
+                if (l != null) {
+                    lyricsUntimedFile = false;
+                    view.setLyrics(l); view.setLyricsSavable(true); view.toast("Lyrics from LRCLIB", 2500);
+                    checkLyricsSaved(key);   // C2-A: saved on an earlier visit?
+                }
+                else view.setLyricsFetch(fail ? ScreenView.FETCH_FAILED
+                    : lyricsUntimedFile ? ScreenView.FETCH_NO_TIMED : ScreenView.FETCH_NOT_FOUND);
             });
         });
     }
@@ -935,6 +1231,31 @@ public class MainActivity extends Activity implements ScreenView.Actions {
      * this track only): the SAVE LYRICS tap copies the fetched lyrics to Download/EverSignal/Lyrics/<Artist - Album>/,
      * named after the song, for the owner to move next to the song. MediaStore, so no write permission; never a music folder.
      */
+    // ---- 1.0.20 (Michael 12/09): the More art card hands the playing album to AddMyCoverArt. The extras are a small
+    // contract between the two apps: the album folder and the playing file (an SACD ISO's album is the .iso inside
+    // the folder). An AddMyCoverArt that doesn't know them yet just opens on its home screen.
+    static final String AMCA = "com.malbers.addmycoverart";
+    static final String AMCA_ALBUM_DIR = AMCA + ".extra.ALBUM_DIR", AMCA_TRACK_PATH = AMCA + ".extra.TRACK_PATH";
+
+    @Override public boolean coverAppInstalled() {
+        try { return getPackageManager().getLaunchIntentForPackage(AMCA) != null; } catch (Exception e) { return false; }
+    }
+
+    @Override public void openCoverApp() {
+        Intent i;
+        try { i = getPackageManager().getLaunchIntentForPackage(AMCA); } catch (Exception e) { i = null; }
+        if (i == null) { view.toast("AddMyCoverArt isn't installed"); return; }
+        String track = last == null ? null : last.playingFrom;
+        // already open in the background? Android would only bring it forward and drop the extras: start it afresh
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        if (ArtLoader.isLocal(track)) {
+            File dir = new File(track).getParentFile();
+            if (dir != null) i.putExtra(AMCA_ALBUM_DIR, dir.getPath());
+            i.putExtra(AMCA_TRACK_PATH, track);
+        }
+        try { startActivity(i); } catch (Exception e) { view.toast("Couldn't open AddMyCoverArt"); }
+    }
+
     @Override public void saveLyrics() {
         Poller.Snapshot s = last;
         Track t = s == null ? null : s.track;
@@ -960,17 +1281,19 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                 already = true;
                 where = "Files › Storage › Download › EverSignal › Lyrics › " + folder;
             } else {
-                // same pattern as the DR log (fix11): try, wait, try again, then fall back to plain Download
-                String sub = Environment.DIRECTORY_DOWNLOADS + "/EverSignal/Lyrics/" + folder;
+                // 1.0.20: the shared save (Download/EverSignal/Lyrics/<folder>, three tries); plain Download last resort
+                // octet-stream: a text/plain type can make Android add ".txt" to the .lrc name
+                String mime = timed ? "application/octet-stream" : "text/plain";
                 Exception lastErr = null;
-                for (int attempt = 0; attempt < 3 && where == null; attempt++) {
-                    String rel = attempt < 2 ? sub : Environment.DIRECTORY_DOWNLOADS;
+                try {
+                    saveOurs(name, text, "Lyrics/" + folder, mime);
+                    where = "Files › Storage › Download › EverSignal › Lyrics › " + folder;
+                } catch (Exception e) {
+                    lastErr = e;
                     try {
-                        if (attempt > 0) Thread.sleep(600);
-                        // octet-stream: a text/plain type can make Android add ".txt" to the .lrc name
-                        saveText(name, text, rel, timed ? "application/octet-stream" : "text/plain");
-                        where = attempt < 2 ? "Files › Storage › Download › EverSignal › Lyrics › " + folder : "Files › Storage › Download";
-                    } catch (Exception e) { lastErr = e; }
+                        saveText(name, text, Environment.DIRECTORY_DOWNLOADS, mime);
+                        where = "Files › Storage › Download";
+                    } catch (Exception e2) { lastErr = e2; }
                 }
                 if (where == null) {
                     String why = lastErr == null || lastErr.getMessage() == null ? "unknown" : lastErr.getMessage();
@@ -984,8 +1307,11 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                 : oneFile ? "Lyrics for this song only. The album is one audio file, so the Eversolo can't use a .lrc next to it. Keep it for your PC or foobar."
                 : songFolder != null ? "To keep it with your music, copy it into your album folder, next to the song: " + songFolder
                 : "Copy it next to the song to keep it with your music.";
-            final String head = already ? "Already saved" : "Lyrics saved";
-            if (w != null) ui.post(() -> view.showMessage(head, "In " + w + ":", name, next));
+            // 1.0.20-beta.5 (C2-A, Pierre C. 12/12): a tap on LYRICS SAVED is only a reminder of where the file is, not
+            // the big message again; the first save keeps the full message (12/07: it shows where it went)
+            final boolean again = already;
+            if (w != null && again) ui.post(() -> { view.setLyricsSaved(true); view.toast("Already saved in " + w, 5000); });
+            else if (w != null) ui.post(() -> { view.setLyricsSaved(true); view.showMessage("Lyrics saved", "In " + w + ":", name, next); });
             else ui.post(() -> view.showMessage(m));
         });
     }
@@ -1138,7 +1464,8 @@ public class MainActivity extends Activity implements ScreenView.Actions {
      */
     @Override public void vu() {
         KeepOnTopService.suspended = true;   // the player's own VU screen is wanted; don't pull back over it
-        view.toast("Opening the DMP-A6 VU meter…");
+        Poller.Snapshot snap = last;   // 1.0.20-beta.2 (Jos V., A10): name the player actually in use
+        view.toast("Opening the " + Track.playerName(snap == null || snap.track == null ? null : snap.track.model) + " VU meter…");
         // 1.0.12: at most two presses, each followed by up to 3 s of waiting for isVuMode (see VuPress: Pierre C.'s
         // player reached VU on press 2 and a third press switched it off again).
         commands.execute(() -> {
@@ -1171,14 +1498,32 @@ public class MainActivity extends Activity implements ScreenView.Actions {
      */
     static final String EQ_PKG = "com.zidoo.streamer", EQ_ACTIVITY = "com.zidoo.eq.activity.EQSettingActivity";
 
+    /**
+     * 1.0.20-beta.2 (Jos V., A10, form 17): "IllegalArgumentException: pointerIndex out of range" at
+     * MotionEvent.nativeGetPointerId, with no EverSignal frame in the stack, so it is thrown inside Android's own touch
+     * dispatch (splitting a multi-finger event between views), not in our handlers. Every touch passes through here
+     * first, so a malformed event is dropped instead of taking the app down. Only that one exception type is caught.
+     */
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        try {
+            return super.dispatchTouchEvent(ev);
+        } catch (IllegalArgumentException e) {
+            if (!TouchGuard.isPointerIndexError(e)) throw e;
+            return true;
+        }
+    }
+
     @Override public void eq() {
         KeepOnTopService.suspended = true;   // the player's EQ screen is wanted; don't pull back over it
+        // 1.0.20-beta.2 (Rich P.): A8 family + A10 on XLR/RCA open the DSP Config tab, where their analog-out processing lives
+        Poller.Snapshot s = last;
+        boolean dsp = s != null && s.track != null && s.track.dspButton();
         try {
-            startActivity(new Intent().setClassName(EQ_PKG, EQ_ACTIVITY).putExtra("isDSP", false)   // default true = DSP Config
+            startActivity(new Intent().setClassName(EQ_PKG, EQ_ACTIVITY).putExtra("isDSP", dsp)   // default true = DSP Config
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Exception e) {
             KeepOnTopService.suspended = false;
-            view.toast("This player's EQ screen can't be opened from here");
+            view.toast("This player's " + (dsp ? "DSP" : "EQ") + " screen can't be opened from here");
         }
     }
 

@@ -59,11 +59,14 @@ final class ArtShow {
         loading.add(i);
         ex.execute(() -> {
             Bitmap b = ArtLoader.decode(items.get(i), maxDim);
+            // 1.0.20-beta.4: a picture still too big to draw is skipped like an unreadable one, never handed to the canvas
+            if (b != null && !ArtLoader.drawable(b.getByteCount())) { b.recycle(); b = null; }
+            final Bitmap got = b;
             synchronized (ArtShow.this) {
                 loading.remove(i);
                 if (closed) return;
-                if (b == null) failed.add(i);
-                else cache.put(i, b);
+                if (got == null) failed.add(i);
+                else cache.put(i, got);
             }
             onLoaded.run();
         });

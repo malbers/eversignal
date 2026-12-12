@@ -199,7 +199,7 @@ https://github.com/user-attachments/assets/f04539bb-cf4d-48de-9194-b0146bf42087
 
 **How squashed is your master?** It needs **File access** on in [Settings](#settings), since EverSignal reads the music file itself.
 
-**Where to find it:** tap **Detail**, swipe to page 2 (**Track & file**), and look for the **Dynamic range** panel. Tap **Measure track** or **Measure album**. EverSignal reads your files right on the Eversolo and shows each track's **DR**, **peak** and **RMS**, plus the album's DR. Measured before? The buttons read **Re-measure track** and **Re-measure album**. New in 1.0.13. It's the same method as foobar2000's DR Meter, and on the same file it gives the same numbers.
+**Where to find it:** tap **Detail** and swipe once: **Dynamic range** has its own page, right after Overview. Tap **Measure track** or **Measure album**. EverSignal reads your files right on the Eversolo and shows each track's **DR**, **peak** and **RMS**, plus the album's DR. Measured before? The buttons read **Re-measure track** and **Re-measure album**. New in 1.0.13. It's the same method as foobar2000's DR Meter, and on the same file it gives the same numbers.
 
 - **DR** is how much the master was compressed: 14 and up is very dynamic, 8 to 13 healthy, 7 or below heavily compressed (the "loudness war").
 - **Peak** is the loudest moment. A master that stops at exactly the same peak on every track (often -1.0 dB) has a limiter on it.
@@ -214,6 +214,8 @@ Measured once, remembered: the next time you play that album, its DR is just the
 **What it measures:** FLAC (MQA too), WAV, MP3, AAC, OGG and Opus, plus (from 1.0.19) **DSD** (DSF and DFF), **SACD ISO**, **Apple Lossless (ALAC)** and **AIFF**. The Eversolo can't decode DSD, ALAC or AIFF for apps, so EverSignal decodes them itself, and the results match foobar track for track. An SACD ISO is measured as its own album, from its stereo area.
 
 **What it can't measure (yet):** DST-compressed SACD ISOs and Dolby (E-AC-3) tracks.
+
+**Already measured in foobar?** Keep foobar's DR log (`foo_dr.txt`, or any `foo_dr…txt`) in the album folder, and EverSignal shows those results for the tracks it hasn't measured, marked **foobar log**, with a **Source** line saying where they came from. Handy for a DST-compressed SACD, which EverSignal can't read yet. Your own measurement always wins: tap **Re-measure** to measure on the player instead. From 1.0.20. Thanks to Pierre C.
 
 | One album, from DR6 to DR13: every track stops at -1.0 dB | An SACD ISO, measured as its own album |
 |---|---|
@@ -425,6 +427,51 @@ Betas are real releases, signed with the same key, but newer and less tested. If
 Want to see what your Eversolo is really doing, or help test a beta on a model I don't own? The [test sounds](test-sounds/) are the tone files I built while developing EverSignal: a quick meter check, a full meter calibration, peak vs average, and a spectrum ladder. Each set comes with a README on what it tests and what to look for. All generated tones, no commercial music.
 
 ## What's new
+
+**1.0.20** (12 December 2026)
+- **Big release!** Thank you to Pierre C., Jos V., Rich P. and Václav H. Most of what's below came from your feedback, so keep it coming!
+- **Signal path**
+  - **DSD sent as PCM over HDMI? Now you see why!** When your HDMI amp or TV is off, in standby, or can't take DSD, the Eversolo sends PCM, and the OUTPUT box now says "HDMI: no DSD". Tap the badge for the full story. Thanks to Pierre C.
+- **Lyrics**
+  - **Lyrics with the album!** The lyrics view now shows the cover, title, artist and time at the top right, with the cover softly blurred behind the words. Thanks to Pierre C. for the design.
+  - **Your own lyrics files!** A .txt with the same name as the song, next to it, now shows as lyrics. It isn't timed, so tap Look for timed lyrics to get a timed version from LRCLIB when there is one. Thanks to Pierre C.
+  - **A seek bar you can read!** Ticks mark every minute, and the times sit at both ends. Ticks the song has passed turn dark, so they never disappear. Thanks to Pierre C.
+  - **A seek bar even without lyrics!** A song with no lyrics now has the same seek bar as one with lyrics. Thanks to Pierre C.
+  - **Clearer lyrics lookups!** When LRCLIB has nothing, the line under the cover says so for a few seconds, then just "No lyrics". Only real buttons have a box now. Thanks to Pierre C.
+  - **SAVE LYRICS remembers!** Once a song's lyrics are saved, the button says LYRICS SAVED, and a tap just reminds you where the file is. Thanks to Pierre C.
+- **Full-screen mode**
+  - **Zoom in further on wide booklet pages!** A long fold-out page now pinches in as far as a cover does, so the small print gets big enough to read.
+  - **Huge pictures no longer close EverSignal!** A very large cover or booklet scan now opens like any other.
+  - **A tap no longer closes full screen!** Tap the picture to bring the controls back. To leave, tap ✕ at the top left, or Back on the Eversolo. Thanks to Pierre C.
+  - **Nothing in the way of your art!** Left alone, the buttons now disappear completely. One tap brings them back.
+  - **One ZOOM button!** FIT is gone. The button at the top right zooms in 2x on the centre, and tapped again shows the whole picture. Pinch and double-tap still work. While you're zoomed in, the slideshow waits, and Back takes you out of the zoom before it leaves full screen. This one's for you, Václav H. No more squinting at the liner notes.
+  - **Easier to tap from a phone!** The ✕ and ZOOM buttons are a bit bigger, and can be tapped well around them. ZOOM also moved away from the Eversolo's spinning disc. Handy when you control the Eversolo from its app's Screen page. Thanks to Pierre C.
+  - **COVER is now ART.** With lyrics up, the button that takes you back to the pictures says ART, since it shows booklet pages too.
+  - **Skip through a track in cover view!** A thick seek bar, with a tick every minute, sits above the stats line. Tap where you want to go.
+  - **Only a cover? Swipe for more!** On an album with just its cover, or no art at all, EverSignal points you to AddMyCoverArt, my free app that finds the back cover, booklet and disc. Already have it? One tap opens it.
+  - **No lyrics? You get the cover.** A track without lyrics now shows its cover, big, with a small note instead of an empty screen.
+  - Looking for more art? If you have AddMyCoverArt, swipe past an album's last picture for a quick way to open it. The slideshow never stops there.
+- **Player buttons**
+  - **DSP on the A8 and A10!** On their XLR/RCA outputs, the EQ button now says DSP and opens the player's DSP page, where the processing for those outputs lives. Thanks to Rich P.
+  - **The VU button now names your own player, instead of always saying DMP-A6.** Thanks to Jos V.
+  - **A rare crash when touching the screen with more than one finger is caught.** Thanks to Jos V.
+- **Dynamic range**
+  - **Already measured in foobar? EverSignal reads it!** Keep foobar's DR log (foo_dr*.txt) in the album folder, and EverSignal shows those numbers for the tracks it hasn't measured, marked "foobar log". Thanks to Pierre C.
+  - **Dynamic range has its own page!** Tap Detail and swipe once: it now sits right after Overview, and Overview tells you it's there. Everything else moves along one page.
+  - **See the format next to the DR!** FLAC, WAV, ALAC, DSF and more, for the track and the album. While it measures, you see what it's reading and for how long.
+  - **SACD ISO track names from the disc itself!** The dynamic range list now names every track of an ISO, not only the one that's playing.
+  - DST-compressed SACD tracks now say "DST not supported" instead of "can't read".
+  - Saved files all go to one place: Download/EverSignal.
+  - No file access? The dynamic range page now has an Open Settings button to allow it.
+- **Level meter**
+  - **A steadier meter!** When one reading from the player arrives late or empty, the bars now hold instead of dipping for a moment. Thanks to Rich P.
+- **Reliability**
+  - **New pictures show up right away!** Pictures you add with AddMyCoverArt now count on Simple as soon as you come back. Thanks to Pierre C.
+  - If EverSignal ever gets stuck, it now notes where, and offers that through Feedback next time, just like a crash report. Thanks to Jos V.
+  - When Android closes EverSignal for not responding, the report now says why, and what the screen was busy drawing. Thanks to Jos V.
+- **Housekeeping**
+  - **Read the notes on your phone!** What's New has a Read on phone button that shows a QR code to the full release notes, handy for reading or translating them. Thanks to Pierre C.
+  - **Old installers tidied up!** After an update, EverSignal offers to remove the old installers its own Download button saved. It lists every file first, and nothing goes without your tap. Installers you copied in yourself are only pointed out, in Files › Download. Thanks to Pierre C.
 
 **1.0.19** (9 December 2026)
 - **Big release!** Thank you to Pierre C., Václav H., Rich P., Justin P. and Ola L. Most of what's below came from your feedback, so keep it coming!

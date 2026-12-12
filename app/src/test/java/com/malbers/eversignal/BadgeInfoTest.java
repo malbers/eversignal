@@ -81,10 +81,11 @@ public class BadgeInfoTest {
         assertTrue(s.contains("•  Fix: turn EQ off"));
     }
 
-    @Test public void everyPanelEndsWithClose() {
+    // 1.0.20-beta.3-2 (B2): ScreenView.showInfo adds "Tap anywhere to close." once; BadgeInfo used to add it too
+    @Test public void closeLineIsLeftToTheView() {
         Track t = pcm(44100, 44100, false, true);
         List<String> l = BadgeInfo.lines(t);
-        assertEquals("Tap anywhere to close.", l.get(l.size() - 1));
+        assertEquals("the player's output (the DAC or amp it feeds).", l.get(l.size() - 1));
     }
 
     private static Track dsd(String outCodec, boolean eq) {

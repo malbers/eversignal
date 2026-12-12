@@ -39,9 +39,13 @@ public final class Flat {
     }
 
     /** First number in the value ("1,44 Mbps" -> 1.44, "192000" -> 192000); null if none or zero-ish when asked. */
+    // 1.0.20-beta.5 (P1, found in Jos V.'s A10 not-responding dumps 12/12): compiled ONCE. It was compiled on every
+    // call, several times per poll, which only made garbage for the collector.
+    private static final java.util.regex.Pattern NUM = java.util.regex.Pattern.compile("-?\\d+(?:[.,]\\d+)?");
+
     static Double num(String v) {
         if (v == null) return null;
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("-?\\d+(?:[.,]\\d+)?").matcher(v);
+        java.util.regex.Matcher m = NUM.matcher(v);
         if (!m.find()) return null;
         try { return Double.parseDouble(m.group().replace(',', '.')); } catch (NumberFormatException e) { return null; }
     }
