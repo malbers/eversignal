@@ -230,10 +230,31 @@ public final class ScreenView extends View {
     /** beta.4 (L1): LRCLIB had only untimed lyrics, so the owner's own untimed file stays on screen. */
     static final int FETCH_NO_TIMED = 5;
     private int lyricsFetch;
-    public void setLyricsFetch(int state) { lyricsFetch = state; invalidate(); }
+    public void setLyricsFetch(int state) {
+        lyricsFetch = state;
+        // 1.0.20-beta.5 (C1-A + E2, Pierre C. 12/12 "Beta 4"; Michael: a result is a notification, not a box): a lookup
+        // that ends in "not found" / "no timed" says so IN the row for FETCH_RESULT_MS, then the row is just the note
+        if (isFetchResult(state)) { fetchResultAt = System.currentTimeMillis(); postInvalidateDelayed(FETCH_RESULT_MS + 50); }
+        invalidate();
+    }
+    static final long FETCH_RESULT_MS = 5000;
+    private long fetchResultAt;
+    static boolean isFetchResult(int state) { return state == FETCH_NOT_FOUND || state == FETCH_NO_TIMED; }
+    /** C1-A + E2: the one-line result shown in the row, or null when it isn't a result state. */
+    static String fetchResultText(int state) {
+        return state == FETCH_NOT_FOUND ? "Lyrics not found on LRCLIB" : state == FETCH_NO_TIMED ? "No timed lyrics on LRCLIB" : null;
+    }
+    /** C1-A + E2: is the result line still up (else the row shows only its note)? */
+    static boolean fetchResultShowing(int state, long resultAt, long now) {
+        return isFetchResult(state) && now - resultAt < FETCH_RESULT_MS;
+    }
     /** 1.0.18-beta.2: the shown lyrics were fetched (not an .lrc next to the song), so SAVE LYRICS is offered. */
     private boolean lyricsSavable;
-    public void setLyricsSavable(boolean on) { lyricsSavable = on; invalidate(); }
+    public void setLyricsSavable(boolean on) { lyricsSavable = on; if (!on) lyricsSaved = false; invalidate(); }
+    /** 1.0.20-beta.5 (C2-A, Pierre C. 12/12): these lyrics are already in Download/EverSignal/Lyrics, so the button says so. */
+    private boolean lyricsSaved;
+    public void setLyricsSaved(boolean on) { lyricsSaved = on; invalidate(); }
+    static String saveLyricsLabel(boolean saved) { return saved ? "LYRICS SAVED" : "SAVE LYRICS"; }
 
     /** 1.0.12: pictures the playing album has (0 = unknown); more than one puts a "+N" hint on the Simple cover. */
     private int artCount;
@@ -2290,7 +2311,8 @@ public final class ScreenView extends View {
             List<String> shortN = rows.shortNames;
             for (int k = 0; k < rows.items.size(); k++) {
                 DrScan.Item i = rows.items.get(k);
-                d.text.add(shortN.get(k) + "\t" + String.format(Locale.US, "DR%d · %.1f / %.1f dB", i.rounded(), i.peakDb, i.rmsDb));
+                d.text.add(shortN.get(k) + "\t" + String.format(Locale.US, "DR%d · %.1f / %.1f dB", i.rounded(), i.peakDb, i.rmsDb)
+                    + (i.foobar ? " · foobar" : ""));   // 1.0.20-beta.5 (F6)
             }
             // 1.0.14 (Pierre C.): files that couldn't be read are listed too, instead of silently missing
             // 1.0.20: a DST file's row says "DST not supported" (Václav H.), a real failure still says "can't read"
@@ -2351,7 +2373,9 @@ public final class ScreenView extends View {
             if (what == null && clk == null) return "measuring…";
             return "measuring " + (what == null ? clk : clk == null ? what : what + " · " + clk) + "…";
         }
-        if (t != null) return (fmt != null ? fmt + " · " : "") + String.format(Locale.US, "DR%d   peak %.1f dB · rms %.1f dB", t.rounded(), t.peakDb, t.rmsDb);
+        // 1.0.20-beta.5 (F6): a result read from a foobar log says so, never passed off as EverSignal's own
+        if (t != null) return (fmt != null ? fmt + " · " : "") + String.format(Locale.US, "DR%d   peak %.1f dB · rms %.1f dB", t.rounded(), t.peakDb, t.rmsDb)
+            + (t.foobar ? " · foobar log" : "");
         if (why != null) return "can't measure: " + why;
         if (a != null && a.running) return "waiting, album at " + Math.min(a.done + 1, a.total) + " of " + a.total + "…";
         return "not measured";
@@ -2364,7 +2388,8 @@ public final class ScreenView extends View {
             + (a.formats != null ? " · " + a.formats : "") + (a.startedAt > 0 ? " · " + clock(now - a.startedAt) : "") + "…";
         Integer v = a.value();
         if (v != null) return (a.formats != null ? a.formats + " · " : "") + "DR" + v + "   (" + DrScan.trackCount(a.items.size())
-            + (a.failed > 0 ? ", " + a.failed + " unreadable" : "") + ")";
+            + (a.failed > 0 ? ", " + a.failed + " unreadable" : "")
+            + (a.fromFoobar <= 0 ? "" : a.fromFoobar >= a.items.size() ? " · foobar log" : ", " + a.fromFoobar + " from foobar log") + ")";
         // fix14 (Pierre C.'s screenshot: "4 of 4 tracks measured" with nothing below, all four were Dolby)
         if (a.items.isEmpty() && a.failed > 0 && a.done >= a.total)
             return "can't measure: " + (a.failWhy != null ? a.failWhy : "no track could be decoded")
@@ -2829,7 +2854,9 @@ public final class ScreenView extends View {
                     // 1.0.20 (A4, Pierre C. 12/08 "empty screen" + Michael's Q-B): no lyrics, so the cover fills the
                     // view, as big as fits, with a small "No lyrics" note (and the LRCLIB pill) under it.
                     // 1.0.20-beta.2 (design 2c, frame C): under the header, at most 296, so it never runs into it
-                    float nb = bottom - 52, aw = r - l, ah = Math.min(296, nb - lyrTop);
+                    // 1.0.20-beta.5 (D1, Pierre C. 12/12 "double punition"): the same seek bar as timed/untimed lyrics,
+                    // so the cover + note move up 24 to clear it
+                    float nb = bottom - 76, aw = r - l, ah = Math.min(296, nb - lyrTop);
                     float sc = Math.min(aw / b.getWidth(), ah / b.getHeight());
                     float w = b.getWidth() * sc, h = b.getHeight() * sc, x = l + (aw - w) / 2, y = lyrTop + (nb - lyrTop - h) / 2;
                     if (frame) {
@@ -2839,10 +2866,12 @@ public final class ScreenView extends View {
                     p.reset(); p.setAntiAlias(true); p.setFilterBitmap(true);
                     c.drawBitmap(b, null, new RectF(X(x), Y(y), X(x + w), Y(y + h)), p);
                     drawNoLyricsRow(c, nb + 10);
+                    drawLyricsBar(c, sn, bottom - 12, now);   // D1
                 } else {
                     float mid = (top + bottom) / 2;
                     drawCentered(c, "No lyrics", 0, mid - 44, vw, 40, 28, hanken500, 0x99FFFFFF);
                     drawFetchLyrics(c, mid + 12);
+                    drawLyricsBar(c, sn, bottom - 12, now);   // D1
                 }
             }
         }
@@ -2953,6 +2982,13 @@ public final class ScreenView extends View {
      */
     private void drawFetchLyrics(Canvas c, float y) {
         if (lyricsFetch == FETCH_NONE) return;
+        // 1.0.20-beta.5 (C1-A + E2): the result is a plain line for 5 s, then gone ("No lyrics" above stays); no box
+        if (isFetchResult(lyricsFetch)) {
+            if (fetchResultShowing(lyricsFetch, fetchResultAt, System.currentTimeMillis()))
+                drawCentered(c, fetchResultText(lyricsFetch), 0, y, vw, 40, 16, hanken500, 0x99FFFFFF);
+            return;
+        }
+        if (lyricsFetch == FETCH_BUSY) { drawCentered(c, "Looking up lyrics…", 0, y, vw, 40, 16, hanken500, 0x99FFFFFF); return; }
         String label = lyricsFetch == FETCH_BUSY ? "Looking up lyrics…"
             : lyricsFetch == FETCH_NOT_FOUND ? "Not found on LRCLIB"
             : lyricsFetch == FETCH_FAILED ? "Couldn't reach LRCLIB, tap to retry" : "Fetch lyrics";
@@ -2996,7 +3032,7 @@ public final class ScreenView extends View {
             // 1.0.18-beta.5 (Michael 2026-12-03: "always show the Save lyrics, it's odd to disappear and clunky"): it stays
             // up next to COVER whenever the shown lyrics can be saved; one tap saves. (beta.2-4 faded it like the seek bar.)
             if (lyricsShown && lyrics != null && lyricsSavable) {
-                String sv = "SAVE LYRICS";
+                String sv = saveLyricsLabel(lyricsSaved);
                 float sx = bx + bw + 10, sw = measure(sv, 14, hanken600) + 28;
                 roundRect(c, sx, 18, sw, 40, 20, 0xA6000000); strokeRect(c, sx, 18, sw, 40, 20, 0x59FFFFFF, 1);
                 drawCentered(c, sv, sx, 18, sw, 40, 15, hanken600, LIGHT);
@@ -3185,8 +3221,22 @@ public final class ScreenView extends View {
 
     /** beta.4 (L1): the same row under untimed text from a file beside the song: a short note and the LRCLIB pill. */
     private void drawNoteRow(Canvas c, String note, String label, float y) {
+        // 1.0.20-beta.5 (C1-A + E2): a lookup result is one plain line in the row for 5 s, then just the note; a state
+        // that can't be tapped never wears a pill (only real buttons get a box)
+        if (isFetchResult(lyricsFetch)) {
+            boolean showing = fetchResultShowing(lyricsFetch, fetchResultAt, System.currentTimeMillis());
+            drawCentered(c, showing ? fetchResultText(lyricsFetch) : note, 0, y, vw, 36, 16, hanken500, 0x99FFFFFF);
+            return;
+        }
         float nw = measure(note, 16, hanken500) + 4;
         boolean tappable = lyricsFetch == FETCH_READY || lyricsFetch == FETCH_FAILED;
+        if (label != null && !tappable) {   // "Looking up lyrics…": plain text beside the note, no box
+            float lw = measure(label, 15, hanken500);
+            float lx = (vw - nw - 16 - lw) / 2;
+            drawCentered(c, note, lx, y, nw, 36, 16, hanken500, 0x99FFFFFF);
+            drawCentered(c, label, lx + nw + 16, y, lw, 36, 15, hanken500, 0x99FFFFFF);
+            return;
+        }
         float pw = label == null ? 0 : measure(label, 15, hanken600) + 32;
         float x0 = (vw - nw - (pw > 0 ? 16 + pw : 0)) / 2;
         drawCentered(c, note, x0, y, nw, 36, 16, hanken500, 0x99FFFFFF);

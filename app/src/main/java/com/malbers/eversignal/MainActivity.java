@@ -418,6 +418,9 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         }
         if (stayOn() && Settings.canDrawOverlays(this)) startForegroundService(new Intent(this, KeepOnTopService.class));
         view.setStayOn(stayOn());
+        // 1.0.20-beta.5 (D2, Pierre C. 12/12): pictures may have been added while away (AddMyCoverArt), so count again
+        countedFolder = null;
+        countArt();
         resumed = true;
         meterActive();
     }
@@ -1154,7 +1157,31 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                 lyricsUntimedFile = untimedFile;
                 view.setLyrics(found);
                 view.setLyricsSavable(savable);
+                if (savable) checkLyricsSaved(key);   // C2-A
             });
+        });
+    }
+
+    /**
+     * 1.0.20-beta.5 (C2-A, Pierre C. 12/12): is the song's lyrics file already in Download/EverSignal/Lyrics? Then SAVE
+     * LYRICS reads LYRICS SAVED. Same name and folder saveLyrics() would use; checked off the screen thread.
+     */
+    private void checkLyricsSaved(String key) {
+        Poller.Snapshot s = last;
+        Track t = s == null ? null : s.track;
+        if (t == null || t.title == null) return;
+        final String path = s.playingFrom, artist = LrcLib.artistFor(t.artist, path), title = t.title, album = t.album;
+        if (artist == null) return;
+        artExec.execute(() -> {
+            String text = LrcLib.cachedText(getFilesDir(), artist, title);
+            if (text == null) return;
+            String cue = LrcExport.cuePathFor(path);
+            boolean oneFile = LrcExport.oneFileAlbum(path, cue != null && new java.io.File(cue).isFile());
+            Lrc parsed = Lrc.parse(text);
+            boolean timed = parsed != null && parsed.synced;
+            String name = LrcExport.fileName(path, artist, title, oneFile, timed), folder = LrcExport.folder(artist, album);
+            boolean saved = savedAlready(Environment.DIRECTORY_DOWNLOADS + "/EverSignal/Lyrics/" + folder, name);
+            ui.post(() -> { if (key != null && key.equals(lyricsFor)) view.setLyricsSaved(saved); });
         });
     }
 
@@ -1189,6 +1216,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                 if (l != null) {
                     lyricsUntimedFile = false;
                     view.setLyrics(l); view.setLyricsSavable(true); view.toast("Lyrics from LRCLIB", 2500);
+                    checkLyricsSaved(key);   // C2-A: saved on an earlier visit?
                 }
                 else view.setLyricsFetch(fail ? ScreenView.FETCH_FAILED
                     : lyricsUntimedFile ? ScreenView.FETCH_NO_TIMED : ScreenView.FETCH_NOT_FOUND);
@@ -1277,8 +1305,11 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                 : oneFile ? "Lyrics for this song only. The album is one audio file, so the Eversolo can't use a .lrc next to it. Keep it for your PC or foobar."
                 : songFolder != null ? "To keep it with your music, copy it into your album folder, next to the song: " + songFolder
                 : "Copy it next to the song to keep it with your music.";
-            final String head = already ? "Already saved" : "Lyrics saved";
-            if (w != null) ui.post(() -> view.showMessage(head, "In " + w + ":", name, next));
+            // 1.0.20-beta.5 (C2-A, Pierre C. 12/12): a tap on LYRICS SAVED is only a reminder of where the file is, not
+            // the big message again; the first save keeps the full message (12/07: it shows where it went)
+            final boolean again = already;
+            if (w != null && again) ui.post(() -> { view.setLyricsSaved(true); view.toast("Already saved in " + w, 5000); });
+            else if (w != null) ui.post(() -> { view.setLyricsSaved(true); view.showMessage("Lyrics saved", "In " + w + ":", name, next); });
             else ui.post(() -> view.showMessage(m));
         });
     }

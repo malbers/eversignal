@@ -39,7 +39,12 @@ final class DrScan {
 
     static final class Item {
         final String name; final double dr, peakDb, rmsDb;
-        Item(String name, double dr, double peakDb, double rmsDb) { this.name = name; this.dr = dr; this.peakDb = peakDb; this.rmsDb = rmsDb; }
+        /** 1.0.20-beta.5 (F6): read from a foobar DR Meter log in the album folder, not measured by EverSignal. */
+        final boolean foobar;
+        Item(String name, double dr, double peakDb, double rmsDb) { this(name, dr, peakDb, rmsDb, false); }
+        Item(String name, double dr, double peakDb, double rmsDb, boolean foobar) {
+            this.name = name; this.dr = dr; this.peakDb = peakDb; this.rmsDb = rmsDb; this.foobar = foobar;
+        }
         int rounded() { return (int) Math.round(dr); }
     }
 
@@ -47,6 +52,7 @@ final class DrScan {
     static final class Album {
         final String folder;
         int total, done, failed;
+        int fromFoobar;   // 1.0.20-beta.5 (F6): how many of items came from a foobar log
         boolean running;
         // 1.0.19 (Michael's crash, Blood, Sweat & Tears, track 7): the measuring thread adds to these while the screen
         // draws them, so they are copy-on-write (safe to read while one is added) and the screen draws from rows().
@@ -458,9 +464,26 @@ final class DrScan {
         File[] fs = tracks(dir);
         a.total = fs.length;
         a.formats = formatsOf(fs);   // 1.0.20-beta.3-3
-        for (File f : fs) {
+        // 1.0.20-beta.5 (F6): a foobar DR Meter log in the album folder fills the tracks EverSignal hasn't measured
+        // (our own result always wins; "Re-measure" still measures). An SACD ISO's log sits beside the ISO.
+        FoobarLog.Row[] foo = null;
+        boolean anyMissing = false;
+        for (File f : fs) if (cached(f) == null) { anyMissing = true; break; }
+        if (anyMissing && fs.length > 0) {
+            boolean iso = dir.isFile();
+            List<String> names = new ArrayList<>();
+            for (File f : fs) names.add(nameOf(f));
+            foo = FoobarLog.find(iso ? dir.getParentFile() : dir, names, iso);
+        }
+        for (int k = 0; k < fs.length; k++) {
+            File f = fs[k];
             Item i = cached(f);
             if (i != null) { a.items.add(i); a.done++; }
+            else if (foo != null) {
+                FoobarLog.Row r = foo[k];
+                a.items.add(new Item(nameOf(f), r.dr, r.peakDb, r.rmsDb, true));
+                a.fromFoobar++; a.done++;
+            }
             else if (knownUnreadable(f)) { a.addFailed(f); a.done++; }
         }
         return a;
