@@ -19,6 +19,8 @@ public final class ReleaseNotes {
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
         {"1.0.21", "2026-12-12",
+            "Jump to any song! UP NEXT is now a button above the cover. Tap it for the whole queue, with the playing track marked, then tap any track to play it. Works for albums and SACD ISOs, so no more leaving EverSignal to pick a song.",
+            "No more clearing PEAK by accident! UP NEXT moved away from the meter, and the right side has more room to breathe.",
             "Numbers on the Level page! Switch the spectrum to NUMBERS for each channel's level now, max and min in dBFS, next to the file's own DR. Thanks to Rich P."},
         {"1.0.20", "2026-12-12",
             "Big release! Thank you to Pierre C., Jos V., Rich P. and Václav H. Most of what's below came from your feedback, so keep it coming!",
