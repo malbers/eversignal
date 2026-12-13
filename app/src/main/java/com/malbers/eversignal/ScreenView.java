@@ -660,7 +660,8 @@ public final class ScreenView extends View {
 
     private static final int NEUTRAL_SUB = 0x9EF4F1EC;   // LIGHT at 62%
     /** 1.0.21 (QU1): Up Next pill above the cover, cover shrunk to fit above the meter (which starts at y 330). */
-    static final float UP_PILL_Y = 64.5f, UP_PILL_H = 42, UP_COVER_Y = 112, UP_COVER = 210;
+    static final float SIMPLE_METER_DY = 12;
+    static final float UP_PILL_Y = 64.5f, UP_PILL_H = 42, UP_COVER_Y = 118, UP_COVER = 210;
 
     /** 1.0.21 (QU1): "UP NEXT  <title>  ☰", one pill the width of the column; tap = the queue list. */
     private void drawUpNextPill(Canvas c, String next, float x, float y, float w) {
@@ -847,19 +848,20 @@ public final class ScreenView extends View {
     /** 1.0.17: Simple's meter under the cover (handoff Meter v1 §1): L/R bars, PEAK, one HOT lamp. Tap = Level page. */
     private void drawMeterSimple(Canvas c, float RX, float RW) {
         MeterState m = meter;
+        final float MY = SIMPLE_METER_DY;   // Q-B1 (Michael 12/12: "give it more breathing room"): meter 12 lower
         final int n = 30;
-        text(c, "L", RX, 344, 13, mono500, 0x99F4F1EC, 16);
-        text(c, "R", RX, 360, 13, mono500, 0x99F4F1EC, 16);
+        text(c, "L", RX, 344 + MY, 13, mono500, 0x99F4F1EC, 16);
+        text(c, "R", RX, 360 + MY, 13, mono500, 0x99F4F1EC, 16);
         if (m.frame(System.currentTimeMillis())) meterFrame();   // 1.0.19-beta.2 (S1): smooth fall; beta.10: at most 30 a second
-        drawLed(c, RX + 18, 334, RW - 18, 12, n, 2, m.scale().barLit(m.shownBarL(), n), holdSeg(m.scale(), m.holdL(), m.shownBarL(), n));
-        drawLed(c, RX + 18, 350, RW - 18, 12, n, 2, m.scale().barLit(m.shownBarR(), n), holdSeg(m.scale(), m.holdR(), m.shownBarR(), n));
-        labelV4(c, "PEAK", RX, 382, 0.1f);
+        drawLed(c, RX + 18, 334 + MY, RW - 18, 12, n, 2, m.scale().barLit(m.shownBarL(), n), holdSeg(m.scale(), m.holdL(), m.shownBarL(), n));
+        drawLed(c, RX + 18, 350 + MY, RW - 18, 12, n, 2, m.scale().barLit(m.shownBarR(), n), holdSeg(m.scale(), m.holdR(), m.shownBarR(), n));
+        labelV4(c, "PEAK", RX, 382 + MY, 0.1f);
         float lw = measure("PEAK", 13, hanken600) + 14;
-        text(c, m.peak() == 0 ? "—" : m.scale().peakText(m.peak()), RX + lw, 382, 15, mono500, LIGHT, RW - lw - 52);
-        drawHotLamp(c, RX + RW - 44, 368, 44, 18, 13, m.hot());
-        hit(RX, 330, RW, 58, actions::openLevel);
+        text(c, m.peak() == 0 ? "—" : m.scale().peakText(m.peak()), RX + lw, 382 + MY, 15, mono500, LIGHT, RW - lw - 52);
+        drawHotLamp(c, RX + RW - 44, 368 + MY, 44, 18, 13, m.hot());
+        hit(RX, 330 + MY, RW, 58, actions::openLevel);
         // 1.0.19-beta.2 (Michael): tapping the HOT pill clears PEAK + HOT COUNT; the rest of the meter still opens Level
-        hit(RX + RW - 44, 368, 44, 18, () -> { m.clearPeak(); invalidate(); });
+        hit(RX + RW - 44, 368 + MY, 44, 18, () -> { m.clearPeak(); invalidate(); });
     }
 
     private static final double[] SCALE_MARKS = {-20, -15, -10, -6, -3, -1};
