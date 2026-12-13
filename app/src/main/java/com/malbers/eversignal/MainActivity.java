@@ -1473,7 +1473,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                         if (q == null) continue;
                         String title = q.optString("title", "");
                         if (title.isEmpty()) title = q.optString("fileName", "Track " + (i + 1));
-                        rows.add(new String[]{q.optString("id", ""), title, queueFormat(q)});
+                        rows.add(new String[]{q.optString("id", ""), title, queueFormat(q), q.optString("type", "")});
                     }
                 }
                 final int act = active;
@@ -1500,12 +1500,14 @@ public class MainActivity extends Activity implements ScreenView.Actions {
      * 1.0.21 (QU1): play one queue item. The player's own web control (port 9599) does this with
      * /api/device/playback/queue/play?musicId= (musicId = the queue item's id on 9529, checked 2026-12-12).
      */
-    @Override public void playQueueItem(String musicId) {
+    @Override public void playQueueItem(String musicId, String musicType) {
         commands.execute(() -> {
             String err = null;
             try {
                 String body = new String(Api.bytes(api.webUrl("api/device/playback/queue/play?musicId="
-                    + java.net.URLEncoder.encode(musicId, "UTF-8")), 4000), "UTF-8");
+                    + java.net.URLEncoder.encode(musicId, "UTF-8")
+                    // Q-A3 (measured 12/12 on the Gen 2): without musicType the player answers ok and plays nothing
+                    + (musicType == null || musicType.isEmpty() ? "" : "&musicType=" + java.net.URLEncoder.encode(musicType, "UTF-8"))), 4000), "UTF-8");
                 if (!body.contains("\"ok\":true")) err = body.length() > 120 ? body.substring(0, 120) : body;
             } catch (Exception e) { err = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()); }
             final String why = err;

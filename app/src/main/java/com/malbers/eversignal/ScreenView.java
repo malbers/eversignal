@@ -64,7 +64,7 @@ public final class ScreenView extends View {
         /** 1.0.21 (QU1, Michael): tap Up Next on Simple, the play queue as a list. */
         void openQueue();
         /** 1.0.21 (QU1): a row of the queue list, play that track (the web control's queue/play call). */
-        void playQueueItem(String musicId);
+        void playQueueItem(String musicId, String musicType);
         /** 1.0.17: tap the Simple level meter, Detail's Level page. */
         void openLevel();
         /** 1.0.12.12: Dynamic Range (Pierre C.), Detail › Dynamic range (1.0.20; was Track & file): measure the playing track / its whole album folder. */
@@ -660,17 +660,19 @@ public final class ScreenView extends View {
 
     private static final int NEUTRAL_SUB = 0x9EF4F1EC;   // LIGHT at 62%
     /** 1.0.21 (QU1): Up Next pill above the cover, cover shrunk to fit above the meter (which starts at y 330). */
-    static final float UP_PILL_Y = 62, UP_PILL_H = 42, UP_COVER_Y = 112, UP_COVER = 210;
+    static final float UP_PILL_Y = 64.5f, UP_PILL_H = 42, UP_COVER_Y = 112, UP_COVER = 210;
 
     /** 1.0.21 (QU1): "UP NEXT  <title>  ☰", one pill the width of the column; tap = the queue list. */
     private void drawUpNextPill(Canvas c, String next, float x, float y, float w) {
         roundRect(c, x, y, w, UP_PILL_H, UP_PILL_H / 2, 0x1FF4F1EC);
         strokeRect(c, x + 0.5f, y + 0.5f, w - 1, UP_PILL_H - 1, UP_PILL_H / 2, 0x33F4F1EC, 1);
         float lx = x + 16;
-        labelV4(c, "UP NEXT", lx, y + 26, 0.12f);
-        float lw = measure("UP NEXT", 13, hanken600) + 12;
+        // Q-A1 (Michael 12/12): pill centred on the big song title; label + title share one baseline
+        labelV4(c, "UP NEXT", lx, y + 27.5f, 0.12f);
+        // Q-A2: the label is letter-spaced, so measure() undercounts it; a real gap before the title
+        float lw = measure("UP NEXT", 13, hanken600) * 1.12f + 14;
         float iconX = x + w - 34;
-        fitText(c, next, lx + lw, y + 28, 18, hanken500, LIGHT, iconX - 8 - (lx + lw));
+        fitText(c, next, lx + lw, y + 27.5f, 18, hanken500, LIGHT, iconX - 8 - (lx + lw));
         // list icon: three short lines = "there's a list behind this"
         p.reset(); p.setAntiAlias(true); p.setColor(ORANGE); p.setStrokeWidth(2.4f * s); p.setStrokeCap(Paint.Cap.ROUND);
         for (int i = 0; i < 3; i++) c.drawLine(X(iconX), Y(y + 14 + i * 7), X(iconX + 18), Y(y + 14 + i * 7), p);
@@ -678,7 +680,7 @@ public final class ScreenView extends View {
     }
 
     // ---------------------------------------------------------------- 1.0.21 (QU1): the queue list
-    /** {musicId, title, format}; null = closed. */
+    /** {musicId, title, format, musicType}; null = closed. */
     private java.util.List<String[]> queueRows;
     private int queueActive = -1;
     private boolean queueScrolledToActive;
@@ -730,8 +732,8 @@ public final class ScreenView extends View {
             fitText(c, r[1], tx, ry + 29, 18, on ? hanken600 : hanken500, on ? Color.WHITE : 0xD9FFFFFF, tw);
             if (on) text(c, "PLAYING", tx + tw + 10, ry + 28, 12, hanken600, ORANGE, 80);
             if (fw > 0) text(c, r[2], x + w - padX - fw, ry + 28, 14, mono400, 0x99FFFFFF, fw);
-            final String id = r[0];
-            if (!on && id != null && !id.isEmpty()) hit(x + 10, ry, w - 20, Q_ROW, () -> { closeQueue(); actions.playQueueItem(id); });
+            final String id = r[0], type = r.length > 3 ? r[3] : "";
+            if (!on && id != null && !id.isEmpty()) hit(x + 10, ry, w - 20, Q_ROW, () -> { closeQueue(); actions.playQueueItem(id, type); });
         }
         hitClip = oldClip;
         c.restore();
