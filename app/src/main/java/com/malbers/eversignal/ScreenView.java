@@ -61,6 +61,10 @@ public final class ScreenView extends View {
         void allowFiles();
         /** 1.0.12-5: Settings, File access switch (Pierre C.): Off = EverSignal reads no files, permission or not. */
         void toggleFiles();
+        /** 1.0.21 (QU1, Michael): tap Up Next on Simple, the play queue as a list. */
+        void openQueue();
+        /** 1.0.21 (QU1): a row of the queue list, play that track (the web control's queue/play call). */
+        void playQueueItem(String musicId);
         /** 1.0.17: tap the Simple level meter, Detail's Level page. */
         void openLevel();
         /** 1.0.12.12: Dynamic Range (Pierre C.), Detail › Dynamic range (1.0.20; was Track & file): measure the playing track / its whole album folder. */
@@ -491,9 +495,10 @@ public final class ScreenView extends View {
     private void closeNotes() { notes = null; notesAction = null; notesPhoneUrl = null; phoneQr = null; invalidate(); }
 
     /** 1.0.15: Back closes an open dialog (release notes, a confirmation) or an info popup before anything else. */
-    public boolean dialogOpen() { return notes != null || (info != null && System.currentTimeMillis() < infoUntil); }
+    public boolean dialogOpen() { return notes != null || queueRows != null || (info != null && System.currentTimeMillis() < infoUntil); }
     public void closeDialog() {
         if (phoneQr != null) { phoneQr = null; invalidate(); }   // W1: Back leaves the QR first, the notes stay
+        else if (queueRows != null) closeQueue();
         else if (notes != null) closeNotes();
         else { info = null; invalidate(); }
     }
@@ -581,6 +586,7 @@ public final class ScreenView extends View {
         long now = System.currentTimeMillis();
         if (info != null && now < infoUntil) drawInfo(c);
         if (notes != null) drawNotes(c);
+        if (queueRows != null) drawQueue(c);
         if (toast != null && now < toastUntil) drawToast(c);
         boolean animate = (sn != null && sn.track != null && sn.track.state == 3) || (toast != null && now < toastUntil)
             || (info != null && now < infoUntil);
@@ -653,6 +659,92 @@ public final class ScreenView extends View {
     // moves anything.
 
     private static final int NEUTRAL_SUB = 0x9EF4F1EC;   // LIGHT at 62%
+    /** 1.0.21 (QU1): Up Next pill above the cover, cover shrunk to fit above the meter (which starts at y 330). */
+    static final float UP_PILL_Y = 62, UP_PILL_H = 42, UP_COVER_Y = 112, UP_COVER = 210;
+
+    /** 1.0.21 (QU1): "UP NEXT  <title>  ☰", one pill the width of the column; tap = the queue list. */
+    private void drawUpNextPill(Canvas c, String next, float x, float y, float w) {
+        roundRect(c, x, y, w, UP_PILL_H, UP_PILL_H / 2, 0x1FF4F1EC);
+        strokeRect(c, x + 0.5f, y + 0.5f, w - 1, UP_PILL_H - 1, UP_PILL_H / 2, 0x33F4F1EC, 1);
+        float lx = x + 16;
+        labelV4(c, "UP NEXT", lx, y + 26, 0.12f);
+        float lw = measure("UP NEXT", 13, hanken600) + 12;
+        float iconX = x + w - 34;
+        fitText(c, next, lx + lw, y + 28, 18, hanken500, LIGHT, iconX - 8 - (lx + lw));
+        // list icon: three short lines = "there's a list behind this"
+        p.reset(); p.setAntiAlias(true); p.setColor(ORANGE); p.setStrokeWidth(2.4f * s); p.setStrokeCap(Paint.Cap.ROUND);
+        for (int i = 0; i < 3; i++) c.drawLine(X(iconX), Y(y + 14 + i * 7), X(iconX + 18), Y(y + 14 + i * 7), p);
+        hit(x, y, w, UP_PILL_H, actions::openQueue);
+    }
+
+    // ---------------------------------------------------------------- 1.0.21 (QU1): the queue list
+    /** {musicId, title, format}; null = closed. */
+    private java.util.List<String[]> queueRows;
+    private int queueActive = -1;
+    private boolean queueScrolledToActive;
+
+    public void showQueue(java.util.List<String[]> rows, int active) {
+        queueRows = rows; queueActive = active; notesScroll = 0; queueScrolledToActive = false; invalidate();
+    }
+    public boolean queueOpen() { return queueRows != null; }
+    private void closeQueue() { queueRows = null; invalidate(); }
+
+    static final float Q_ROW = 46;
+
+    private void drawQueue(Canvas c) {
+        float w = Math.min(820, vw - 40), x = (vw - w) / 2f, h = 440, y = 20;
+        float padX = 24, bodyTop = y + 58, bodyBottom = y + h - 62;
+        p.reset(); p.setColor(0xB3000000);
+        c.drawRect(X(0), Y(0), X(vw), Y(480), p);
+        hits.add(new Object[]{new RectF(0, 0, getWidth(), getHeight()), (Runnable) this::closeQueue});
+        hits.add(new Object[]{new RectF(X(x), Y(y), X(x + w), Y(y + h)), (Runnable) () -> { }});
+        roundRect(c, x, y, w, h, 14, 0xFF1B1A19);
+        strokeRect(c, x + 0.5f, y + 0.5f, w - 1, h - 1, 14, 0x24FFFFFF, 1);
+        int n = queueRows.size();
+        fitText(c, "Queue", x + padX, y + 38, 22, hanken600, Color.WHITE, 200);
+        String sub = n + (n == 1 ? " track" : " tracks") + " · tap one to play it";
+        fitText(c, sub, x + padX + 90, y + 37, 15, hanken400, 0x99FFFFFF, w - 2 * padX - 90);
+
+        float total = n * Q_ROW, view = bodyBottom - bodyTop;
+        notesMax = Math.max(0, total - view);
+        if (!queueScrolledToActive && queueActive >= 0) {   // open with the playing track in view, a row from the top
+            notesScroll = Math.max(0, Math.min(notesMax, (queueActive - 1) * Q_ROW));
+            queueScrolledToActive = true;
+        }
+        notesScroll = Math.max(0, Math.min(notesMax, notesScroll));
+        c.save();
+        c.clipRect(X(x), Y(bodyTop), X(x + w), Y(bodyBottom));
+        RectF oldClip = hitClip;
+        hitClip = new RectF(X(x), Y(bodyTop), X(x + w), Y(bodyBottom));
+        float numW = measure(String.valueOf(n), 15, mono500) + 18;
+        for (int i = 0; i < n; i++) {
+            float ry = bodyTop + i * Q_ROW - notesScroll;
+            if (ry + Q_ROW < bodyTop || ry > bodyBottom) continue;
+            String[] r = queueRows.get(i);
+            boolean on = i == queueActive;
+            if (on) roundRect(c, x + 10, ry + 3, w - 20, Q_ROW - 6, 10, 0x2EF29A4A);
+            else if (i > 0) { p.reset(); p.setColor(0x14FFFFFF); c.drawRect(X(x + padX), Y(ry), X(x + w - padX), Y(ry + 1), p); }
+            text(c, String.valueOf(i + 1), x + padX, ry + 29, 15, mono500, on ? ORANGE : 0x80FFFFFF, numW);
+            float fw = r[2] == null || r[2].isEmpty() ? 0 : Math.min(230, measure(r[2], 14, mono400) + 4);
+            float tx = x + padX + numW, tw = w - 2 * padX - numW - fw - (on ? 92 : 16);
+            fitText(c, r[1], tx, ry + 29, 18, on ? hanken600 : hanken500, on ? Color.WHITE : 0xD9FFFFFF, tw);
+            if (on) text(c, "PLAYING", tx + tw + 10, ry + 28, 12, hanken600, ORANGE, 80);
+            if (fw > 0) text(c, r[2], x + w - padX - fw, ry + 28, 14, mono400, 0x99FFFFFF, fw);
+            final String id = r[0];
+            if (!on && id != null && !id.isEmpty()) hit(x + 10, ry, w - 20, Q_ROW, () -> { closeQueue(); actions.playQueueItem(id); });
+        }
+        hitClip = oldClip;
+        c.restore();
+        if (notesMax > 0) {
+            float barH = Math.max(24, view * view / total);
+            roundRect(c, x + w - 12, bodyTop + (view - barH) * (notesScroll / notesMax), 3, barH, 1.5f, 0x40FFFFFF);
+            text(c, "Drag to scroll", x + padX, y + h - 26, 14, hanken400, 0x80FFFFFF, 200);
+        }
+        float bh = 40, by = y + h - bh - 12, cw = measure("Close", 17, hanken600) + 36, bx = x + w - padX - cw;
+        roundRect(c, bx, by, cw, bh, bh / 2, 0x1AFFFFFF);
+        drawCentered(c, "Close", bx, by, cw, bh, 17, hanken600, Color.WHITE);
+        hit(bx, by, cw, bh, this::closeQueue);
+    }
 
     private void drawSimple(Canvas c, Poller.Snapshot sn) {
         Track t = sn.track;
@@ -661,24 +753,19 @@ public final class ScreenView extends View {
         boolean paused = t.badge == Track.Badge.PAUSED;
         boolean checking = t.badge == Track.Badge.CHECKING;
 
-        // ---- right column: cover, picture count, up next, update pill, credit
+        // ---- right column: up next, cover, picture count, meter, update pill, credit
+        // 1.0.21 (QU1/QU2, Michael 12/12: "The next is so tiny and a click clears peak accidentally"): Up Next is a
+        // tappable pill ABOVE the cover (opens the queue list), away from the meter's HOT clear. The cover gives up
+        // 48 so the meter stays where it was. Absolute positions: no queue = no pill, nothing moves.
+        final float CS = UP_COVER, CX = RX + (RW - CS) / 2, CY = UP_COVER_Y;
         if (sn.cover != null) {
-            drawCover(c, sn.cover, RX, 64, RW, 12, true);
-            if (artCount > 1) drawCountChip(c, RX + RW - 10, 64 + RW - 10, "1/" + artCount);
-        } else drawNoCover(c, RX, 64, RW);
-        hit(RX, 64, RW, RW, actions::openViewer);
+            drawCover(c, sn.cover, CX, CY, CS, 12, true);
+            if (artCount > 1) drawCountChip(c, CX + CS - 10, CY + CS - 10, "1/" + artCount);
+        } else drawNoCover(c, CX, CY, CS);
+        hit(CX, CY, CS, CS, actions::openViewer);
         boolean meterOn = showMeter();
         if (meterOn) drawMeterSimple(c, RX, RW);
-        if (t.hasQueue && sn.nextTitle != null) {
-            if (meterOn) {   // 1.0.17: one line under the meter (handoff Meter v1, y 390)
-                labelV4(c, "UP NEXT", RX, 405, 0.12f);
-                float lw = measure("UP NEXT", 13, hanken600) + 18;
-                fitText(c, sn.nextTitle, RX + lw, 405, 16, hanken500, LIGHT, RW - lw);
-            } else {
-                labelV4(c, "UP NEXT", RX, 347, 0.12f);
-                fitText(c, sn.nextTitle, RX, 370, 18, hanken500, LIGHT, RW);
-            }
-        }
+        if (t.hasQueue && sn.nextTitle != null) drawUpNextPill(c, sn.nextTitle, RX, UP_PILL_Y, RW);
         // 1.0.13.1: the update pill gets the whole cover width and the credit steps aside while it shows; with the
         // credit's room reserved the label cut to "Updat..." (Michael 2026-11-22). The credit returns after updating.
         if (update != null) drawUpdateV4(c, RX, 416, RW);
@@ -4483,7 +4570,7 @@ public final class ScreenView extends View {
             case MotionEvent.ACTION_DOWN:
                 gate.down();
                 downInfoScroll = infoScroll; infoDragged = false;
-                downX = e.getX(); downY = e.getY(); downScroll = notes != null ? notesScroll : scroll[page]; dragging = false;
+                downX = e.getX(); downY = e.getY(); downScroll = notes != null || queueRows != null ? notesScroll : scroll[page]; dragging = false;
                 lyrDownMid = lyrBrowsing ? lyrViewY : lyrViewMid; lyrDragging = false;
                 zGesture = false; zPanning = false; zLastX = e.getX(); zLastY = e.getY();
                 return true;
@@ -4515,7 +4602,7 @@ public final class ScreenView extends View {
                     }
                     return true;
                 }
-                if (notes != null) {
+                if (notes != null || queueRows != null) {
                     if (Math.abs(dy) > 8 * s) {
                         dragging = true;
                         notesScroll = Math.max(0, Math.min(notesMax, downScroll - dy / s));
@@ -4589,7 +4676,7 @@ public final class ScreenView extends View {
                     return true;
                 }
                 if (dragging) return true;
-                if (notes == null && info == null && detail && !feedbackOpen() && Math.abs(dx) > 60 * s && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                if (notes == null && queueRows == null && info == null && detail && !feedbackOpen() && Math.abs(dx) > 60 * s && Math.abs(dx) > Math.abs(dy) * 1.5f) {
                     page = nextPage(page, showMeter(), dx < 0 ? 1 : -1);
                     invalidate();
                     return true;
@@ -4633,7 +4720,7 @@ public final class ScreenView extends View {
             if (d != 0) viewerStep(d > 0 ? 1 : -1);
             return true;
         }
-        if (e.getAction() == MotionEvent.ACTION_SCROLL && notes != null) {
+        if (e.getAction() == MotionEvent.ACTION_SCROLL && (notes != null || queueRows != null)) {
             float v = e.getAxisValue(MotionEvent.AXIS_VSCROLL);
             if (v != 0) { notesScroll = Math.max(0, Math.min(notesMax, notesScroll - v * 50)); invalidate(); }
             return true;

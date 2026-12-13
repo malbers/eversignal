@@ -1456,6 +1456,62 @@ public class MainActivity extends Activity implements ScreenView.Actions {
 
     @Override public void playPause() { send(Api.PLAY_PAUSE); }
     @Override public void next() { send(Api.NEXT); }
+
+    /** 1.0.21 (QU1, Michael 12/12): the whole play queue as a list (up to 255), the playing track marked. */
+    @Override public void openQueue() {
+        commands.execute(() -> {
+            try {
+                org.json.JSONArray a = new org.json.JSONObject(api.text(Api.queue(0, 255))).optJSONArray("array");
+                java.util.List<String[]> rows = new java.util.ArrayList<>();
+                int active = -1;
+                if (a != null) {
+                    Poller.Snapshot ls = last; Track t = ls == null ? null : ls.track;
+                    active = t == null ? -1 : Poller.pick(a, t.trackId, t.title, t.artist, true);
+                    if (active < 0 && t != null) active = Poller.pick(a, t.trackId, t.title, t.artist, false);
+                    for (int i = 0; i < a.length(); i++) {
+                        org.json.JSONObject q = a.optJSONObject(i);
+                        if (q == null) continue;
+                        String title = q.optString("title", "");
+                        if (title.isEmpty()) title = q.optString("fileName", "Track " + (i + 1));
+                        rows.add(new String[]{q.optString("id", ""), title, queueFormat(q)});
+                    }
+                }
+                final int act = active;
+                ui.post(() -> {
+                    if (rows.isEmpty()) view.toast("The queue is empty");
+                    else view.showQueue(rows, act);
+                });
+            } catch (Exception e) {
+                ui.post(() -> view.toast("Couldn't read the queue from the player"));
+            }
+        });
+    }
+
+    /** "FLAC · 44.1 kHz · 24-bit", same shape as Up Next's format line. */
+    static String queueFormat(org.json.JSONObject q) {
+        String ext = q.optString("displayExtension", q.optString("extension", ""));
+        double sr = q.optDouble("sampleRateNumber", q.optDouble("SampleRate", 0));
+        int bits = q.optInt("bits", 0);
+        return ext.toUpperCase(java.util.Locale.US) + (sr > 0 ? " · " + Track.rateText(sr, false) : "")
+            + (bits > 1 ? " · " + bits + "-bit" : "");
+    }
+
+    /**
+     * 1.0.21 (QU1): play one queue item. The player's own web control (port 9599) does this with
+     * /api/device/playback/queue/play?musicId= (musicId = the queue item's id on 9529, checked 2026-12-12).
+     */
+    @Override public void playQueueItem(String musicId) {
+        commands.execute(() -> {
+            String err = null;
+            try {
+                String body = new String(Api.bytes(api.webUrl("api/device/playback/queue/play?musicId="
+                    + java.net.URLEncoder.encode(musicId, "UTF-8")), 4000), "UTF-8");
+                if (!body.contains("\"ok\":true")) err = body.length() > 120 ? body.substring(0, 120) : body;
+            } catch (Exception e) { err = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()); }
+            final String why = err;
+            if (why != null) ui.post(() -> view.toast("The player didn't play it (" + why + ")"));
+        });
+    }
     @Override public void previous() { send(Api.PREVIOUS); }
     @Override public void seekTo(long ms) { send(Api.seek(ms)); }
 
