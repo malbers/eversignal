@@ -123,7 +123,8 @@ That's what it's for: the player knows what it's doing to your music, it just do
 - **Signal path:** Source → Processing → Output → Port. Green while your music passes untouched; the step that changes it turns amber.
 - **Stats row:** bitrate, file size and input.
 - **Source:** TIDAL, Apple Music, Amazon Music, AirPlay, or Library for your own files.
-- **Controls:** play/pause, next, previous, up next, **VU** for the Eversolo's own meters, and **EQ** to open the Eversolo's EQ app (lit like the EQ active badge when EQ is on).
+- **Controls:** play/pause, next, previous, **VU** for the Eversolo's own meters, and **EQ** to open the Eversolo's EQ app (lit like the EQ active badge when EQ is on).
+- **Up next and the queue** (1.0.21 beta): **UP NEXT** sits above the cover. Tap it for the whole queue, with the playing track marked, and tap any track to play it, albums and SACD ISOs alike. No more going to the stock player for jumping the queue.
 - **Level meter** (firmware 1.6.40 or newer, or 1.2.15 or newer on the DMP-A8 Gen 2 and T10): left and right levels under the cover, the peak, and **HOT** when the output hits the top of the scale. Tap the meter for the Level page; tap the HOT light to start the HOT count over.
 - **made by @malbers:** opens my YouTube channel.
 
