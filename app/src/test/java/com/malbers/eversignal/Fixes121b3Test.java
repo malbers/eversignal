@@ -185,5 +185,6 @@ public class Fixes121b3Test {
         assertTrue(s.contains("Album artist=Aerosmith"));
         assertTrue(s.contains("CATALOGNUMBER=CS 57363"));
         assertTrue(s.contains("DISC DATE=1999-12-28"));
+        assertTrue(s.contains("ISRC=USSM19930826"));
     }
 }

@@ -21,7 +21,7 @@ public final class ReleaseNotes {
         {"1.0.21", "2026-12-13",
             "Optical, coax, USB and ARC inputs, read right! Play a CD player or TV into the Eversolo and EverSignal shows the input and the rate the player sends out (\"PCM 44.1 kHz\"), with the level meter. No more \"Hi-res stream\", no old track title, and no spectrum, time or DR where an input has none, the same as the Eversolo's own screen. Thanks to Ola L.",
             "Auto-fetch lyrics for a whole album! On a track with no lyrics, tap \"Auto-fetch this album\" next to Fetch lyrics: this track and the rest of the album get their lyrics from LRCLIB by themselves while the lyrics screen is up. Your own lyrics files still come first. Thanks to Jos V.",
-            "Everything in the file! Detail › Track & file has a new Metadata section with the file's own tags: comments first, then anything Credits can't show, custom tags included. SACD ISOs show the disc's own text: songwriter, catalogue number, disc date.",
+            "Everything in the file! Detail › Track & file has a new Metadata section with the file's own tags: comments first, then anything Credits can't show, custom tags included. SACD ISOs show the disc's own text: songwriter, ISRC, catalogue number, disc date.",
             "Calmer Detail pages! The page dots fade out after 5 seconds and come back when you touch or swipe. Thanks to Miki222.",
             "Which version am I on? It's now at the bottom right of every Detail page but the first.",
             "Want to say thanks? Settings has a Donate button next to Send feedback, with QR codes to buy me a coffee or subscribe to my YouTube channel. Thank you!",

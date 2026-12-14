@@ -195,7 +195,19 @@ final class SacdIso {
             // the track's own text
             Area a = null;
             try { a = pick(areas(f)); } catch (IOException ignored) { }
-            if (a != null && track >= 1) {
+            if (a != null && track >= 1 && track <= 255) {
+                // the track's ISRC from the area's ISRC + genre list ("SACD_IGL": 255 ISRCs of 12 bytes after the tag;
+                // Rocks track 1 = USSM19930826). Its genre slots are all 0 on Rocks, so genre isn't read.
+                for (int s = 1; s <= 32; s++) {
+                    byte[] l = sector(raf, a.tocStart + s);
+                    if (!id(l, 0).equals("SACD_IGL")) continue;
+                    int at = 8 + 12 * (track - 1);
+                    if (at + 12 <= l.length) {
+                        String isrc = readable(new String(l, at, 12, java.nio.charset.StandardCharsets.ISO_8859_1).replace('\0', ' '));
+                        if (isrc != null) out.add(new String[]{"ISRC", isrc});
+                    }
+                    break;
+                }
                 for (int s = 1; s <= 32; s++) {
                     byte[] l = sector(raf, a.tocStart + s);
                     if (!id(l, 0).equals("SACDTTxt")) continue;
