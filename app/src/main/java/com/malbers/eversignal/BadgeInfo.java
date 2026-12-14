@@ -193,6 +193,39 @@ final class BadgeInfo {
         l.add(WARN);
     }
 
+    /**
+     * 1.0.21-beta.4 (VL1, Michael 12/13, from owner feedback; answers Miki222's "what does the lock mean"): the panel
+     * shown when the volume or its lock is tapped. Three states, each with what and why: lock closed (passthrough on),
+     * lock open at 0 dB, and volume lowered. Every mention of passthrough carries the full-volume warning.
+     */
+    static List<String> volumeInfo(Track t) {
+        List<String> l = new ArrayList<>();
+        String v = t.volume == null ? null : t.volume.replace("-", "\u2212");
+        if (t.volumeLocked) {
+            l.add("Lock closed: volume passthrough is on.");
+            l.add(WHY + "the Eversolo sends its full level and leaves the volume to your amp or DAC, so the music leaves it unchanged.");
+            l.add("\u2022  The volume can't stand in the way of Bit-perfect.");
+            l.add("\u2022  Set the volume on your amp or DAC, not on the Eversolo.");
+            warn(l);
+        } else if (t.volumeOk) {
+            l.add("Lock open: volume passthrough is off, and the volume is at 0 dB.");
+            l.add(WHY + "at 0 dB the Eversolo's digital volume leaves the samples alone, so it doesn't stand in the way of Bit-perfect.");
+            l.add("\u2022  Turn it down and the Eversolo plays quieter by making every sample smaller, which changes the music.");
+            l.add("\u2022  To keep Bit-perfect at any volume: turn on volume passthrough and use your amp's volume.");
+            warn(l);
+        } else if (t.analogVolume) {
+            l.add("Volume " + (v == null ? "lowered" : v) + ": analog volume on this output.");
+            l.add(WHY + "on the DMP-A8 and A10 the XLR/RCA volume is analog, set after the DAC, so it doesn't change the samples.");
+            l.add("\u2022  Turning it down doesn't stand in the way of Bit-perfect here.");
+        } else {
+            l.add("Volume " + (v == null ? "lowered" : v) + ": the Eversolo's digital volume is turned down.");
+            l.add(WHY + "digital volume plays quieter by making every sample smaller, so the music leaving the Eversolo isn't Bit-perfect.");
+            l.add("\u2022  Fix: turn on volume passthrough and use your amp or DAC's volume instead.");
+            warn(l);
+        }
+        return l;
+    }
+
     private static void volumeLine(List<String> l, Track t) {
         // 1.0.18-beta.3 (B5): volumeData.isLock is the Passthrough flag (measured 12/03), so name it
         if (t.volumeLocked) {

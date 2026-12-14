@@ -678,6 +678,8 @@ public final class ScreenView extends View {
             text(c, t.volume, x, NAV_Y + 29, 20, mono500, 0xD9FFFFFF, volW + 2);
             if (t.volumeLocked) drawLock(c, x + volW + 6, NAV_Y + 15, AMBER);
             else drawLockOpen(c, x + volW + 6, NAV_Y + 15, 0x73FFFFFF);
+            // 1.0.21-beta.4 (VL1): the volume and the lock open a panel on what they mean; a little extra around them
+            hit(x - 6, NAV_Y, volW + 6 + lockW + 6, NAV_H, () -> showVolumeInfo(t));
         }
         return x;
     }
@@ -1582,6 +1584,13 @@ public final class ScreenView extends View {
         // 1.0.13: Simple v4 dropped the on-screen "44.1kHz in = 44.1kHz out" line; it now leads the explanation
         java.util.List<String> lines = new java.util.ArrayList<>(BadgeInfo.lines(t));
         if (t.badgeNote != null && !t.badgeNote.isEmpty() && !lines.isEmpty() && !lines.contains(t.badgeNote)) lines.add(1, t.badgeNote);
+        showPanel(lines);
+    }
+
+    /** 1.0.21-beta.4 (VL1): tap the volume or its lock for what it means, in the badge's panel. */
+    private void showVolumeInfo(Track t) { showPanel(new java.util.ArrayList<>(BadgeInfo.volumeInfo(t))); }
+
+    private void showPanel(java.util.List<String> lines) {
         lines.add(TAP_TO_CLOSE);
         info = lines.toArray(new String[0]);
         infoScroll = 0;
