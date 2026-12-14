@@ -3403,6 +3403,10 @@ public final class ScreenView extends View {
         }
         float d = LYR_MEDALLION, cx = vw / 2f, cy = bottom / 2f;
         RectF r = new RectF(X(cx - d / 2), Y(cy - d / 2), X(cx + d / 2), Y(cy + d / 2));
+        // 1.0.21-beta.4-5 (LY2, Michael's photo 12/13): the 620 square is taller than the lyrics area, so it spilled into
+        // the stats strip below, blurred in the middle and black either side. Keep it inside the backdrop.
+        c.save();
+        c.clipRect(X(0), Y(0), X(vw), Y(bottom));
         p.reset(); p.setAntiAlias(true); p.setFilterBitmap(true);
         android.graphics.ColorMatrix m = new android.graphics.ColorMatrix();
         m.setScale(LYR_DIM, LYR_DIM, LYR_DIM, 1f);
@@ -3414,6 +3418,7 @@ public final class ScreenView extends View {
             new int[]{LYR_BASE & 0x00FFFFFF, LYR_BASE & 0x00FFFFFF, LYR_BASE}, new float[]{0f, 0.35f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(r, p);
         p.setShader(null);
+        c.restore();
     }
 
     /**
