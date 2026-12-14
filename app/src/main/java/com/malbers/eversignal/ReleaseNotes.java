@@ -18,7 +18,7 @@ public final class ReleaseNotes {
 
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
-        {"1.0.21", "2026-12-15",
+        {"1.0.21", "2026-12-14",
             "Help on your phone! Settings has a Help button next to Release notes: scan its QR code, or go to malbers.github.io/eversignal/help, for every screen, what to tap, and answers to common questions.",
             "Everything in the file! Detail › Track & file has a new Metadata section with the file's own tags: comments first, then anything Credits can't show, custom tags included. SACD ISOs show the disc's own text: songwriter, ISRC, catalogue number, disc date. Thanks to René G. C.",
             "Auto-fetch lyrics for a whole album! On a track with no lyrics, tap \"Auto-fetch this album\" next to Fetch lyrics: this track and the rest of the album get their lyrics from LRCLIB by themselves while the lyrics screen is up. Your own lyrics files still come first. Thanks to Jos V.",

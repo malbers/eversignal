@@ -127,7 +127,7 @@ That's what it's for: the player knows what it's doing to your music, it just do
 - **Stats row:** bitrate, file size and input.
 - **Source:** TIDAL, Apple Music, Amazon Music, AirPlay, or Library for your own files.
 - **Controls:** play/pause, next, previous, **VU** for the Eversolo's own meters, and **EQ** to open the Eversolo's EQ app (lit like the EQ active badge when EQ is on).
-- **Up next and the queue** (1.0.21 beta): **UP NEXT** sits above the cover. Tap it for the whole queue, with the playing track marked, and tap any track to play it, albums and SACD ISOs alike. No more going to the stock player for jumping the queue.
+- **Up next and the queue** (from 1.0.21): **UP NEXT** sits above the cover. Tap it for the whole queue, with the playing track marked, and tap any track to play it, albums and SACD ISOs alike. No more going to the stock player for jumping the queue.
 - **Level meter** (firmware 1.6.40 or newer, or 1.2.15 or newer on the DMP-A8 Gen 2 and T10): left and right levels under the cover, the peak, and **HOT** when the output hits the top of the scale. Tap the meter for the Level page; tap the HOT light to start the HOT count over.
 - **made by @malbers:** opens my YouTube channel.
 
@@ -431,6 +431,22 @@ Betas are real releases, signed with the same key, but newer and less tested. If
 Want to see what your Eversolo is really doing, or help test a beta on a model I don't own? The [test sounds](test-sounds/) are the tone files I built while developing EverSignal: a quick meter check, a full meter calibration, peak vs average, and a spectrum ladder. Each set comes with a README on what it tests and what to look for. All generated tones, no commercial music.
 
 ## What's new
+
+**1.0.21** (14 December 2026)
+- **Help on your phone!** Settings has a Help button next to Release notes: scan its QR code, or go to [malbers.github.io/eversignal/help](https://malbers.github.io/eversignal/help/), for every screen, what to tap, and answers to common questions.
+- **Everything in the file!** Detail › Track & file has a new Metadata section with the file's own tags: comments first, then anything Credits can't show, custom tags included. SACD ISOs show the disc's own text: songwriter, ISRC, catalogue number, disc date. Thanks to René G. C.
+- **Auto-fetch lyrics for a whole album!** On a track with no lyrics, tap "Auto-fetch this album" next to Fetch lyrics: this track and the rest of the album get their lyrics from LRCLIB by themselves while the lyrics screen is up. Your own lyrics files still come first. Thanks to Jos V.
+- **Optical, coax, USB and ARC inputs, read right!** Play a CD player or TV into the Eversolo and EverSignal shows the input and the rate the player sends out ("PCM 44.1 kHz"), with the level meter. No more "Hi-res stream", no old track title, and no spectrum, time or DR where an input has none, the same as the Eversolo's own screen. Thanks to Ola L.
+- **Jump to any song!** UP NEXT is now a button above the cover. Tap it for the whole queue, with the playing track marked, then tap any track to play it. Works for albums and SACD ISOs, so no more leaving EverSignal to pick a song.
+- **Numbers on the Level page!** Switch the spectrum to NUMBERS for each channel's level now, max and min in dBFS, next to the file's own DR. Thanks to Rich P.
+- **What does the lock mean?** Tap the volume or its lock at the top: it says whether volume passthrough is on, what the volume is doing to your music, and why. Thanks to Miki222.
+- **Calmer Detail pages!** The page dots fade out after 5 seconds and come back when you touch or swipe. Thanks to Miki222.
+- **No more clearing PEAK by accident!** UP NEXT moved away from the meter, and the right side has more room to breathe.
+- **Cleaner lyrics screen!** The black blocks on either side of the stats strip under the lyrics are gone.
+- **foobar DR logs on 2-disc albums!** When both discs sit in one folder, EverSignal now matches the log by song title, so the foobar results show. Don't forget EverSignal reads the foo_dr.txt in each directory for the DR screen!
+- **How long did that take?** A finished album measurement now says how long it took. Thanks to Pierre C.
+- **Want to say thanks?** Settings has a Donate button next to Send feedback, with QR codes to buy me a coffee or subscribe to my YouTube channel ([https://www.youtube.com/@malbers](https://www.youtube.com/@malbers)). Thank you!
+- **Which version am I on?** It's now at the bottom right of every Detail page but the first.
 
 **1.0.20** (12 December 2026)
 - **Big release!** Thank you to Pierre C., Jos V., Rich P. and Václav H. Most of what's below came from your feedback, so keep it coming!
