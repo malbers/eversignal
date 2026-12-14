@@ -357,16 +357,50 @@
 
 <section>
   <h2 id="faq">Common questions</h2>
+  <p class="lead">Questions owners have actually sent in.</p>
+
+  <h3>What do I need to turn on for DR?</h3>
+  <p><b>File access</b> in <a href="#settings">Settings</a>. Then play an album from your own files, tap <b>Detail</b>, swipe once to <a href="#dr">Dynamic range</a>, and tap <b>Measure track</b> or <b>Measure album</b>.</p>
+
   <h3>Why no DR on TIDAL or Qobuz?</h3>
   <p>DR reads the music file itself, so it works on your own files only, not streams or apps.</p>
+
   <h3>No folder art, lyrics files or DR?</h3>
   <p>Check that <b>File access</b> is on in <a href="#settings">Settings</a>.</p>
-  <h3>My A6 doesn't do Atmos, so why does it say Atmos?</h3>
-  <p>Because the file is Atmos (Dolby's lossy E-AC-3), even if your player can't output it. It tells you you're not hearing a lossless version.</p>
+
+  <h3>My DSD goes out as PCM. Why?</h3>
+  <p>The badge says <b>DSD → PCM</b> when the player converts it. Check that output's DSD setting on the Eversolo, and that EQ is off: with EQ on, DSD goes out as PCM. Over HDMI, the amp or TV has to be on and able to take DSD; if it isn't, the OUTPUT box says <b>HDMI: no DSD</b>. After changing a setting, a restart of the Eversolo can help.</p>
+
   <h3>Why isn't it Bit-perfect?</h3>
   <p>Tap the badge. It names what's changing the music and what to switch off.</p>
+
+  <h3>What does the lock next to the volume mean?</h3>
+  <p>Yellow and closed: volume passthrough is on (0 dB). Grey and open: it's off. Detail spells it out. Passthrough sends full volume, so only use it if your amp or DAC controls the volume.</p>
+
+  <h3>EverSignal disappears when I start music from my phone</h3>
+  <p>Starting music from the Eversolo phone app or AirPlay makes the player jump to its own screen. Turn on <b>Stay in front</b> in <a href="#settings">Settings</a> and EverSignal comes back a moment later.</p>
+
+  <h3>How do I get fetched lyrics into my album folders?</h3>
+  <p>Tap <b>SAVE LYRICS</b>. The file goes to Download › EverSignal › Lyrics, and EverSignal tells you which album folder to copy it into. EverSignal never writes into your music folders itself, so the copy is yours to do.</p>
+
+  <h3>My SACD ISO won't measure</h3>
+  <p>DST-compressed SACDs can't be measured yet, and say <b>DST not supported</b>. If you've measured it in foobar, keep its <code>foo_dr.txt</code> in the album folder and EverSignal shows those numbers.</p>
+
+  <h3>How do I reset PEAK?</h3>
+  <p>Tap <b>PEAK</b>, <b>HOT COUNT</b> or a HOT light, on the Level page or on Simple. It starts the peak and the HOT count over without leaving the track.</p>
+
+  <h3>My DMP-A8's meter looks different from an A6. Is it broken?</h3>
+  <p>No. The A8 Gen 2 reports levels on its own scale, and EverSignal reads it that way. Its spectrum data stops at about −11 dB, so those bars never quite reach the top.</p>
+
+  <h3>I don't see the Update pill</h3>
+  <p>It only shows up when a new version is out. To check right now: gear › <b>Check for updates</b>.</p>
+
+  <h3>My A6 doesn't do Atmos, so why does it say Atmos?</h3>
+  <p>Because the file is Atmos (Dolby's lossy E-AC-3), even if your player can't output it. It tells you you're not hearing a lossless version.</p>
+
   <h3>A CD player or TV plugged into an input?</h3>
   <p>EverSignal shows the input and the rate the player sends out, with the level meter <span class="tag">1.0.21 beta</span>. Inputs have no track title, time, spectrum or DR, the same as the Eversolo's own screen.</p>
+
   <h3>Which models does it run on?</h3>
   <p>Owners have it running on the DMP-A6, A6 Master, A8, T8, T10 and Play. It runs on the Eversolo itself, not on phones or other Android boxes.</p>
   <a class="top-link" href="#top">↑ Back to top</a>
