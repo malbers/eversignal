@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EverSignal Help</title>
+<meta name="description" content="How to use EverSignal on your Eversolo, screen by screen.">
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1d1f23; --muted: #5b6270; --line: #e3e6eb;
+    --chip: #f1f3f6; --chip-fg: #1d1f23; --accent: #b36b00; --ok: #1f7a3d; --tag: #fff3dc; --tag-fg: #7a4a00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121417; --fg: #e9ebef; --muted: #a3aab6; --line: #2a2e35;
+      --chip: #1f2328; --chip-fg: #e9ebef; --accent: #f0a73a; --ok: #5cc98a; --tag: #3a2c12; --tag-fg: #f3c77a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 18px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  header.top { padding: 22px 18px 6px; max-width: 700px; margin: 0 auto; }
+  header.top h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 6px; }
+  header.top p { margin: 6px 0; color: var(--muted); }
+  nav.jump {
+    position: sticky; top: 0; z-index: 10; background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  nav.jump .row {
+    display: flex; gap: 8px; overflow-x: auto; padding: 10px 14px;
+    max-width: 700px; margin: 0 auto; scrollbar-width: none;
+  }
+  nav.jump .row::-webkit-scrollbar { display: none; }
+  nav.jump a {
+    flex: 0 0 auto; text-decoration: none; color: var(--chip-fg); background: var(--chip);
+    padding: 8px 14px; border-radius: 999px; font-size: 0.95rem; white-space: nowrap;
+  }
+  main { max-width: 700px; margin: 0 auto; padding: 0 18px 60px; }
+  section { padding-top: 8px; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+  section:last-of-type { border-bottom: 0; }
+  h2 { font-size: 1.35rem; margin: 26px 0 6px; scroll-margin-top: 70px; }
+  h3 { font-size: 1.08rem; margin: 20px 0 4px; scroll-margin-top: 70px; }
+  .lead { margin: 4px 0 10px; }
+  ul { padding-left: 1.2em; margin: 6px 0 10px; }
+  li { margin: 6px 0; }
+  .label { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 14px 0 0; }
+  .tag {
+    display: inline-block; font-size: 0.72rem; font-weight: 700; vertical-align: 2px;
+    background: var(--tag); color: var(--tag-fg); padding: 2px 8px; border-radius: 6px; margin-left: 4px; white-space: nowrap;
+  }
+  .contents { padding-left: 1.1em; }
+  .contents li { margin: 4px 0; }
+  .contents .sub { margin: 2px 0 6px; font-size: 0.95rem; }
+  a { color: var(--accent); }
+  .top-link { display: inline-block; margin-top: 8px; font-size: 0.92rem; text-decoration: none; }
+  b { font-weight: 650; }
+  footer { max-width: 700px; margin: 0 auto; padding: 0 18px 40px; color: var(--muted); font-size: 0.92rem; }
+  @media (max-width: 380px) { body { font-size: 17px; } }
+</style>
+</head>
+<body id="top">
+
+<header class="top">
+  <h1>EverSignal Help</h1>
+  <p>What each screen does and how to use it, while you look at your Eversolo. Tap a section to jump to it.</p>
+  <p>Written for EverSignal 1.0.20. Items marked <span class="tag">1.0.21 beta</span> are in the beta for now.</p>
+</header>
+
+<nav class="jump" aria-label="Jump to a section">
+  <div class="row">
+    <a href="#start">Start</a>
+    <a href="#simple">Simple</a>
+    <a href="#badge">Badge</a>
+    <a href="#meter">Meter</a>
+    <a href="#upnext">Up next</a>
+    <a href="#fullscreen">Full screen</a>
+    <a href="#lyrics">Lyrics</a>
+    <a href="#detail">Detail</a>
+    <a href="#dr">DR</a>
+    <a href="#level">Level</a>
+    <a href="#settings">Settings</a>
+    <a href="#updates">Updates</a>
+    <a href="#feedback">Feedback</a>
+    <a href="#faq">Questions</a>
+  </div>
+</nav>
+
+<main>
+
+<section>
+  <ul class="contents">
+    <li><a href="#start">Getting started</a></li>
+    <li><a href="#simple">Simple screen</a></li>
+    <li><a href="#badge">The badge</a></li>
+    <li><a href="#meter">Level meter</a></li>
+    <li><a href="#upnext">Up next and the queue</a></li>
+    <li><a href="#fullscreen">Full-Screen Album Mode</a></li>
+    <li><a href="#lyrics">Lyrics</a></li>
+    <li><a href="#detail">Detail pages</a>
+      <ul class="sub">
+        <li><a href="#overview">1 Overview</a></li>
+        <li><a href="#dr">2 Dynamic range</a></li>
+        <li><a href="#track">3 Track &amp; file</a></li>
+        <li><a href="#queue">4 Queue &amp; playback</a></li>
+        <li><a href="#device">5 Device</a></li>
+        <li><a href="#io">6 Inputs, outputs &amp; volume</a></li>
+        <li><a href="#level">7 Level</a></li>
+      </ul>
+    </li>
+    <li><a href="#settings">Settings &amp; about</a></li>
+    <li><a href="#updates">Updates and betas</a></li>
+    <li><a href="#feedback">Feedback and donate</a></li>
+    <li><a href="#faq">Common questions</a></li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="start">Getting started</h2>
+  <p class="lead">EverSignal runs on the Eversolo itself. Play music the way you always do, then open EverSignal to see what's happening to it.</p>
+  <ul>
+    <li><b>Open it:</b> press Home on the Eversolo, then open EverSignal from the <b>Apps</b> tab.</li>
+    <li>Your music keeps playing as before. The Eversolo's own controls and phone app keep working.</li>
+    <li><b>Two views:</b> Simple, the big couch view, and Detail, the stats pages. Tap <b>Detail</b> or <b>Simple</b> at the top to switch.</li>
+  </ul>
+  <p class="label">Tips</p>
+  <ul>
+    <li>Starting music from the Eversolo phone app or AirPlay makes the player jump to its own screen. Turn on <b>Stay in front</b> in <a href="#settings">Settings</a> and EverSignal comes back by itself a moment later.</li>
+    <li>It only reads. It never changes a setting or touches your music files.</li>
+  </ul>
+  <a class="top-link" href="#top">↑ Back to top</a>
+</section>
+
+<section>
+  <h2 id="simple">Simple screen</h2>
+  <p class="lead">The couch view: the verdict, the signal path and the cover, big enough to read from across the room.</p>
+  <p class="label">What's on it</p>
+  <ul>
+    <li><b>Badge:</b> Bit-perfect, Resampled, EQ active and more, with the quality (CD quality, Hi-res, DSD) and the format. More in <a href="#badge">The badge</a>.</li>
+    <li><b>Signal path:</b> Source → Processing → Output → Port. Green while your music passes untouched. The step that changes it turns amber.</li>
+    <li><b>Stats row:</b> bitrate, file size and input.</li>
+    <li><b>DR</b> of the track, once you've measured it (see <a href="#dr">Dynamic range</a>).</li>
+  </ul>
+  <p class="label">What you can tap</p>
+  <ul>
+    <li><b>The badge:</b> what it means on your player right now, and what to change to get Bit-perfect.</li>
+    <li><b>The cover:</b> opens <a href="#fullscreen">Full-Screen Album Mode</a>.</li>
+    <li><b>Play/pause, next, previous.</b></li>
+    <li><b>VU:</b> the Eversolo's own VU meters.</li>
+    <li><b>EQ:</b> opens the Eversolo's EQ page. It lights up when EQ is on. On the A8 and A10's XLR/RCA outputs it says <b>DSP</b> and opens the DSP page.</li>
+    <li><b>The meter</b> under the cover: opens the <a href="#level">Level</a> page.</li>
+    <li><b>UP NEXT</b> above the cover: the whole queue <span class="tag">1.0.21 beta</span>.</li>
+    <li><b>Update</b> pill: shows up when a new version is out.</li>
+  </ul>
+  <a class="top-link" href="#top">↑ Back to top</a>
+</section>
+
+<section>
+  <h2 id="badge">The badge</h2>
+  <p class="lead">Tells you, in plain words, whether your music leaves the Eversolo untouched. Tap it to see why, plus a checklist of what to change.</p>
+  <ul>
+    <li><b>Bit-perfect:</b> the exact numbers in your file leave the Eversolo. That needs no resampling, EQ and DSP off, and the volume at 0 dB or locked.</li>
+    <li><b>Resampled:</b> the rate changes on the way out. Check upsampling or a fixed output rate.</li>
+    <li><b>EQ active / DSP active:</b> EQ or a sound effect is changing the samples.</li>
+    <li><b>Volume −12 dB:</b> digital volume below 0 dB changes the samples.</li>
+    <li><b>ReplayGain −6 dB:</b> ReplayGain is on and this track has a tag, so the player turns it up or down.</li>
+    <li><b>DSD native / DSD → PCM:</b> DSD goes out as DSD, or gets converted to PCM. Check that output's DSD setting.</li>
+    <li><b>MQA to DAC / MQA unfolded:</b> MQA goes to your DAC to unfold, or the player unfolds it itself.</li>
+    <li><b>Lossy:</b> the source itself is compressed (MP3, AAC, Dolby Atmos files).</li>
+    <li><b>Android app:</b> Apple Music, Amazon Music or another app on the Eversolo. No verdict, only what goes out.</li>
+  </ul>
+  <p class="label">Tips</p>
+  <ul>
+    <li><b>The lock next to the volume:</b> yellow and closed means volume passthrough is on, grey and open means off.</li>
+    <li>Volume passthrough sends full volume. Only use it if your amp or DAC controls the volume, and turn your amp down first.</li>
+    <li>On the A8 and A10's XLR/RCA outputs the volume is analog, so it doesn't count against Bit-perfect.</li>
+    <li>Apps like Apple Music need the Eversolo's <b>EOS</b> setting on (Settings › Playback). An amber <b>EOS off?</b> means it's probably off.</li>
+    <li>HDMI amp or TV off, in standby, or unable to take DSD? The player sends PCM, and the OUTPUT box says <b>HDMI: no DSD</b>.</li>
+  </ul>
+  <a class="top-link" href="#top">↑ Back to top</a>
+</section>
+
+<section>
+  <h2 id="meter">Level meter</h2>
+  <p class="lead">Left and right levels under the cover on Simple, with the peak, and <b>HOT</b> when the output hits the top of the scale.</p>
+  <ul>
+    <li>Needs Eversolo firmware 1.6.40 or newer, or 1.2.15 or newer on the DMP-A8 Gen 2 and T10. On older firmware the meter doesn't appear.</li>
+    <li><b>Tap the meter</b> for the full <a href="#level">Level</a> page.</li>
+    <li><b>Tap the HOT light</b> to start the HOT count over.</li>
+  </ul>
+  <p class="label">Tips</p>
+  <ul>
+    <li>The level bars show left and right. The spectrum on the Level page shows the <b>left channel only</b>.</li>
+    <li>HOT lights at about −2 dBFS and up.</li>
+    <li>Turning the volume down never clears HOT: the meter reads before the volume control. Lower <b>EQ GAIN</b> on the Eversolo's EQ page instead.</li>
+  </ul>
+  <a class="top-link" href="#top">↑ Back to top</a>
+</section>
+
+<section>
+  <h2 id="upnext">Up next and the queue <span class="tag">1.0.21 beta</span></h2>
+  <p class="lead">See what's coming, and jump to any song without leaving EverSignal.</p>
+  <ul>
+    <li><b>UP NEXT</b> sits above the cover on Simple. Tap it for the whole queue, with the playing track marked.</li>
+    <li>Tap any track to play it. Works for albums and SACD ISOs too.</li>
+  </ul>
+  <a class="top-link" href="#top">↑ Back to top</a>
+</section>
+
+<section>
+  <h2 id="fullscreen">Full-Screen Album Mode</h2>
+  <p class="lead">Every picture for the album, booklet scans included, full screen. Tap the cover on Simple to open it.</p>
+  <p class="label">Where the pictures come from</p>
+  <ul>
+    <li><b>The album folder:</b> its pictures, with the front cover first (<code>cover</code>, <code>folder</code>, <code>front</code>, or one named like the folder).</li>
+    <li><b>Art subfolders:</b> any folder inside the album folder that holds pictures and no music, whatever its name: <code>Scans</code>, <code>Scan</code>, <code>Artwork</code> and so on. Booklet pages usually live here.</li>
+    <li><b>The music file:</b> the cover stored inside it.</li>
+    <li><b>Multi-disc albums:</b> a disc folder (<code>CD1</code>, <code>Disc 2</code>) also looks one folder up, where the art often sits.</li>
+    <li>Needs <b>File access</b> on in <a href="#settings">Settings</a>. Without it you get the player's own cover only.</li>
+  </ul>
+  <p class="label">What you can do</p>
+  <ul>
+    <li><b>Swipe</b> to step through the pictures. Left alone, it flips through them by itself.</li>
+    <li><b>Tap the picture</b> to bring the buttons back. They disappear when you leave them alone.</li>
+    <li><b>Leave:</b> tap <b>✕</b> at the top left, or Back on the Eversolo.</li>
+    <li><b>Zoom:</b> pinch with two fingers, double-tap, or tap <b>ZOOM</b> at the top right (2x on the centre, tap again for the whole picture). Drag with one finger to look around.</li>
+    <li><b>Seek bar:</b> the thick bar above the stats line. Tap where you want to go in the song.</li>
+    <li><b>LYRICS</b> switches to the lyrics. <b>ART</b> takes you back to the pictures.</li>
+  </ul>
+  <p class="label">Tips</p>
+  <ul>
+    <li>Set the slideshow speed and <b>Frame covers</b> in <a href="#settings">Settings</a>.</li>
+    <li>While you're zoomed in, the slideshow waits. Back takes you out of the zoom first.</li>
+    <li>Only a cover? <a href="https://github.com/malbers/addmycoverart">AddMyCoverArt</a>, my other free app, finds the back cover, booklet and disc and puts them in the album's Scan folder. Swipe past the last picture for a quick way to open it.</li>
+  </ul>
+  <a class="top-link" href="#top">↑ Back to top</a>
+</section>
+
+<section>
+  <h2 id="lyrics">Lyrics</h2>
+  <p class="lead">Words in time with the music, big enough to read from the couch. Tap <b>LYRICS</b> in Full-Screen Album Mode.</p>
+  <p class="label">Where lyrics come from</p>
+  <ul>
+    <li><b>Your own files:</b> an <code>.lrc</code> (timed) or <code>.txt</code> (plain) with the same name as the song, next to it. These always come first.</li>
+    <li><b>Fetch lyrics:</b> looks the song up on LRCLIB, a free lyrics library. Works for streams too. Only your tap sends anything: the song's artist, title, album and length.</li>
+    <li><b>Look for timed lyrics:</b> on a plain <code>.txt</code>, gets a timed version from LRCLIB when there is one.</li>
+    <li><b>Auto-fetch this album</b> <span class="tag">1.0.21 beta</span>: next to Fetch lyrics. This track and the rest of the album get their lyrics by themselves while the lyrics screen is up. No more getting up for every song.</li>
+  </ul>
+  <p class="label">What you can tap</p>
+  <ul>
+    <li><b>A line</b> of timed lyrics to jump to it. <b>Drag</b> to read ahead without the music moving.</li>
+    <li><b>The seek bar</b> under the lyrics to jump anywhere in the song.</li>
+    <li><b>SAVE LYRICS</b> saves an <code>.lrc</code> to Download › EverSignal › Lyrics, and tells you which album folder to copy it into. Once saved, it says <b>LYRICS SAVED</b>.</li>
+  </ul>
+  <p class="label">Tips</p>
+  <ul>
+    <li>Reading on a nearby screen, PC or phone? Switch off <b>Large lyrics</b> in <a href="#settings">Settings</a> for more lines.</li>
+    <li>EverSignal never writes into your music folders. Copying a saved lyrics file next to the song is yours to do.</li>
+  </ul>
+  <a class="top-link" href="#top">↑ Back to top</a>
+</section>
+
+<section>
+  <h2 id="detail">Detail pages</h2>
+  <p class="lead">Stats for nerds. Tap <b>Detail</b> at the top, then swipe left or right through the pages. Each page scrolls.</p>
+  <ul>
+    <li>Missing info shows as N/A, so you can see what each source reports.</li>
+    <li>The page dots fade after 5 seconds and come back when you touch the screen <span class="tag">1.0.21 beta</span>.</li>
+    <li>Your EverSignal version is at the bottom right of every page but the first <span class="tag">1.0.21 beta</span>.</li>
+  </ul>
+
+  <h3 id="overview">1 Overview</h3>
+  <p>The music, the signal path, the device, and today's listening session.</p>
+
+  <h3 id="dr">2 Dynamic range (DR)</h3>
+  <p>How squashed is the master? Tap <b>Measure track</b> or <b>Measure album</b>. EverSignal reads your files on the Eversolo and shows each track's DR, peak and RMS, plus the album's DR. It uses the same method as foobar2000's DR Meter, and gives the same numbers.</p>
+  <ul>
+    <li><b>DR 14 and up</b> is very dynamic, <b>8 to 13</b> healthy, <b>7 or below</b> heavily compressed.</li>
+    <li><b>Peak</b> is the loudest moment. The same peak on every track (often −1.0 dB) means a limiter.</li>
+    <li><b>RMS</b> is the average loudness. Closer to 0 means louder and more squashed.</li>
+  </ul>
+  <p class="label">Tips</p>
+  <ul>
+    <li>Needs <b>File access</b> on in <a href="#settings">Settings</a>. The page has an Open Settings button if it's off.</li>
+    <li>Works on your own files only, not streams or apps.</li>
+    <li>Measuring a whole album, or a DSD track, pauses the music first. EverSignal asks before it does.</li>
+    <li>Measured once, remembered. Next time the DR is just there, and shows on Simple too.</li>
+    <li>Already measured in foobar? Keep its <code>foo_dr.txt</code> in the album folder and EverSignal shows those numbers, marked <b>foobar log</b>. Tap Re-measure to measure on the player instead. <a href="https://github.com/malbers/eversignal/blob/main/docs/foobar-dr-batch-guide.txt">How to make foobar log a whole library</a>.</li>
+    <li>Can't measure yet: DST-compressed SACD ISOs and Dolby (E-AC-3) tracks.</li>
+  </ul>
+
+  <h3 id="track">3 Track &amp; file</h3>
+  <p>The source, credits, file details and library data. <span class="tag">1.0.21 beta</span> adds a <b>Metadata</b> section with the file's own tags: comments first, then anything Credits can't show. SACD ISOs show the disc's own text.</p>
+
+  <h3 id="queue">4 Queue &amp; playback</h3>
+  <p>The queue, what's up next, and the playback state.</p>
+
+  <h3 id="device">5 Device</h3>
+  <p>Model, firmware, memory, storage and network.</p>
+  <p class="label">Tip</p>
+  <ul><li>This page shows your network address, MACs and device ID. Blur them before you share a screenshot.</li></ul>
+
+  <h3 id="io">6 Inputs, outputs &amp; volume</h3>
+  <p>Every input and output, the output settings and the volume, as the player reports them.</p>
+
+  <h3 id="level">7 Level</h3>
+  <p>Only with firmware that has the level meter (see <a href="#meter">Level meter</a>). The full meter, the peak, how often it hit the top (HOT count), the left/right balance for this track, and a spectrum of the <b>left channel only</b>.</p>
+  <ul>
+    <li><b>Tap PEAK, HOT COUNT or a HOT light</b> to start them over without leaving the track.</li>
+    <li>Switch the spectrum to <b>NUMBERS</b> for each channel's level now, max and min in dBFS <span class="tag">1.0.21 beta</span>.</li>
+  </ul>
+  <p class="label">Tip</p>
+  <ul><li>The meter reads after EQ and room correction, and before the volume. So an EQ boost can light HOT, and turning the volume down won't clear it.</li></ul>
+  <a class="top-link" href="#top">↑ Back to top</a>
+</section>
+
+<section>
+  <h2 id="settings">Settings &amp; about</h2>
+  <p class="lead">Tap the <b>gear</b> at the top, next to VU. Tap it again to go back.</p>
+  <ul>
+    <li><b>Version:</b> with <b>Check for updates</b> and <b>Release notes</b>.</li>
+    <li><b>Beta updates:</b> on, and the Update pill also offers betas.</li>
+    <li><b>Send feedback:</b> a QR code to scan with your phone. See <a href="#feedback">Feedback</a>.</li>
+    <li><b>Frame covers</b> and <b>Slideshow speed</b> (5 to 60 seconds) for Full-Screen Album Mode.</li>
+    <li><b>Large lyrics:</b> on for the couch, off for more lines.</li>
+    <li><b>Stay in front:</b> EverSignal comes back after you start music from the phone app or AirPlay. The first time, Android asks you to allow <b>Display over other apps</b>.</li>
+    <li><b>File access:</b> off means no folder art, lyrics files or DR, just the player's own cover.</li>
+    <li><b>Today's listening stats:</b> Reset clears the session on Overview. Tap Reset, then again to confirm. They also clear at midnight.</li>
+  </ul>
+  <a class="top-link" href="#top">↑ Back to top</a>
+</section>
+
+<section>
+  <h2 id="updates">Updates and betas</h2>
+  <ul>
+    <li><b>Update</b> pill under the cover: shows up by itself when a new version is out. Tap it for what's new, then <b>Download</b>. Android asks you to confirm the install.</li>
+    <li><b>Right now:</b> gear › <b>Check for updates</b>.</li>
+    <li><b>Betas:</b> gear › <b>Beta updates</b> on. New features a few days early, a bit less tested. Switch it off any time: you stay on your beta until the next regular release.</li>
+    <li>Your settings stay through every update.</li>
+  </ul>
+  <p class="label">Tip</p>
+  <ul><li>Release notes have a <b>Read on phone</b> button with a QR code, handy for reading or translating them.</li></ul>
+  <a class="top-link" href="#top">↑ Back to top</a>
+</section>
+
+<section>
+  <h2 id="feedback">Feedback and donate</h2>
+  <ul>
+    <li><b>Send feedback</b> (gear): scan the QR code with your phone. The form comes filled in with your model, firmware, version and screen size, never your network address, MAC or device ID. If EverSignal ever closed by itself, the crash report is already in it.</li>
+    <li>Or use the <a href="https://docs.google.com/forms/d/e/1FAIpQLSdaQcFaXOcaRyZr520Lxir_NmPKtZG6aojfJ15XBwSbSB9ffQ/viewform">feedback form</a> directly.</li>
+    <li><b>Donate</b> (gear, next to Send feedback) <span class="tag">1.0.21 beta</span>: QR codes to <a href="https://paypal.me/malberseversolo">buy me a coffee</a> or <a href="https://www.youtube.com/@malbers?sub_confirmation=1">subscribe to my YouTube channel</a>.</li>
+  </ul>
+  <a class="top-link" href="#top">↑ Back to top</a>
+</section>
+
+<section>
+  <h2 id="faq">Common questions</h2>
+  <p class="lead">Questions owners have actually sent in.</p>
+
+  <h3>What do I need to turn on for DR?</h3>
+  <p><b>File access</b> in <a href="#settings">Settings</a>. Then play an album from your own files, tap <b>Detail</b>, swipe once to <a href="#dr">Dynamic range</a>, and tap <b>Measure track</b> or <b>Measure album</b>.</p>
+
+  <h3>Why no DR on TIDAL or Qobuz?</h3>
+  <p>DR reads the music file itself, so it works on your own files only, not streams or apps.</p>
+
+  <h3>No folder art, lyrics files or DR?</h3>
+  <p>Check that <b>File access</b> is on in <a href="#settings">Settings</a>.</p>
+
+  <h3>My DSD goes out as PCM. Why?</h3>
+  <p>The badge says <b>DSD → PCM</b> when the player converts it. Check that output's DSD setting on the Eversolo, and that EQ is off: with EQ on, DSD goes out as PCM. Over HDMI, the amp or TV has to be on and able to take DSD; if it isn't, the OUTPUT box says <b>HDMI: no DSD</b>. After changing a setting, a restart of the Eversolo can help.</p>
+
+  <h3>Why isn't it Bit-perfect?</h3>
+  <p>Tap the badge. It names what's changing the music and what to switch off.</p>
+
+  <h3>What does the lock next to the volume mean?</h3>
+  <p>Yellow and closed: volume passthrough is on (0 dB). Grey and open: it's off. Detail spells it out. Passthrough sends full volume, so only use it if your amp or DAC controls the volume.</p>
+
+  <h3>EverSignal disappears when I start music from my phone</h3>
+  <p>Starting music from the Eversolo phone app or AirPlay makes the player jump to its own screen. Turn on <b>Stay in front</b> in <a href="#settings">Settings</a> and EverSignal comes back a moment later.</p>
+
+  <h3>How do I get fetched lyrics into my album folders?</h3>
+  <p>Tap <b>SAVE LYRICS</b>. The file goes to Download › EverSignal › Lyrics, and EverSignal tells you which album folder to copy it into. EverSignal never writes into your music folders itself, so the copy is yours to do.</p>
+
+  <h3>My SACD ISO won't measure</h3>
+  <p>DST-compressed SACDs can't be measured yet, and say <b>DST not supported</b>. If you've measured it in foobar, keep its <code>foo_dr.txt</code> in the album folder and EverSignal shows those numbers.</p>
+
+  <h3>How do I reset PEAK?</h3>
+  <p>Tap <b>PEAK</b>, <b>HOT COUNT</b> or a HOT light, on the Level page or on Simple. It starts the peak and the HOT count over without leaving the track.</p>
+
+  <h3>My DMP-A8's meter looks different from an A6. Is it broken?</h3>
+  <p>No. The A8 Gen 2 reports levels on its own scale, and EverSignal reads it that way. Its spectrum data stops at about −11 dB, so those bars never quite reach the top.</p>
+
+  <h3>I don't see the Update pill</h3>
+  <p>It only shows up when a new version is out. To check right now: gear › <b>Check for updates</b>.</p>
+
+  <h3>My A6 doesn't do Atmos, so why does it say Atmos?</h3>
+  <p>Because the file is Atmos (Dolby's lossy E-AC-3), even if your player can't output it. It tells you you're not hearing a lossless version.</p>
+
+  <h3>A CD player or TV plugged into an input?</h3>
+  <p>EverSignal shows the input and the rate the player sends out, with the level meter <span class="tag">1.0.21 beta</span>. Inputs have no track title, time, spectrum or DR, the same as the Eversolo's own screen.</p>
+
+  <h3>Which models does it run on?</h3>
+  <p>Owners have it running on the DMP-A6, A6 Master, A8, T8, T10 and Play. It runs on the Eversolo itself, not on phones or other Android boxes.</p>
+  <a class="top-link" href="#top">↑ Back to top</a>
+</section>
+
+</main>
+
+<footer>
+  <p>EverSignal is free and read-only, made by Michael Albers. More on the <a href="https://github.com/malbers/eversignal">EverSignal page</a> and on <a href="https://www.youtube.com/@malbers">YouTube</a>.</p>
+</footer>
+
+</body>
+</html>

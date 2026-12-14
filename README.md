@@ -6,6 +6,8 @@
 
 **See every bit of your music, from the file to your DAC.** A free, read-only Android app that runs right on your Eversolo streamer: the DMP-A6, DMP-A6 Master, DMP-A8, DMP-T8, DMP-T10 and Play ([full list](#what-devices-does-it-work-on)).
 
+**📖 [Help: how to use EverSignal, screen by screen](https://malbers.github.io/eversignal/help/)**, made to read on your phone while you look at your Eversolo.
+
 > [!TIP]
 > **Own a DMP-A8, T8, T10, A10 or Play? I'm looking for beta testers!** I test on a DMP-A6 Gen 1 and Gen 2, so every fix for the other models so far came from owners trying test builds and telling me what they saw. To join, turn on **Beta updates** in EverSignal's Settings (the gear), or install the newest one from the [beta releases](https://github.com/malbers/eversignal/releases). Then tell me how it goes with **Send feedback**, in Settings too.
 
@@ -46,6 +48,7 @@ Your music keeps playing exactly as before; EverSignal just shows you what's goi
   - [Full-Screen Album Mode](#full-screen-album-mode)
   - [Lyrics](#lyrics)
   - [Settings](#settings)
+- [Help page (opens on your phone)](https://malbers.github.io/eversignal/help/)
 - [How to use it](#how-to-use-it)
 - [What "Bit-perfect" means here](#what-bit-perfect-means-here)
 - [What it never does](#what-it-never-does)
@@ -123,7 +126,8 @@ That's what it's for: the player knows what it's doing to your music, it just do
 - **Signal path:** Source → Processing → Output → Port. Green while your music passes untouched; the step that changes it turns amber.
 - **Stats row:** bitrate, file size and input.
 - **Source:** TIDAL, Apple Music, Amazon Music, AirPlay, or Library for your own files.
-- **Controls:** play/pause, next, previous, up next, **VU** for the Eversolo's own meters, and **EQ** to open the Eversolo's EQ app (lit like the EQ active badge when EQ is on).
+- **Controls:** play/pause, next, previous, **VU** for the Eversolo's own meters, and **EQ** to open the Eversolo's EQ app (lit like the EQ active badge when EQ is on).
+- **Up next and the queue** (1.0.21 beta): **UP NEXT** sits above the cover. Tap it for the whole queue, with the playing track marked, and tap any track to play it, albums and SACD ISOs alike. No more going to the stock player for jumping the queue.
 - **Level meter** (firmware 1.6.40 or newer, or 1.2.15 or newer on the DMP-A8 Gen 2 and T10): left and right levels under the cover, the peak, and **HOT** when the output hits the top of the scale. Tap the meter for the Level page; tap the HOT light to start the HOT count over.
 - **made by @malbers:** opens my YouTube channel.
 
@@ -678,6 +682,10 @@ More from the Eversolo Facebook groups:
 
 > "Nice, thanks!"<br>
 > **Emilio M.**
+
+## Tips
+
+**Measure a whole library in foobar.** foobar's DR Meter can write one `foo_dr.txt` per album folder in a single batch run, and EverSignal picks those up. Settings and steps: [foobar batch guide](docs/foobar-dr-batch-guide.txt).
 
 ## Feedback
 
