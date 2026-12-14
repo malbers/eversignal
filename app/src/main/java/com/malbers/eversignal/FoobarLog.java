@@ -68,7 +68,14 @@ final class FoobarLog {
     static Row[] match(List<Row> rows, List<String> trackNames, boolean byNumberOnly) {
         if (rows == null || trackNames == null || rows.isEmpty() || rows.size() != trackNames.size()) return null;
         Map<Integer, Row> byNumber = new HashMap<>();
-        for (Row r : rows) if (byNumber.put(r.number, r) != null) return null;   // a number twice: two albums in one log
+        for (Row r : rows) {
+            if (byNumber.put(r.number, r) != null) {
+                // 1.0.21-beta.4-6 (FL2, Michael's Physical Graffiti): a number twice is usually a 2-disc album in one
+                // folder, its tags restarting at 1 on disc 2. Match by title instead, just as strictly. An ISO's
+                // names may be only "Track n", so there a repeated number still means the log is ignored.
+                return byNumberOnly ? null : matchByTitle(rows, trackNames);
+            }
+        }
         Row[] out = new Row[trackNames.size()];
         for (int i = 0; i < out.length; i++) {
             String name = trackNames.get(i);
@@ -79,6 +86,28 @@ final class FoobarLog {
                 if (t.isEmpty() || !norm(name).contains(t)) return null;
             }
             out[i] = r;
+        }
+        return out;
+    }
+
+    /**
+     * FL2: each file takes the log line whose title its name contains, the longest such title when several fit
+     * ("Sick" and "Sick Again"). All or nothing: every file finds a line, no line is used twice, and the counts are
+     * equal (checked by the caller), so every line is used exactly once.
+     */
+    static Row[] matchByTitle(List<Row> rows, List<String> trackNames) {
+        Row[] out = new Row[trackNames.size()];
+        java.util.Set<Row> used = new java.util.HashSet<>();
+        for (int i = 0; i < out.length; i++) {
+            String name = norm(trackNames.get(i));
+            Row best = null;
+            for (Row r : rows) {
+                String t = norm(r.title);
+                if (t.isEmpty() || !name.contains(t)) continue;
+                if (best == null || t.length() > norm(best.title).length()) best = r;
+            }
+            if (best == null || !used.add(best)) return null;
+            out[i] = best;
         }
         return out;
     }
