@@ -169,4 +169,21 @@ public class Fixes121b3Test {
         assertTrue(s.contains("Disc=1 / 1"));
         assertTrue(s.contains("iTunes_CDDB_1=8D0A1E0B"));
     }
+
+    /** Michael's Aerosmith "Rocks" SACD ISO (12/13), track 1, only when it's reachable: the disc's own text. */
+    @Test public void realIsoWhenPresent() {
+        String p = System.getenv("TG1_ISO");
+        if (p == null || !new File(p).isFile()) return;
+        List<String[]> l = SongTags.isoExtras(new File(p), 1);
+        StringBuilder all = new StringBuilder();
+        for (String[] kv : l) all.append(kv[0]).append('=').append(kv[1]).append('\n');
+        System.out.println(all);
+        String s = all.toString();
+        assertTrue(s.contains("Title=Back In The Saddle"));
+        assertTrue(s.contains("SONGWRITER=S. Tyler, J.Perry"));
+        assertTrue(s.contains("Album=Rocks"));
+        assertTrue(s.contains("Album artist=Aerosmith"));
+        assertTrue(s.contains("CATALOGNUMBER=CS 57363"));
+        assertTrue(s.contains("DISC DATE=1999-12-28"));
+    }
 }

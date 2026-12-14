@@ -76,7 +76,7 @@ public final class ScreenView extends View {
         void fetchLyrics();   // 1.0.16-beta.7: ask LRCLIB for the playing track's lyrics (only on tap)
         void toggleAutoFetch();   // 1.0.21-beta.3 (LY1): "Auto-fetch this album" on the lyrics screen
         /** TG1: the file's own tags (SongTags.extras); null = no readable local file, TAGS_READING while read. */
-        java.util.List<String[]> fileTags(String path);
+        java.util.List<String[]> fileTags(String path, int isoTrack);
         void saveLyrics();    // 1.0.18-beta.2 (Pierre C.): fetched lyrics → Download/EverSignal/Lyrics (only on tap)
         boolean coverAppInstalled();   // 1.0.20 (More art card): is AddMyCoverArt on this player?
         void openCoverApp();           // 1.0.20: open AddMyCoverArt on the playing album
@@ -2719,7 +2719,9 @@ public final class ScreenView extends View {
 
         // 1.0.21-beta.3 (TG1, Michael 12/13): the file's own tags, full width under Playing from. Everything non-empty
         // in the file except what Credits already shows; a Credits row that reads N/A gets the file's value here.
-        java.util.List<String[]> fileTags = actions == null ? null : actions.fileTags(sn.playingFrom);
+        int isoTrack = -1;   // an SACD ISO plays from the .iso itself; the track is the queue item's number
+        try { if (v(q, "number") != null) isoTrack = Integer.parseInt(v(q, "number").trim()); } catch (NumberFormatException ignored) { }
+        java.util.List<String[]> fileTags = actions == null ? null : actions.fileTags(sn.playingFrom, isoTrack);
         if (fileTags != null) {
             Section meta = new Section("Metadata (from the file)", FULL);
             if (fileTags == TAGS_READING) meta.row("Tags", "reading the file…");

@@ -86,6 +86,18 @@ final class SongTags {
         } catch (IOException | RuntimeException ignored) {
             // unreadable: whatever was found
         }
+        return sorted(t);
+    }
+
+    /** TG1: an SACD ISO's own text for one track (1-based), through the same names, rules and order as a file's tags. */
+    static java.util.List<String[]> isoExtras(File iso, int track) {
+        Found t = new Found();
+        t.collect = true;
+        for (String[] kv : SacdIso.metadata(iso, track)) t.extra(kv[0], kv[1]);
+        return sorted(t);
+    }
+
+    private static java.util.List<String[]> sorted(Found t) {
         java.util.List<String[]> out = new java.util.ArrayList<>();
         for (java.util.Map.Entry<String, String> e : t.all.entrySet()) out.add(new String[]{e.getKey(), e.getValue()});
         // Michael 12/13: "Comment seems to be one I'd bubble up higher". Stable sort: same rank keeps file order.
@@ -95,8 +107,9 @@ final class SongTags {
 
     static final String[] CREDITS_ORDER = {"Title", "Artist", "Album artist", "Album", "Composer", "Year", "Genre", "Track no.", "Disc"};
     static final String[] RELEASE = {"LABEL", "PUBLISHER", "ORGANIZATION", "CATALOGNUMBER", "CATALOG", "BARCODE", "UPC", "EAN",
-        "ISRC", "COPYRIGHT", "MEDIA", "ORIGINAL ARTIST", "ORIGINAL DATE", "ORIGINALDATE", "ORIGINALYEAR", "RELEASECOUNTRY", "RELEASETYPE"};
-    static final String[] ABOUT = {"GROUPING", "SUBTITLE", "CONDUCTOR", "LYRICIST", "REMIXED BY", "REMIXER", "BPM", "KEY",
+        "ISRC", "COPYRIGHT", "MEDIA", "ORIGINAL ARTIST", "ORIGINAL DATE", "ORIGINALDATE", "ORIGINALYEAR", "RELEASECOUNTRY", "RELEASETYPE",
+        "DISC TITLE", "DISC ARTIST", "DISC CATALOGNUMBER", "DISC DATE", "DISC PUBLISHER", "DISC COPYRIGHT"};
+    static final String[] ABOUT = {"SONGWRITER", "GROUPING", "SUBTITLE", "CONDUCTOR", "LYRICIST", "REMIXED BY", "REMIXER", "BPM", "KEY",
         "INITIALKEY", "LANGUAGE", "COMPILATION", "PERFORMER", "ENSEMBLE", "ARRANGER", "PRODUCER", "ENGINEER", "MOOD"};
 
     /**

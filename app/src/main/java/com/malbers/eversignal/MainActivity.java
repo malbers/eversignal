@@ -1231,16 +1231,20 @@ public class MainActivity extends Activity implements ScreenView.Actions {
      */
     private String tagsPath;
     private java.util.List<String[]> tagsList;
-    @Override public java.util.List<String[]> fileTags(String path) {
+    @Override public java.util.List<String[]> fileTags(String path, int isoTrack) {
         if (path == null || !canReadFiles() || !ArtLoader.isLocal(path)) return null;
-        if (path.equals(tagsPath)) return tagsList == null ? ScreenView.TAGS_READING : tagsList;
-        tagsPath = path;
+        final String file = path.contains("#") ? path.substring(0, path.indexOf('#')) : path;   // DR's <iso>#<n> form
+        final boolean iso = file.toLowerCase(java.util.Locale.US).endsWith(".iso");
+        final int track = iso ? isoTrack : -1;
+        final String key = file + "#" + track;   // an ISO: one disc file, many tracks
+        if (key.equals(tagsPath)) return tagsList == null ? ScreenView.TAGS_READING : tagsList;
+        tagsPath = key;
         tagsList = null;
-        final String p = path;
-        final String file = p.contains("#") ? p.substring(0, p.indexOf('#')) : p;   // SACD ISO track: <iso>#<n>
         artExec.execute(() -> {
-            java.util.List<String[]> l = SongTags.extras(new java.io.File(file));
-            ui.post(() -> { if (p.equals(tagsPath)) { tagsList = l; view.invalidate(); } });
+            java.io.File f = new java.io.File(file);
+            // TG1 (Michael's Aerosmith "Rocks" ISO, 12/13): an SACD ISO has no tags; its text is on the disc itself
+            java.util.List<String[]> l = iso ? SongTags.isoExtras(f, track) : SongTags.extras(f);
+            ui.post(() -> { if (key.equals(tagsPath)) { tagsList = l; view.invalidate(); } });
         });
         return ScreenView.TAGS_READING;
     }
