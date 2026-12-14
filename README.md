@@ -218,8 +218,6 @@ Measured once, remembered: the next time you play that album, its DR is just the
 
 **Already measured in foobar?** Keep foobar's DR log (`foo_dr.txt`, or any `foo_dr…txt`) in the album folder, and EverSignal shows those results for the tracks it hasn't measured, marked **foobar log**, with a **Source** line saying where they came from. Handy for a DST-compressed SACD, which EverSignal can't read yet. Your own measurement always wins: tap **Re-measure** to measure on the player instead. From 1.0.20. Thanks to Pierre C.
 
-**Big library?** foobar can write one `foo_dr.txt` per album folder in a single batch run. Here's how: [foobar batch guide](docs/foobar-dr-batch-guide.txt).
-
 | One album, from DR6 to DR13: every track stops at -1.0 dB | An SACD ISO, measured as its own album |
 |---|---|
 | ![Dynamic range for a whole album](docs/screenshots/2-detail-dr-v1019.jpg) | ![Dynamic range for an SACD ISO](docs/screenshots/2-detail-dr-iso-v1019.jpg) |
@@ -681,6 +679,10 @@ More from the Eversolo Facebook groups:
 
 > "Nice, thanks!"<br>
 > **Emilio M.**
+
+## Tips
+
+**Measure a whole library in foobar.** foobar's DR Meter can write one `foo_dr.txt` per album folder in a single batch run, and EverSignal picks those up. Settings and steps: [foobar batch guide](docs/foobar-dr-batch-guide.txt).
 
 ## Feedback
 
