@@ -525,9 +525,10 @@ public final class ScreenView extends View {
     private void closeNotes() { notes = null; notesAction = null; notesPhoneUrl = null; phoneQr = null; invalidate(); }
 
     /** 1.0.15: Back closes an open dialog (release notes, a confirmation) or an info popup before anything else. */
-    public boolean dialogOpen() { return notes != null || queueRows != null || (info != null && System.currentTimeMillis() < infoUntil); }
+    public boolean dialogOpen() { return (donateOpen && onSettings()) || notes != null || queueRows != null || (info != null && System.currentTimeMillis() < infoUntil); }
     public void closeDialog() {
-        if (phoneQr != null) { phoneQr = null; invalidate(); }   // W1: Back leaves the QR first, the notes stay
+        if (donateOpen) { donateOpen = false; invalidate(); }   // DN1: Back closes Donate first
+        else if (phoneQr != null) { phoneQr = null; invalidate(); }   // W1: Back leaves the QR first, the notes stay
         else if (queueRows != null) closeQueue();
         else if (notes != null) closeNotes();
         else { info = null; invalidate(); }
@@ -4208,6 +4209,54 @@ public final class ScreenView extends View {
             if (reducedMotion()) c.restore();
             c.restore();
         }
+        if (donateOpen) drawDonate(c);   // DN1: over the settings, Back / Close / a tap outside closes it
+    }
+
+    // ---- 1.0.21-beta.3 (DN1, Michael 12/13): Donate. The player can't pay or browse, so it shows two QR codes.
+    private boolean donateOpen;
+    static final String DONATE_PAYPAL = "https://paypal.me/malberseversolo";
+    static final String DONATE_YOUTUBE = "https://www.youtube.com/@malbers?sub_confirmation=1";
+    /** Michael-approved 12/13, the README's Donate section plus how it helps. */
+    static final String DONATE_TEXT = "EverSignal is free. If it has become part of how you listen and you'd like to say "
+        + "thanks, scan to buy me a coffee. Not a PayPal person? Subscribing to my YouTube channel helps too. It keeps me "
+        + "building and testing new features, and your feedback helps just as much (Settings › Feedback). Thank you!";
+
+    private void drawDonate(Canvas c) {
+        p.reset(); p.setColor(0xE6000000);
+        c.drawRect(X(0), Y(0), X(vw), Y(480), p);
+        Runnable back = () -> { donateOpen = false; invalidate(); };
+        hits.add(new Object[]{new RectF(0, 0, getWidth(), getHeight()), back});
+        float qs = 210, pw = Math.min(vw - 40, 820), ph = 420, px = (vw - pw) / 2, py = 30;
+        hits.add(new Object[]{new RectF(X(px), Y(py), X(px + pw), Y(py + ph)), (Runnable) () -> { }});
+        roundRect(c, px, py, pw, ph, 14, 0xFF1B1A19);
+        fitText(c, "Enjoying EverSignal?", px + 24, py + 40, 22, hanken600, Color.WHITE, pw - 48);
+        // text on the left, the two codes on the right
+        float tw = pw - 48 - 2 * qs - 24 - 24, tx = px + 24, ty = py + 76;
+        for (String line : wrap(DONATE_TEXT, 16, hanken400, tw)) { text(c, line, tx, ty, 16, hanken400, 0xD9FFFFFF, tw + 4); ty += 24; }
+        float qx = px + pw - 24 - 2 * qs - 24, qy = py + 64;
+        drawQrTile(c, DONATE_PAYPAL, qx, qy, qs, "Buy me a coffee", "PayPal");
+        drawQrTile(c, DONATE_YOUTUBE, qx + qs + 24, qy, qs, "Subscribe", "YouTube · How to Hi-Fi");
+        float bw = measure("Close", 17, hanken600) + 36, bh = 40, bxx = px + pw - 24 - bw, byy = py + ph - bh - 20;
+        roundRect(c, bxx, byy, bw, bh, bh / 2, 0x1AFFFFFF);
+        drawCentered(c, "Close", bxx, byy, bw, bh, 17, hanken600, Color.WHITE);
+        hit(bxx, byy, bw, bh, back);
+    }
+
+    /** DN1: one white QR tile with a caption under it (same drawing as the W1 phone QR). */
+    private void drawQrTile(Canvas c, String url, float qx, float qy, float qs, String title, String sub) {
+        roundRect(c, qx, qy, qs, qs, 12, Color.WHITE);
+        Bitmap b = qrBitmap(url);
+        if (b != null) {
+            float innerPx = (qs - 20) * s;
+            int mod = Math.max(1, (int) Math.floor(innerPx / b.getWidth()));
+            float sizePx = mod * b.getWidth();
+            float left = (float) Math.floor(X(qx + qs / 2f) - sizePx / 2f), topPx = (float) Math.floor(Y(qy + qs / 2f) - sizePx / 2f);
+            Paint qp = new Paint();
+            qp.setFilterBitmap(false); qp.setAntiAlias(false);
+            c.drawBitmap(b, null, new RectF(left, topPx, left + sizePx, topPx + sizePx), qp);
+        } else drawCentered(c, "QR code unavailable", qx, qy, qs, qs, 13, hanken500, DARK_TEXT);
+        drawCentered(c, title, qx, qy + qs + 8, qs, 26, 17, hanken600, Color.WHITE);
+        drawCentered(c, sub, qx, qy + qs + 34, qs, 22, 13, hanken400, 0x99FFFFFF);
     }
 
     private boolean reducedMotion() {
@@ -4237,10 +4286,17 @@ public final class ScreenView extends View {
         // Send feedback, 62
         float fy = y0 + 130;   // 1.0.12-4: no line above, one below (Michael: feedback above the separator)
         drawQrIcon(c, c1, fy + 19, 0xB8F4F1EC);
-        float ftx = c1 + 24 + 14, ftw = colW - 24 - 14 - 16 - 14;
+        // 1.0.21-beta.3 (DN1, Michael 12/13: "add a donate button. That shows similar message as readme"): a Donate
+        // pill in the feedback row, left of its chevron; drawn after the row's hit, so a tap on it wins
+        float dw = measure("Donate", 15, hanken600) + 32, dx = c1 + colW - 16 - 12 - dw;
+        float ftx = c1 + 24 + 14, ftw = dx - 12 - ftx;
         rowText(c, "Send feedback", "Found a bug, or got it working on your model?", ftx, fy, 62, ftw);
         drawChevron(c, c1 + colW - 16, fy + 23, 0x80F4F1EC, true);
         if (live) hit(c1, fy, colW, 62, this::openFeedback);
+        roundRect(c, dx, fy + 13, dw, 36, 18, 0x33FFFFFF);
+        strokeRect(c, dx, fy + 13, dw, 36, 18, 0x80FFFFFF, 1);
+        drawCentered(c, "Donate", dx, fy + 13, dw, 36, 15, hanken600, LIGHT);
+        if (live) hit(dx, fy + 13, dw, 36, () -> { donateOpen = true; invalidate(); });
         rowDivider(c, c1, fy + 62, colW);
 
         groupHeading(c, "DISPLAY", c1, y0 + 192);
