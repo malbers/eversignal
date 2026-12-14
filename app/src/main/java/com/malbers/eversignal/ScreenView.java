@@ -4255,15 +4255,19 @@ public final class ScreenView extends View {
         c.drawRect(X(0), Y(0), X(vw), Y(480), p);
         Runnable back = () -> { helpOpen = false; invalidate(); };
         hits.add(new Object[]{new RectF(0, 0, getWidth(), getHeight()), back});
-        float qs = 210, pw = Math.min(vw - 40, 820), ph = 420, px = (vw - pw) / 2, py = 30;
+        float pw = Math.min(vw - 40, 820), ph = 420, px = (vw - pw) / 2, py = 30;
         hits.add(new Object[]{new RectF(X(px), Y(py), X(px + pw), Y(py + ph)), (Runnable) () -> { }});
         roundRect(c, px, py, pw, ph, 14, 0xFF1B1A19);
-        fitText(c, "Help on your phone", px + 24, py + 40, 22, hanken600, Color.WHITE, pw - 48);
-        float tw = pw - 48 - qs - 24, tx = px + 24, ty = py + 76;
+        // beta.4-2 (Michael 12/13, his photo: "make the QR bigger... right half should all be QR for small screen and
+        // better scanning"): the code fills the right half, full height; text, the address and Close on the left
+        float qs = Math.min(ph - 40, pw / 2 - 24), qx = px + pw - 20 - qs, qy = py + (ph - qs) / 2;
+        float tx = px + 24, tw = qx - 24 - tx;
+        fitText(c, "Help on your phone", tx, py + 40, 22, hanken600, Color.WHITE, tw);
+        float ty = py + 76;
         for (String line : wrap(HELP_TEXT, 16, hanken400, tw)) { text(c, line, tx, ty, 16, hanken400, 0xD9FFFFFF, tw + 4); ty += 24; }
-        float qx = px + pw - 24 - qs, qy = py + 64;
-        drawQrTile(c, HELP_URL, qx, qy, qs, "EverSignal Help", "Every screen, step by step");
-        float bw = measure("Close", 17, hanken600) + 36, bh = 40, bxx = px + pw - 24 - bw, byy = py + ph - bh - 20;
+        fitText(c, "malbers.github.io/eversignal/help", tx, ty + 14, 14, hanken500, 0x99FFFFFF, tw);
+        drawQrTile(c, HELP_URL, qx, qy, qs, null, null);
+        float bw = measure("Close", 17, hanken600) + 36, bh = 40, bxx = qx - 24 - bw, byy = py + ph - bh - 20;
         roundRect(c, bxx, byy, bw, bh, bh / 2, 0x1AFFFFFF);
         drawCentered(c, "Close", bxx, byy, bw, bh, 17, hanken600, Color.WHITE);
         hit(bxx, byy, bw, bh, back);
@@ -4282,6 +4286,7 @@ public final class ScreenView extends View {
             qp.setFilterBitmap(false); qp.setAntiAlias(false);
             c.drawBitmap(b, null, new RectF(left, topPx, left + sizePx, topPx + sizePx), qp);
         } else drawCentered(c, "QR code unavailable", qx, qy, qs, qs, 13, hanken500, DARK_TEXT);
+        if (title == null) return;   // HP1: Help's tile has no caption, the QR takes the space
         drawCentered(c, title, qx, qy + qs + 8, qs, 26, 17, hanken600, Color.WHITE);
         drawCentered(c, sub, qx, qy + qs + 34, qs, 22, 13, hanken400, 0x99FFFFFF);
     }
