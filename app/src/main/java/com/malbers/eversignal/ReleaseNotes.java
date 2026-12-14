@@ -18,7 +18,7 @@ public final class ReleaseNotes {
 
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
-        {"1.0.21", "2026-12-13",
+        {"1.0.21", "2026-12-14",
             "Optical, coax, USB and ARC inputs, read right! Play a CD player or TV into the Eversolo and EverSignal shows the input and the rate the player sends out (\"PCM 44.1 kHz\"), with the level meter. No more \"Hi-res stream\", no old track title, and no spectrum, time or DR where an input has none, the same as the Eversolo's own screen. Thanks to Ola L.",
             "Auto-fetch lyrics for a whole album! On a track with no lyrics, tap \"Auto-fetch this album\" next to Fetch lyrics: this track and the rest of the album get their lyrics from LRCLIB by themselves while the lyrics screen is up. Your own lyrics files still come first. Thanks to Jos V.",
             "Everything in the file! Detail › Track & file has a new Metadata section with the file's own tags: comments first, then anything Credits can't show, custom tags included. SACD ISOs show the disc's own text: songwriter, ISRC, catalogue number, disc date. Thanks to René G. C.",
@@ -30,7 +30,9 @@ public final class ReleaseNotes {
             "How long did that take? A finished album measurement now says how long it took. Thanks to Pierre C.",
             "Jump to any song! UP NEXT is now a button above the cover. Tap it for the whole queue, with the playing track marked, then tap any track to play it. Works for albums and SACD ISOs, so no more leaving EverSignal to pick a song.",
             "No more clearing PEAK by accident! UP NEXT moved away from the meter, and the right side has more room to breathe.",
-            "Numbers on the Level page! Switch the spectrum to NUMBERS for each channel's level now, max and min in dBFS, next to the file's own DR. Thanks to Rich P."},
+            "Numbers on the Level page! Switch the spectrum to NUMBERS for each channel's level now, max and min in dBFS, next to the file's own DR. Thanks to Rich P.",
+            "Cleaner lyrics screen! The black blocks on either side of the stats strip under the lyrics are gone.",
+            "foobar DR logs on 2-disc albums! When both discs sit in one folder, EverSignal now matches the log by song title, so the foobar results show."},
         {"1.0.20", "2026-12-12",
             "Big release! Thank you to Pierre C., Jos V., Rich P. and Václav H. Most of what's below came from your feedback, so keep it coming!",
             "## Signal path",
