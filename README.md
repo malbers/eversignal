@@ -680,6 +680,10 @@ More from the Eversolo Facebook groups:
 > "Nice, thanks!"<br>
 > **Emilio M.**
 
+## Tips
+
+**Measure a whole library in foobar.** foobar's DR Meter can write one `foo_dr.txt` per album folder in a single batch run, and EverSignal picks those up. Settings and steps: [foobar batch guide](docs/foobar-dr-batch-guide.txt).
+
 ## Feedback
 
 Found a bug, have an idea, or tried it on another Eversolo model? Easiest: tap the **gear** and scan the QR code with your phone. Or **[tell me here](https://docs.google.com/forms/d/e/1FAIpQLSdaQcFaXOcaRyZr520Lxir_NmPKtZG6aojfJ15XBwSbSB9ffQ/viewform)**. It's a short form, no account needed, and I read every one. If you're on GitHub, you can also [open an issue](https://github.com/malbers/eversignal/issues). A screenshot of the Detail pages helps a lot (blur the Device page first).

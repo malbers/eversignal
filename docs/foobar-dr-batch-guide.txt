@@ -1,0 +1,62 @@
+================================================================================
+FOOBAR2000 (foo_dr_meter) - BATCH PER-ALBUM DR LOG GUIDE & DEFAULT STRINGS
+================================================================================
+
+--------------------------------------------------------------------------------
+1. ORIGINAL DEFAULT STRINGS (SAVE FOR REVERTING LATER)
+--------------------------------------------------------------------------------
+* foo_dr_meter Album Grouping (Original Default):
+  %album artist% | %date% | %album% | %discnumber%
+
+* Playlist Sort String (Original Default):
+  %ALBUM ARTIST% - %DATE% - %ALBUM% - %DISCNUMBER% - %TRACKNUMBER% - %TITLE%
+
+
+--------------------------------------------------------------------------------
+2. BATCH PER-FOLDER SETTINGS (CURRENT SETUP)
+--------------------------------------------------------------------------------
+* foo_dr_meter Album Grouping (Preferences -> Tools / Advanced -> DR Meter):
+  $directory_path(%path%)
+
+* Automatic Log Writing:
+  - Enable automatic log file writing.
+  - Log file path / name: foo_dr.txt
+  - Leave automatic tag writing OFF unless you want audio file tags modified.
+
+* Playlist Sort String (Edit -> Sort -> Sort by...):
+  $directory_path(%path%) | %discnumber% | %tracknumber% | %filename%
+
+
+--------------------------------------------------------------------------------
+3. STEP-BY-STEP BATCH WORKFLOW
+--------------------------------------------------------------------------------
+1. Load Folders:
+   Drag your target album folders from File Explorer into a foobar2000 playlist.
+
+2. Sort Playlist:
+   Go to Edit -> Sort -> Sort by... and sort using:
+   $directory_path(%path%) | %discnumber% | %tracknumber% | %filename%
+   (This keeps all tracks in each folder grouped together and in track order.)
+
+3. Test Small First (3-5 Folders):
+   Select the tracks across 3-5 folders, right-click -> DR Meter (or Dynamic
+   Range Meter), and wait for the scan to finish.
+
+4. Verify Output:
+   Open those 3-5 folders in File Explorer and confirm each directory has its
+   own foo_dr.txt listing only that folder's tracks.
+
+5. Scale Up:
+   Once verified, load larger batches (e.g., 25-100 albums at a time), sort the
+   playlist with the string above, select the tracks, and run DR Meter.
+
+
+--------------------------------------------------------------------------------
+4. NOTES & CAVEATS
+--------------------------------------------------------------------------------
+* Multi-disc albums in separate subfolders (CD1, CD2) will get a separate
+  foo_dr.txt in each subfolder. If all discs are in one folder, they are
+  combined into a single foo_dr.txt.
+* Re-scanning a folder that already has foo_dr.txt will overwrite it depending
+  on your component's overwrite preference.
+================================================================================
