@@ -24,6 +24,7 @@ public final class ReleaseNotes {
             "Everything in the file! Detail › Track & file has a new Metadata section with the file's own tags: comments first, then anything Credits can't show, custom tags included. SACD ISOs show the disc's own text: songwriter, ISRC, catalogue number, disc date. Thanks to René G. C.",
             "Calmer Detail pages! The page dots fade out after 5 seconds and come back when you touch or swipe. Thanks to Miki222.",
             "Which version am I on? It's now at the bottom right of every Detail page but the first.",
+            "Help on your phone! Settings has a Help button next to Release notes: scan its QR code for the help page, with every screen, what to tap, and answers to common questions.",
             "Want to say thanks? Settings has a Donate button next to Send feedback, with QR codes to buy me a coffee or subscribe to my YouTube channel. Thank you!",
             "How long did that take? A finished album measurement now says how long it took. Thanks to Pierre C.",
             "Jump to any song! UP NEXT is now a button above the cover. Tap it for the whole queue, with the playing track marked, then tap any track to play it. Works for albums and SACD ISOs, so no more leaving EverSignal to pick a song.",

@@ -525,9 +525,10 @@ public final class ScreenView extends View {
     private void closeNotes() { notes = null; notesAction = null; notesPhoneUrl = null; phoneQr = null; invalidate(); }
 
     /** 1.0.15: Back closes an open dialog (release notes, a confirmation) or an info popup before anything else. */
-    public boolean dialogOpen() { return (donateOpen && onSettings()) || notes != null || queueRows != null || (info != null && System.currentTimeMillis() < infoUntil); }
+    public boolean dialogOpen() { return ((donateOpen || helpOpen) && onSettings()) || notes != null || queueRows != null || (info != null && System.currentTimeMillis() < infoUntil); }
     public void closeDialog() {
         if (donateOpen) { donateOpen = false; invalidate(); }   // DN1: Back closes Donate first
+        else if (helpOpen) { helpOpen = false; invalidate(); }   // HP1: Back closes Help first
         else if (phoneQr != null) { phoneQr = null; invalidate(); }   // W1: Back leaves the QR first, the notes stay
         else if (queueRows != null) closeQueue();
         else if (notes != null) closeNotes();
@@ -4210,6 +4211,7 @@ public final class ScreenView extends View {
             c.restore();
         }
         if (donateOpen) drawDonate(c);   // DN1: over the settings, Back / Close / a tap outside closes it
+        if (helpOpen) drawHelp(c);   // HP1: same, a QR code to the help page
     }
 
     // ---- 1.0.21-beta.3 (DN1, Michael 12/13): Donate. The player can't pay or browse, so it shows two QR codes.
@@ -4236,6 +4238,31 @@ public final class ScreenView extends View {
         float qx = px + pw - 24 - 2 * qs - 24, qy = py + 64;
         drawQrTile(c, DONATE_PAYPAL, qx, qy, qs, "Buy me a coffee", "PayPal");
         drawQrTile(c, DONATE_YOUTUBE, qx + qs + 24, qy, qs, "Subscribe", "YouTube · How to Hi-Fi");
+        float bw = measure("Close", 17, hanken600) + 36, bh = 40, bxx = px + pw - 24 - bw, byy = py + ph - bh - 20;
+        roundRect(c, bxx, byy, bw, bh, bh / 2, 0x1AFFFFFF);
+        drawCentered(c, "Close", bxx, byy, bw, bh, 17, hanken600, Color.WHITE);
+        hit(bxx, byy, bw, bh, back);
+    }
+
+    // ---- 1.0.21-beta.4 (HP1, Michael 12/13): Help. The player has no browser, so a QR code opens the help page on a phone.
+    private boolean helpOpen;
+    static final String HELP_URL = "https://malbers.github.io/eversignal/help/";
+    static final String HELP_TEXT = "Scan with your phone for the EverSignal help page: what every screen shows, what you "
+        + "can tap, and answers to the questions owners ask most. Made to read on your phone while you look at the Eversolo.";
+
+    private void drawHelp(Canvas c) {
+        p.reset(); p.setColor(0xE6000000);
+        c.drawRect(X(0), Y(0), X(vw), Y(480), p);
+        Runnable back = () -> { helpOpen = false; invalidate(); };
+        hits.add(new Object[]{new RectF(0, 0, getWidth(), getHeight()), back});
+        float qs = 210, pw = Math.min(vw - 40, 820), ph = 420, px = (vw - pw) / 2, py = 30;
+        hits.add(new Object[]{new RectF(X(px), Y(py), X(px + pw), Y(py + ph)), (Runnable) () -> { }});
+        roundRect(c, px, py, pw, ph, 14, 0xFF1B1A19);
+        fitText(c, "Help on your phone", px + 24, py + 40, 22, hanken600, Color.WHITE, pw - 48);
+        float tw = pw - 48 - qs - 24, tx = px + 24, ty = py + 76;
+        for (String line : wrap(HELP_TEXT, 16, hanken400, tw)) { text(c, line, tx, ty, 16, hanken400, 0xD9FFFFFF, tw + 4); ty += 24; }
+        float qx = px + pw - 24 - qs, qy = py + 64;
+        drawQrTile(c, HELP_URL, qx, qy, qs, "EverSignal Help", "Every screen, step by step");
         float bw = measure("Close", 17, hanken600) + 36, bh = 40, bxx = px + pw - 24 - bw, byy = py + ph - bh - 20;
         roundRect(c, bxx, byy, bw, bh, bh / 2, 0x1AFFFFFF);
         drawCentered(c, "Close", bxx, byy, bw, bh, 17, hanken600, Color.WHITE);
@@ -4280,9 +4307,15 @@ public final class ScreenView extends View {
         String ver = BuildConfig.VERSION_NAME;
         float verW = measure(ver, 16, mono500);
         text(c, ver, c1 + colW - verW, vy + 10 + 15, 16, mono500, LIGHT, verW + 2);
-        float bw = (colW - 8) / 2, by = vy + 10 + 20 + 10;
-        drawCheckButton(c, now, c1, by, bw, live);
-        button(c, "Release notes", c1 + bw + 8, by, bw, BTN_STROKE, LIGHT, live ? this::openAllNotes : null);
+        // 1.0.21-beta.4 (HP1, Michael 12/13: "a 3rd button next to Check for updates|Release Notes|Help"): Help and
+        // Release notes are as wide as their labels, Check for updates keeps the rest for its longer states
+        // ("1.0.21 available", "Install 1.0.21").
+        float by = vy + 10 + 20 + 10;
+        float hw = measure("Help", 15, hanken600) + 36, rw = measure("Release notes", 15, hanken600) + 32;
+        float kw = colW - rw - hw - 16;
+        drawCheckButton(c, now, c1, by, kw, live);
+        button(c, "Release notes", c1 + kw + 8, by, rw, BTN_STROKE, LIGHT, live ? this::openAllNotes : null);
+        button(c, "Help", c1 + kw + 8 + rw + 8, by, hw, BTN_STROKE, LIGHT, live ? () -> { helpOpen = true; invalidate(); } : null);
         // Send feedback, 62
         float fy = y0 + 130;   // 1.0.12-4: no line above, one below (Michael: feedback above the separator)
         drawQrIcon(c, c1, fy + 19, 0xB8F4F1EC);
