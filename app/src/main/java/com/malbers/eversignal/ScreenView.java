@@ -4286,17 +4286,16 @@ public final class ScreenView extends View {
         // Send feedback, 62
         float fy = y0 + 130;   // 1.0.12-4: no line above, one below (Michael: feedback above the separator)
         drawQrIcon(c, c1, fy + 19, 0xB8F4F1EC);
-        // 1.0.21-beta.3 (DN1, Michael 12/13: "add a donate button. That shows similar message as readme"): a Donate
-        // pill in the feedback row, left of its chevron; drawn after the row's hit, so a tap on it wins
-        float dw = measure("Donate", 15, hanken600) + 32, dx = c1 + colW - 16 - 12 - dw;
+        // 1.0.21-beta.3 (DN1, Michael 12/13): "Feedback & support" with two pills, [Donate] [Send feedback]. The row
+        // itself is no longer a button (a pill inside a tappable row with a chevron read as unclear, Michael 12/13:
+        // "go with the two pills"); Send feedback is rightmost, the primary, per the app UI rules
+        float sw = measure("Send feedback", 15, hanken600) + 32, sx = c1 + colW - sw;
+        float dw = measure("Donate", 15, hanken600) + 32, dx = sx - 10 - dw;
         float ftx = c1 + 24 + 14, ftw = dx - 12 - ftx;
-        rowText(c, "Send feedback", "Found a bug, or got it working on your model?", ftx, fy, 62, ftw);
-        drawChevron(c, c1 + colW - 16, fy + 23, 0x80F4F1EC, true);
-        if (live) hit(c1, fy, colW, 62, this::openFeedback);
-        roundRect(c, dx, fy + 13, dw, 36, 18, 0x33FFFFFF);
-        strokeRect(c, dx, fy + 13, dw, 36, 18, 0x80FFFFFF, 1);
-        drawCentered(c, "Donate", dx, fy + 13, dw, 36, 15, hanken600, LIGHT);
-        if (live) hit(dx, fy + 13, dw, 36, () -> { donateOpen = true; invalidate(); });
+        rowText(c, "Feedback & support", "Found a bug, or got it working on your model?", ftx, fy, 62, ftw);
+        // same outlined buttons as Check for updates / Release notes on this screen
+        button(c, "Donate", dx, fy + 9, dw, BTN_STROKE, LIGHT, live ? () -> { donateOpen = true; invalidate(); } : null);
+        button(c, "Send feedback", sx, fy + 9, sw, BTN_STROKE, LIGHT, live ? this::openFeedback : null);
         rowDivider(c, c1, fy + 62, colW);
 
         groupHeading(c, "DISPLAY", c1, y0 + 192);
