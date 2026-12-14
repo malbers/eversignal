@@ -4286,16 +4286,18 @@ public final class ScreenView extends View {
         // Send feedback, 62
         float fy = y0 + 130;   // 1.0.12-4: no line above, one below (Michael: feedback above the separator)
         drawQrIcon(c, c1, fy + 19, 0xB8F4F1EC);
-        // 1.0.21-beta.3 (DN1, Michael 12/13): "Feedback & support" with two pills, [Donate] [Send feedback]. The row
-        // itself is no longer a button (a pill inside a tappable row with a chevron read as unclear, Michael 12/13:
-        // "go with the two pills"); Send feedback is rightmost, the primary, per the app UI rules
-        float sw = measure("Send feedback", 15, hanken600) + 32, sx = c1 + colW - sw;
-        float dw = measure("Donate", 15, hanken600) + 32, dx = sx - 10 - dw;
-        float ftx = c1 + 24 + 14, ftw = dx - 12 - ftx;
-        rowText(c, "Feedback & support", "Found a bug, or got it working on your model?", ftx, fy, 62, ftw);
+        // 1.0.21-beta.3 (DN1, Michael 12/13, his layout: "found a bug.." [Send Feedback] | [Donate]): no headline, the
+        // line, then Send feedback right after it, a vertical divider, and Donate. The row itself isn't a button.
+        float dw = measure("Donate", 15, hanken600) + 32, dx = c1 + colW - dw;
+        float sw = measure("Send feedback", 15, hanken600) + 32, sx = dx - 21 - sw;
+        float ftx = c1 + 24 + 14, ftw = sx - 12 - ftx;
+        java.util.List<String> fl = wrap("Found a bug, or have a suggestion?", 14, hanken400, ftw);   // Michael 12/13
+        float fty = fy + (62 - fl.size() * 19) / 2f + 14;
+        for (String line : fl) { text(c, line, ftx, fty, 14, hanken400, 0xD9F4F1EC, ftw + 4); fty += 19; }
         // same outlined buttons as Check for updates / Release notes on this screen
-        button(c, "Donate", dx, fy + 9, dw, BTN_STROKE, LIGHT, live ? () -> { donateOpen = true; invalidate(); } : null);
         button(c, "Send feedback", sx, fy + 9, sw, BTN_STROKE, LIGHT, live ? this::openFeedback : null);
+        roundRect(c, dx - 11, fy + 15, 1, 32, 0, DIV);   // the vertical divider between the two
+        button(c, "Donate", dx, fy + 9, dw, BTN_STROKE, LIGHT, live ? () -> { donateOpen = true; invalidate(); } : null);
         rowDivider(c, c1, fy + 62, colW);
 
         groupHeading(c, "DISPLAY", c1, y0 + 192);
