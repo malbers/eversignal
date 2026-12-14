@@ -4291,7 +4291,7 @@ public final class ScreenView extends View {
         float dw = measure("Donate", 15, hanken600) + 32, dx = c1 + colW - dw;
         float sw = measure("Send feedback", 15, hanken600) + 32, sx = dx - 21 - sw;
         float ftx = c1 + 24 + 14, ftw = sx - 12 - ftx;
-        java.util.List<String> fl = wrap("Found a bug, or have a suggestion?", 14, hanken400, ftw);   // Michael 12/13
+        java.util.List<String> fl = wrap("Bugs and ideas welcome", 14, hanken400, ftw);   // Michael 12/13: "most relaxed"
         float fty = fy + (62 - fl.size() * 19) / 2f + 14;
         for (String line : fl) { text(c, line, ftx, fty, 14, hanken400, 0xD9F4F1EC, ftw + 4); fty += 19; }
         // same outlined buttons as Check for updates / Release notes on this screen
