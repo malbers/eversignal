@@ -203,15 +203,16 @@ final class BadgeInfo {
         String v = t.volume == null ? null : t.volume.replace("-", "\u2212");
         if (t.volumeLocked) {
             l.add("Lock closed: volume passthrough is on.");
-            l.add(WHY + "the Eversolo sends its full level and leaves the volume to your amp or DAC, so the music leaves it unchanged.");
+            l.add(WHY + "the Eversolo sends its full level and leaves the volume to the DAC or amp after it, so the music leaves it unchanged.");
             l.add("\u2022  The volume can't stand in the way of Bit-perfect.");
-            l.add("\u2022  Set the volume on your amp or DAC, not on the Eversolo.");
+            l.add("\u2022  Set the volume on the DAC or amp after the Eversolo, not on the Eversolo.");
             warn(l);
         } else if (t.volumeOk) {
             l.add("Lock open: volume passthrough is off, and the volume is at 0 dB.");
             l.add(WHY + "at 0 dB the Eversolo's digital volume leaves the samples alone, so it doesn't stand in the way of Bit-perfect.");
             l.add("\u2022  Turn it down and the Eversolo plays quieter by making every sample smaller, which changes the music.");
-            l.add("\u2022  To keep Bit-perfect at any volume: turn on volume passthrough and use your amp's volume.");
+            l.add("\u2022  For Bit-perfect at any volume, if you have a DAC or amp after the Eversolo that sets the volume: turn on volume passthrough and use its volume.");
+            l.add("\u2022  No DAC or amp after the Eversolo that sets the volume? Keep passthrough off and use the Eversolo's volume. That's fine, it just isn't Bit-perfect below 0 dB.");
             warn(l);
         } else if (t.analogVolume) {
             l.add("Volume " + (v == null ? "lowered" : v) + ": analog volume on this output.");
@@ -220,7 +221,8 @@ final class BadgeInfo {
         } else {
             l.add("Volume " + (v == null ? "lowered" : v) + ": the Eversolo's digital volume is turned down.");
             l.add(WHY + "digital volume plays quieter by making every sample smaller, so the music leaving the Eversolo isn't Bit-perfect.");
-            l.add("\u2022  Fix: turn on volume passthrough and use your amp or DAC's volume instead.");
+            l.add("\u2022  Fix, if you have a DAC or amp after the Eversolo that sets the volume: turn on volume passthrough and use its volume instead.");
+            l.add("\u2022  No DAC or amp after the Eversolo that sets the volume? Keep passthrough off and use the Eversolo's volume. That's fine, it just isn't Bit-perfect below 0 dB.");
             warn(l);
         }
         return l;
