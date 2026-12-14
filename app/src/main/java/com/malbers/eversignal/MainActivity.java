@@ -1173,6 +1173,8 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                 view.setLyrics(found);
                 view.setLyricsSavable(savable);
                 if (savable) checkLyricsSaved(key);   // C2-A
+                if (found == null) autoFetchCheck(key);   // LY1: nothing of its own: ask LRCLIB if armed for this album
+                else if (autoFetchAlbum != null) autoFetchCheck(null);   // LY1: still follow album changes
             });
         });
     }
@@ -1202,6 +1204,68 @@ public class MainActivity extends Activity implements ScreenView.Actions {
 
     /** beta.4 (L1): the lyrics on screen are untimed text from a file beside the song (kept if LRCLIB has nothing better). */
     private boolean lyricsUntimedFile;
+
+    /**
+     * 1.0.21-beta.3 (LY1, Michael 12/13 + Jos V.): "Auto-fetch this album". Armed from the lyrics screen; while the same
+     * album plays and the lyrics screen is up, a track with no lyrics of its own (no .lrc/.txt, nothing fetched before)
+     * asks LRCLIB once by itself, as if "Fetch lyrics" were tapped. A new album or a restart switches it off.
+     * Own untimed .txt files are never swapped automatically (beta.4 L1 rule: only on a tap).
+     */
+    private String autoFetchAlbum;
+
+    /** LY1: what "this album" means: the album name plus, for a file, its folder (one ISO = one album folder). */
+    static String albumKey(String album, String path) {
+        String folder = null;
+        if (path != null && !path.startsWith("http")) {
+            String p = path.contains("#") ? path.substring(0, path.indexOf('#')) : path;   // SACD ISO track: <iso>#<n>
+            int slash = p.lastIndexOf('/');
+            folder = slash > 0 ? p.substring(0, slash) : null;
+        }
+        if ((album == null || album.trim().isEmpty()) && folder == null) return null;
+        return (album == null ? "" : album.trim()) + "|" + (folder == null ? "" : folder);
+    }
+
+    /**
+     * 1.0.21-beta.3 (TG1, Michael 12/13): the playing file's own tags for Detail › Track & file, read once per file off
+     * the screen thread. Null = nothing to read (a stream, an input, no File access); TAGS_READING while it reads.
+     */
+    private String tagsPath;
+    private java.util.List<String[]> tagsList;
+    @Override public java.util.List<String[]> fileTags(String path) {
+        if (path == null || !canReadFiles() || !ArtLoader.isLocal(path)) return null;
+        if (path.equals(tagsPath)) return tagsList == null ? ScreenView.TAGS_READING : tagsList;
+        tagsPath = path;
+        tagsList = null;
+        final String p = path;
+        final String file = p.contains("#") ? p.substring(0, p.indexOf('#')) : p;   // SACD ISO track: <iso>#<n>
+        artExec.execute(() -> {
+            java.util.List<String[]> l = SongTags.extras(new java.io.File(file));
+            ui.post(() -> { if (p.equals(tagsPath)) { tagsList = l; view.invalidate(); } });
+        });
+        return ScreenView.TAGS_READING;
+    }
+
+    @Override public void toggleAutoFetch() {
+        if (autoFetchAlbum != null) { autoFetchAlbum = null; view.setAutoFetch(false); return; }
+        Poller.Snapshot s = last;
+        Track t = s == null ? null : s.track;
+        String key = t == null ? null : albumKey(t.album, s.playingFrom);
+        if (key == null) { view.toast("No album to follow for this track", 3000); return; }
+        autoFetchAlbum = key;
+        view.setAutoFetch(true);
+        view.toast("Auto-fetch on for this album", 2500);
+        fetchLyrics();   // the first tap also does what "Fetch lyrics" does for this track
+    }
+
+    /** LY1: called when a track's own lookup found nothing; keeps the toggle in step with the album. */
+    private void autoFetchCheck(String key) {
+        if (autoFetchAlbum == null) return;
+        Poller.Snapshot s = last;
+        Track t = s == null ? null : s.track;
+        String album = t == null ? null : albumKey(t.album, s.playingFrom);
+        if (album == null || !album.equals(autoFetchAlbum)) { autoFetchAlbum = null; view.setAutoFetch(false); return; }
+        if (key != null && key.equals(lyricsFor) && view.lyricsScreenUp()) fetchLyrics();
+    }
 
     /** 1.0.16-beta.7 (Michael, I4): the "Fetch lyrics" tap. Asks LRCLIB once, keeps the answer in app storage. */
     @Override public void fetchLyrics() {

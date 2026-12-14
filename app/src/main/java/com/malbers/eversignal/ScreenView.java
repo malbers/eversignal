@@ -74,6 +74,9 @@ public final class ScreenView extends View {
         void cancelDr();
         void exportDr();
         void fetchLyrics();   // 1.0.16-beta.7: ask LRCLIB for the playing track's lyrics (only on tap)
+        void toggleAutoFetch();   // 1.0.21-beta.3 (LY1): "Auto-fetch this album" on the lyrics screen
+        /** TG1: the file's own tags (SongTags.extras); null = no readable local file, TAGS_READING while read. */
+        java.util.List<String[]> fileTags(String path);
         void saveLyrics();    // 1.0.18-beta.2 (Pierre C.): fetched lyrics → Download/EverSignal/Lyrics (only on tap)
         boolean coverAppInstalled();   // 1.0.20 (More art card): is AddMyCoverArt on this player?
         void openCoverApp();           // 1.0.20: open AddMyCoverArt on the playing album
@@ -109,6 +112,18 @@ public final class ScreenView extends View {
     /** 1.0.15: the stats line, dots and LYRICS button: shown on open, hidden by the slideshow (ViewerChrome). */
     private final ViewerChrome vChrome = new ViewerChrome();
     public boolean viewerOpen() { return viewer != null; }
+    /** TG1: what fileTags() returns while the file is being read (compared by identity). */
+    static final java.util.List<String[]> TAGS_READING = java.util.Collections.unmodifiableList(new ArrayList<>());
+    /** LY1: the lyrics view is up (full screen open with lyrics switched on), so auto-fetch may ask LRCLIB. */
+    public boolean lyricsScreenUp() { return viewer != null && lyricsOn; }
+
+    /**
+     * 1.0.21-beta.3 (LY1, Michael 12/13: a toggle on the lyrics screen, "auto-fetch lyrics for album", not forever;
+     * Jos V. asked the same): armed, the next tracks of this album with no lyrics ask LRCLIB on their own.
+     */
+    private boolean autoFetch;
+    public void setAutoFetch(boolean on) { autoFetch = on; invalidate(); }
+    static final String AUTO_OFF = "Auto-fetch this album", AUTO_ON = "Auto-fetch on · this album";
     public String viewerFolder() { return viewer == null ? null : viewer.folder; }
     public void closeViewer() { if (viewer != null) { viewer.close(); viewer = null; vPromo = false; zoom.reset(); zDetail.clear(); invalidate(); } }
 
@@ -445,7 +460,22 @@ public final class ScreenView extends View {
     static boolean meterVisible(boolean supported, boolean detail, int page, boolean viewerOpen, boolean onSettings, boolean foreground) {
         return supported && foreground && !viewerOpen && !onSettings && (!detail || page == LEVEL_PAGE);
     }
-    public void setDetail(boolean d) { detail = d; invalidate(); }
+    public void setDetail(boolean d) { if (d && !detail) dotsAt = System.currentTimeMillis(); detail = d; invalidate(); }
+
+    /**
+     * 1.0.21-beta.3 (PD1, Miki222 + Michael 12/13: "the dissappearing of the dots after 5 seconds, I agree"): the Detail
+     * dots, the "N / 7 Page" label and the page-1 swipe hint show for 5 s after you arrive, swipe or touch, then fade out.
+     */
+    static final long DOTS_SHOW_MS = 5000, DOTS_FADE_MS = 600;
+    private long dotsAt = 0;
+    private int dotsPage = -1;
+
+    /** PD1: 1 while shown, falling to 0 over the fade. */
+    static float dotsAlpha(long sinceMs) {
+        if (sinceMs < DOTS_SHOW_MS) return 1f;
+        if (sinceMs >= DOTS_SHOW_MS + DOTS_FADE_MS) return 0f;
+        return 1f - (sinceMs - DOTS_SHOW_MS) / (float) DOTS_FADE_MS;
+    }
     /** 1.0.10: jump to a Detail page (the gear opens Settings & about). */
     public void showPage(int p) {
         if (p == FEEDBACK_PAGE && page != FEEDBACK_PAGE) pageBeforeSettings = detail ? page : 0;
@@ -874,6 +904,7 @@ public final class ScreenView extends View {
         boolean paused = t.badge == Track.Badge.PAUSED;
         labelV4(c, "LEVEL", 16, 80, 0.1f);
         String right = paused ? "Paused · meters resume on play"
+                : t.input ? t.inputName   // IN2: no track on an input
                 : (t.title == null ? "" : t.title) + (t.artist == null ? "" : " · " + t.artist);
         float rw = Math.min(vw - 140, measure(right, 14, hanken400));
         text(c, right, vw - 16 - rw, 80, 14, hanken400, 0x99F4F1EC, rw + 2);
@@ -905,9 +936,11 @@ public final class ScreenView extends View {
 
         // 1.0.21 (R1, Rich P.): the left panel is the spectrum (BARS) or the NUMBERS, switched top right
         float px = 16, pw = vw - 348;
-        if (levelNumbers) drawLevelNumbers(c, t, m, px, pw);
+        // IN2: an input has no spectrum (getSpectrumData available false; the stock player shows VU only), so the
+        // panel is always NUMBERS there and the BARS / NUMBERS switch is hidden (Michael 12/13: "hide the spectrum")
+        if (levelNumbers || t.input) drawLevelNumbers(c, t, m, px, pw);
         else drawLevelSpectrum(c, m);
-        drawLevelSwitch(c, px + pw - LSW_W, 202);   // after the panel: hits are searched last-first, so the switch wins
+        if (!t.input) drawLevelSwitch(c, px + pw - LSW_W, 202);   // after the panel: hits are searched last-first, so the switch wins
 
         // readouts
         float rx = vw - 16 - 288, c1 = (288 - 20) * 1.4f / 2.4f, c2x = rx + c1 + 20;
@@ -1034,6 +1067,11 @@ public final class ScreenView extends View {
 
         // the file's own DR scan
         roundRect(c, px, 377, pw, 3, 1, 0x33F4F1EC);   // 3 tall: thin lines vanish on the player's screen
+        if (t.input) {   // IN2: no file on an input, so no DR line ("FROM THE FILE not measured" read like a missed scan)
+            text(c, "No file on an input, so no dynamic range. The meter above reads what " + t.inputName + " sends.",
+                px, 408, 14, hanken400, 0x99F4F1EC, pw);
+            return;
+        }
         labelV4(c, "FROM THE FILE", px, 408, 0.1f);
         float fx = px + measureSpaced("FROM THE FILE", 13, hanken600, 0.1f) + 22;
         DrScan.Item it = t.externalApp ? null : drTrack;
@@ -1138,7 +1176,7 @@ public final class ScreenView extends View {
             case BIT_PERFECT: case DSD_NATIVE: return GREEN;
             case EQ_ACTIVE: case RESAMPLED: case DSD_TO_PCM: case VOLUME: return AMBER;
             case MQA: return VIOLET;
-            case CHECKING: case HIRES_STREAM: case EXTERNAL_APP: case UNVERIFIED: return BLUE;
+            case CHECKING: case HIRES_STREAM: case EXTERNAL_APP: case INPUT: case UNVERIFIED: return BLUE;
             case PAUSED: return LIGHT;
             default: return ORANGE;   // Lossy
         }
@@ -1505,7 +1543,7 @@ public final class ScreenView extends View {
             case DSD_NATIVE: case DSD_TO_PCM: return AMBER;
             case MQA: return VIOLET;
             case BIT_PERFECT: return GREEN;
-            case HIRES_STREAM: case EXTERNAL_APP: case UNVERIFIED: return BLUE;
+            case HIRES_STREAM: case EXTERNAL_APP: case INPUT: case UNVERIFIED: return BLUE;
             case PAUSED: case CHECKING: return 0xFFA9A39B;
             default: return ORANGE;
         }
@@ -1777,6 +1815,7 @@ public final class ScreenView extends View {
 
     private void drawProgress(Canvas c, Poller.Snapshot sn, float x, float y, float w, float size) {
         Track t = sn.track;
+        if (t != null && t.input) return;   // IN2: no track position on an input (it read 0:00 under an empty bar)
         long pos = position(sn);
         float frac = t.durationMs > 0 ? Math.min(1f, pos / (float) t.durationMs) : 0;
         roundRect(c, x, y, w, 4, 2, 0x24FFFFFF);
@@ -1863,10 +1902,11 @@ public final class ScreenView extends View {
         long pos = position(sn);
         float frac = t.durationMs > 0 ? Math.min(1f, pos / (float) t.durationMs) : 0;
         // 1.0.10: the bar gives way first, so the time never runs under the pause button
-        String time = mss(pos) + " / " + (t.durationMs > 0 ? mss(t.durationMs) : "–");
+        // IN2: an input has no track position, so no time and no bar (it read "0:00 / –")
+        String time = t.input ? "" : mss(pos) + " / " + (t.durationMs > 0 ? mss(t.durationMs) : "–");
         float timeW = measure(time, 14, mono400), room = px - 10 - bx;
         float barW = Math.min(200, room - timeW - 18);
-        if (barW >= 30) {
+        if (barW >= 30 && !t.input) {
             roundRect(c, bx, by + 9, barW, 3, 1.5f, 0x24FFFFFF);
             if (frac > 0) roundRect(c, bx, by + 9, barW * frac, 3, 1.5f, LIGHT);
             bx += barW + 10;
@@ -2195,16 +2235,30 @@ public final class ScreenView extends View {
         float d = 7, gap = 10, total = n * d + (n - 1) * gap;
         float x = (vw - total) / 2f, y = 469;
         if (page == FEEDBACK_PAGE) { text(c, PAGES[page], 16, y + 8, 13, hanken500, 0x99FFFFFF, 330); return; }
+        // VN1 (Michael 12/13: "so we can clearly see what version they are running"): the version, bottom right, on every
+        // Detail page but the first (its swipe hint sits there). It stays: a tester's photo should always show it.
+        if (page != 0) {
+            String ver = "EverSignal " + BuildConfig.VERSION_NAME;
+            text(c, ver, vw - 16 - measure(ver, 12, hanken400), y + 8, 12, hanken400, 0x59FFFFFF, 260);
+        }
+        // PD1: shown for 5 s after arriving, a swipe or a touch, then faded out (and not tappable while hidden)
+        long now = System.currentTimeMillis();
+        if (page != dotsPage) { dotsPage = page; dotsAt = now; }
+        long since = now - dotsAt;
+        float a = dotsAlpha(since);
+        if (a < 1f && a > 0f) redrawIn(16);
+        else if (a == 1f) redrawIn(DOTS_SHOW_MS - since + 1);
+        if (a <= 0f) return;
         for (int i = 0; i < n; i++) {
-            p.reset(); p.setAntiAlias(true); p.setColor(i == page ? LIGHT : 0x40FFFFFF);
+            p.reset(); p.setAntiAlias(true); p.setColor(alpha(i == page ? LIGHT : 0x40FFFFFF, a));
             c.drawCircle(X(x + d / 2), Y(y + d / 2), d / 2 * s, p);
             final int target = i;
             hit(x - 4, y - 6, d + 8, d + 12, () -> { page = target; invalidate(); });
             x += d + gap;
         }
-        text(c, (page + 1) + " / " + n + "  " + PAGES[page], 16, y + 8, 13, hanken500, 0x99FFFFFF, 330);
+        text(c, (page + 1) + " / " + n + "  " + PAGES[page], 16, y + 8, 13, hanken500, alpha(0x99FFFFFF, a), 330);
         // 1.0.20: the hint names the next page, so Dynamic range is found from the first screen of Detail
-        if (page == 0) text(c, SWIPE_HINT, vw - 16 - measure(SWIPE_HINT, 13, hanken500), y + 8, 13, hanken500, 0x73FFFFFF, 260);
+        if (page == 0) text(c, SWIPE_HINT, vw - 16 - measure(SWIPE_HINT, 13, hanken500), y + 8, 13, hanken500, alpha(0x73FFFFFF, a), 260);
     }
 
     private void drawStatsPage(Canvas c, Poller.Snapshot sn) {
@@ -2594,7 +2648,8 @@ public final class ScreenView extends View {
         Integer v = a.value();
         if (v != null) return (a.formats != null ? a.formats + " · " : "") + "DR" + v + "   (" + DrScan.trackCount(a.items.size())
             + (a.failed > 0 ? ", " + a.failed + " unreadable" : "")
-            + (a.fromFoobar <= 0 ? "" : a.fromFoobar >= a.items.size() ? " · foobar log" : ", " + a.fromFoobar + " from foobar log") + ")";
+            + (a.fromFoobar <= 0 ? "" : a.fromFoobar >= a.items.size() ? " · foobar log" : ", " + a.fromFoobar + " from foobar log")
+            + (a.tookMs > 0 ? " · took " + clock(a.tookMs) : "") + ")";   // F7 (Pierre C.): the whole album's measuring time
         // fix14 (Pierre C.'s screenshot: "4 of 4 tracks measured" with nothing below, all four were Dolby)
         if (a.items.isEmpty() && a.failed > 0 && a.done >= a.total)
             return "can't measure: " + (a.failWhy != null ? a.failWhy : "no track could be decoded")
@@ -2655,11 +2710,33 @@ public final class ScreenView extends View {
         if (sn.playingFrom == null) from.row("Path", null);
         out.add(from);
 
+        // the Credits values, worked out once: Credits shows them, Metadata (TG1) skips only the ones that have a value
+        Map<String, String> cr = new java.util.LinkedHashMap<>();
+        cr.put("Title", t.title); cr.put("Artist", t.artist); cr.put("Album artist", v(q, "albumArtist"));
+        cr.put("Album", v(q, "album") != null ? v(q, "album") : t.album); cr.put("Composer", v(q, "composer"));
+        cr.put("Year", v(q, "date")); cr.put("Genre", v(q, "genreName")); cr.put("Track no.", nz(v(q, "number")));
+        cr.put("Disc", nz(v(q, "diskNumber")));
+
+        // 1.0.21-beta.3 (TG1, Michael 12/13): the file's own tags, full width under Playing from. Everything non-empty
+        // in the file except what Credits already shows; a Credits row that reads N/A gets the file's value here.
+        java.util.List<String[]> fileTags = actions == null ? null : actions.fileTags(sn.playingFrom);
+        if (fileTags != null) {
+            Section meta = new Section("Metadata (from the file)", FULL);
+            if (fileTags == TAGS_READING) meta.row("Tags", "reading the file…");
+            else {
+                for (String[] kv : fileTags) {
+                    String shown = cr.get(kv[0]);
+                    if (shown != null && !shown.trim().isEmpty()) continue;   // Credits has it already
+                    meta.row(kv[0], kv[1]);
+                }
+            }
+            // Michael 12/13: "if any meta-data field is empty don't show it": empty tags never get here (SongTags drops
+            // them), and with nothing left the section isn't shown at all
+            if (!meta.empty()) out.add(meta);
+        }
+
         Section credits = new Section("Credits", FLOW);
-        credits.row("Title", t.title).row("Artist", t.artist).row("Album artist", v(q, "albumArtist"))
-            .row("Album", v(q, "album") != null ? v(q, "album") : t.album).row("Composer", v(q, "composer"))
-            .row("Year", v(q, "date")).row("Genre", v(q, "genreName")).row("Track no.", nz(v(q, "number")))
-            .row("Disc", nz(v(q, "diskNumber")));
+        for (Map.Entry<String, String> e : cr.entrySet()) credits.row(e.getKey(), e.getValue());
         if (!t.tags.isEmpty()) credits.row("Edition", String.join(" · ", t.tags));
         out.add(credits);
 
@@ -3422,35 +3499,56 @@ public final class ScreenView extends View {
     }
 
     /** 1.0.20 (A4): "No lyrics" and, when there is one, the LRCLIB pill, side by side and centred, one row at y. */
-    private void drawNoLyricsRow(Canvas c, float y) { drawNoteRow(c, "No lyrics", fetchLabel(), y); }
+    /**
+     * 1.0.20 (A4): "No lyrics" and, when there is one, the LRCLIB pill, side by side and centred, one row at y.
+     * LY1 (Michael's screenshot 12/13, "we have a lot of room here"): the "Auto-fetch this album" pill sits right of
+     * the LRCLIB pill, lit (filled) while armed. Shown whenever the track can be looked up, or while armed.
+     */
+    private void drawNoLyricsRow(Canvas c, float y) {
+        String auto = lyricsFetch != FETCH_NONE || autoFetch ? (autoFetch ? AUTO_ON : AUTO_OFF) : null;
+        float aw = auto == null ? 0 : measure(auto, 15, hanken600) + 32;
+        float end = drawNoteRow(c, "No lyrics", fetchLabel(), y, aw > 0 ? aw + 12 : 0);
+        if (auto == null) return;
+        float ax = end + 12;
+        roundRect(c, ax, y, aw, 36, 18, autoFetch ? LIGHT : 0x33FFFFFF);
+        strokeRect(c, ax, y, aw, 36, 18, autoFetch ? LIGHT : 0x80FFFFFF, 1);
+        drawCentered(c, auto, ax, y, aw, 36, 15, hanken600, autoFetch ? 0xFF111111 : LIGHT);
+        hit(ax, y, aw, 36, actions::toggleAutoFetch);
+    }
 
     /** beta.4 (L1): the same row under untimed text from a file beside the song: a short note and the LRCLIB pill. */
-    private void drawNoteRow(Canvas c, String note, String label, float y) {
+    private void drawNoteRow(Canvas c, String note, String label, float y) { drawNoteRow(c, note, label, y, 0); }
+
+    /** The note row centred with `extra` room kept on its right (LY1); returns where the row's content ends. */
+    private float drawNoteRow(Canvas c, String note, String label, float y, float extra) {
         // 1.0.20-beta.5 (C1-A + E2): a lookup result is one plain line in the row for 5 s, then just the note; a state
         // that can't be tapped never wears a pill (only real buttons get a box)
         if (isFetchResult(lyricsFetch)) {
             boolean showing = fetchResultShowing(lyricsFetch, fetchResultAt, System.currentTimeMillis());
-            drawCentered(c, showing ? fetchResultText(lyricsFetch) : note, 0, y, vw, 36, 16, hanken500, 0x99FFFFFF);
-            return;
+            String line = showing ? fetchResultText(lyricsFetch) : note;
+            float tw = measure(line, 16, hanken500) + 4, tx = (vw - tw - extra) / 2;
+            drawCentered(c, line, tx, y, tw, 36, 16, hanken500, 0x99FFFFFF);
+            return tx + tw;
         }
         float nw = measure(note, 16, hanken500) + 4;
         boolean tappable = lyricsFetch == FETCH_READY || lyricsFetch == FETCH_FAILED;
         if (label != null && !tappable) {   // "Looking up lyrics…": plain text beside the note, no box
             float lw = measure(label, 15, hanken500);
-            float lx = (vw - nw - 16 - lw) / 2;
+            float lx = (vw - nw - 16 - lw - extra) / 2;
             drawCentered(c, note, lx, y, nw, 36, 16, hanken500, 0x99FFFFFF);
             drawCentered(c, label, lx + nw + 16, y, lw, 36, 15, hanken500, 0x99FFFFFF);
-            return;
+            return lx + nw + 16 + lw;
         }
         float pw = label == null ? 0 : measure(label, 15, hanken600) + 32;
-        float x0 = (vw - nw - (pw > 0 ? 16 + pw : 0)) / 2;
+        float x0 = (vw - nw - (pw > 0 ? 16 + pw : 0) - extra) / 2;
         drawCentered(c, note, x0, y, nw, 36, 16, hanken500, 0x99FFFFFF);
-        if (label == null) return;
+        if (label == null) return x0 + nw;
         float px = x0 + nw + 16;
         roundRect(c, px, y, pw, 36, 18, tappable ? 0x33FFFFFF : 0x14FFFFFF);
         strokeRect(c, px, y, pw, 36, 18, tappable ? 0x80FFFFFF : 0x33FFFFFF, 1);
         drawCentered(c, label, px, y, pw, 36, 15, hanken600, tappable ? LIGHT : 0x99FFFFFF);
         if (tappable) hit(px, y, pw, 36, actions::fetchLyrics);
+        return px + pw;
     }
 
     /** The LRCLIB pill's text for the current fetch state, null when there is no pill. */
@@ -4078,9 +4176,9 @@ public final class ScreenView extends View {
             lx += bw + 8;
         }
         long pos = position(sn);
-        String time = mss(pos) + " / " + (t.durationMs > 0 ? mss(t.durationMs) : "–");
+        String time = t.input ? "" : mss(pos) + " / " + (t.durationMs > 0 ? mss(t.durationMs) : "–");   // IN2
         float timeW = measure(time, 13, mono400);
-        if (pbx - 10 - lx >= 64 + 8 + timeW) {          // the mini bar gives way first
+        if (!t.input && pbx - 10 - lx >= 64 + 8 + timeW) {          // the mini bar gives way first
             float frac = t.durationMs > 0 ? Math.min(1f, pos / (float) t.durationMs) : 0;
             roundRect(c, lx, ly + 8.5f, 64, 3, 1.5f, 0x24F4F1EC);
             if (frac > 0) roundRect(c, lx, ly + 8.5f, 64 * frac, 3, 1.5f, LIGHT);
@@ -4573,6 +4671,7 @@ public final class ScreenView extends View {
         switch (e.getAction()) {
             case MotionEvent.ACTION_DOWN:
                 gate.down();
+                if (detail) { dotsAt = System.currentTimeMillis(); invalidate(); }   // PD1: a touch brings the dots back
                 downInfoScroll = infoScroll; infoDragged = false;
                 downX = e.getX(); downY = e.getY(); downScroll = notes != null || queueRows != null ? notesScroll : scroll[page]; dragging = false;
                 lyrDownMid = lyrBrowsing ? lyrViewY : lyrViewMid; lyrDragging = false;

@@ -18,7 +18,13 @@ public final class ReleaseNotes {
 
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
-        {"1.0.21", "2026-12-12",
+        {"1.0.21", "2026-12-13",
+            "Optical, coax, USB and ARC inputs, read right! Play a CD player or TV into the Eversolo and EverSignal shows the input and the rate the player sends out (\"PCM 44.1 kHz\"), with the level meter. No more \"Hi-res stream\", no old track title, and no spectrum, time or DR where an input has none, the same as the Eversolo's own screen. Thanks to Ola L.",
+            "Auto-fetch lyrics for a whole album! On a track with no lyrics, tap \"Auto-fetch this album\" next to Fetch lyrics: this track and the rest of the album get their lyrics from LRCLIB by themselves while the lyrics screen is up. Your own lyrics files still come first. Thanks to Jos V.",
+            "Everything in the file! Detail › Track & file has a new Metadata section with the file's own tags: comments first, then anything Credits can't show, custom tags included.",
+            "Calmer Detail pages! The page dots fade out after 5 seconds and come back when you touch or swipe. Thanks to Miki222.",
+            "Which version am I on? It's now at the bottom right of every Detail page but the first.",
+            "How long did that take? A finished album measurement now says how long it took. Thanks to Pierre C.",
             "Jump to any song! UP NEXT is now a button above the cover. Tap it for the whole queue, with the playing track marked, then tap any track to play it. Works for albums and SACD ISOs, so no more leaving EverSignal to pick a song.",
             "No more clearing PEAK by accident! UP NEXT moved away from the meter, and the right side has more room to breathe.",
             "Numbers on the Level page! Switch the spectrum to NUMBERS for each channel's level now, max and min in dBFS, next to the file's own DR. Thanks to Rich P."},

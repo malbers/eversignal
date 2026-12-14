@@ -109,6 +109,14 @@ final class BadgeInfo {
                 if (note != null) l.add(note);
                 volumeLine(l, t);
                 break;
+            case INPUT:
+                // 1.0.21-beta.3 (IN2): an input (optical, coax, USB, Bluetooth, ARC) plays through the player as a DAC
+                l.add(t.inputName + ": another device is playing into the Eversolo, which works as its DAC.");
+                if (note != null) l.add(note);
+                l.add("The player shares only the rate it sends out, not what arrives, so there's no Bit-perfect verdict.");
+                l.add("On an input it offers only the analog outputs (XLR and RCA). The level meter works, the spectrum doesn't.");
+                volumeLine(l, t);
+                break;
             case EXTERNAL_APP: {
                 // 1.0.12.10 (Michael): action first, the "why no verdict" in one line at the end
                 String app = t.playerLabel == null ? "The app" : t.playerLabel;

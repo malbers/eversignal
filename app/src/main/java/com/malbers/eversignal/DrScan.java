@@ -67,6 +67,11 @@ final class DrScan {
         volatile String formats;
         /** When this album's measuring started (System.currentTimeMillis), for the running clock; 0 = not running. */
         volatile long startedAt;
+        /**
+         * 1.0.21-beta.3 (F7, Pierre C.): how long measuring the whole album took, set once it finishes with at least
+         * one track measured here (0 = nothing measured this time: all cached, all from foobar, or cancelled).
+         */
+        volatile long tookMs;
 
         /** 1.0.20: one unreadable file: counted, named, and given its short row label ("DST not supported"). */
         void addFailed(File f) {
@@ -550,6 +555,7 @@ final class DrScan {
             a.done++;
             p.update(a);
         }
+        if (!todo.isEmpty() && !cancel.get()) a.tookMs = System.currentTimeMillis() - a.startedAt;   // F7
         a.running = false;
         p.update(a);
         return a;
