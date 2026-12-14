@@ -146,10 +146,21 @@ final class SacdIso {
      */
     static List<String> trackTitles(byte[] b, int trackCount) {
         List<String> out = new ArrayList<>();
+        for (java.util.Map<Integer, String> m : trackItems(b, trackCount)) out.add(m.get(1));
+        return out;
+    }
+
+    /**
+     * 1.0.21-beta.3 (TG1, Michael's Aerosmith "Rocks" ISO 12/13): every text item per track, by type (1 title,
+     * 2 performer, 3 songwriter, 4 composer, 5 arranger, 6 message, 7 extra message). "Rocks" carries 1 + 3.
+     * Same layout as trackTitles; one map per track, empty where the disc has nothing.
+     */
+    static List<java.util.Map<Integer, String>> trackItems(byte[] b, int trackCount) {
+        List<java.util.Map<Integer, String>> out = new ArrayList<>();
         if (b == null || b.length < 8 + 2 * trackCount || !id(b, 0).equals("SACDTTxt")) return out;
         for (int i = 0; i < trackCount; i++) {
             int pos = ((b[8 + 2 * i] & 0xff) << 8) | (b[9 + 2 * i] & 0xff);
-            String title = null;
+            java.util.Map<Integer, String> items = new java.util.LinkedHashMap<>();
             if (pos > 0 && pos < b.length) {
                 int amount = b[pos] & 0xff, p = pos + 4;
                 for (int j = 0; j < amount && p + 2 < b.length; j++) {
@@ -157,12 +168,85 @@ final class SacdIso {
                     p += 2;
                     int e = p;
                     while (e < b.length && b[e] != 0) e++;
-                    if (type == 1 && title == null && e > p) title = readable(new String(b, p, e - p, java.nio.charset.StandardCharsets.ISO_8859_1));
+                    String text = e > p ? readable(new String(b, p, e - p, java.nio.charset.StandardCharsets.ISO_8859_1)) : null;
+                    if (text != null && !items.containsKey(type)) items.put(type, text);
                     p = e;
                     while (p < b.length && b[p] == 0) p++;
                 }
             }
-            out.add(title);
+            out.add(items);
+        }
+        return out;
+    }
+
+    /**
+     * 1.0.21-beta.3 (TG1): the disc's own metadata for one track (1-based), as {tag, value}: the track's text items
+     * from the stereo area (else the first), then the master text (sector 511: album/disc title, artist, publisher,
+     * copyright, at the big-endian offsets from 0x20) and the master TOC's catalogue numbers (0x18 album, 0x58 disc)
+     * and disc date (0x78: year 2 bytes, month, day). Layout read off Michael's "Rocks" ISO (12/13): album "Rocks",
+     * artist "Aerosmith", disc catalogue "CS 57363", date 1999-12-28. Genre bytes are 0 there, so genre isn't read.
+     * Read-only; empty on anything it can't read.
+     */
+    static List<String[]> metadata(File f, int track) {
+        List<String[]> out = new ArrayList<>();
+        try (RandomAccessFile raf = new RandomAccessFile(f, "r")) {
+            byte[] m = sector(raf, 510);
+            if (!id(m, 0).equals("SACDMTOC")) return out;
+            // the track's own text
+            Area a = null;
+            try { a = pick(areas(f)); } catch (IOException ignored) { }
+            if (a != null && track >= 1 && track <= 255) {
+                // the track's ISRC from the area's ISRC + genre list ("SACD_IGL": 255 ISRCs of 12 bytes after the tag;
+                // Rocks track 1 = USSM19930826). Its genre slots are all 0 on Rocks, so genre isn't read.
+                for (int s = 1; s <= 32; s++) {
+                    byte[] l = sector(raf, a.tocStart + s);
+                    if (!id(l, 0).equals("SACD_IGL")) continue;
+                    int at = 8 + 12 * (track - 1);
+                    if (at + 12 <= l.length) {
+                        String isrc = readable(new String(l, at, 12, java.nio.charset.StandardCharsets.ISO_8859_1).replace('\0', ' '));
+                        if (isrc != null) out.add(new String[]{"ISRC", isrc});
+                    }
+                    break;
+                }
+                for (int s = 1; s <= 32; s++) {
+                    byte[] l = sector(raf, a.tocStart + s);
+                    if (!id(l, 0).equals("SACDTTxt")) continue;
+                    byte[] block = new byte[SECTOR * 8];
+                    raf.seek((a.tocStart + s) * SECTOR);
+                    if (raf.read(block) > 0) {
+                        List<java.util.Map<Integer, String>> items = trackItems(block, a.tracks.size());
+                        if (track <= items.size()) {
+                            String[] names = {null, "TITLE", "PERFORMER", "SONGWRITER", "COMPOSER", "ARRANGER", "COMMENT", "MESSAGE"};
+                            for (java.util.Map.Entry<Integer, String> e : items.get(track - 1).entrySet())
+                                if (e.getKey() >= 1 && e.getKey() < names.length) out.add(new String[]{names[e.getKey()], e.getValue()});
+                        }
+                    }
+                    break;
+                }
+            }
+            // the disc's master text
+            byte[] t = sector(raf, 511);
+            if (id(t, 0).equals("SACDText")) {
+                String[] names = {"ALBUM", "ALBUMARTIST", "LABEL", "COPYRIGHT", null, null, null, null, "DISC TITLE", "DISC ARTIST", "DISC PUBLISHER", "DISC COPYRIGHT"};
+                for (int k = 0; k < names.length; k++) {
+                    if (names[k] == null) continue;
+                    int pos = ((t[0x20 + 2 * k] & 0xff) << 8) | (t[0x21 + 2 * k] & 0xff);
+                    if (pos <= 0 || pos >= t.length) continue;
+                    int e = pos;
+                    while (e < t.length && t[e] != 0) e++;
+                    String v = readable(new String(t, pos, e - pos, java.nio.charset.StandardCharsets.ISO_8859_1));
+                    if (v != null) out.add(new String[]{names[k], v});
+                }
+            }
+            String albumCat = readable(new String(m, 0x18, 16, java.nio.charset.StandardCharsets.ISO_8859_1).replace('\0', ' '));
+            String discCat = readable(new String(m, 0x58, 16, java.nio.charset.StandardCharsets.ISO_8859_1).replace('\0', ' '));
+            if (albumCat != null) out.add(new String[]{"CATALOGNUMBER", albumCat});
+            if (discCat != null && !discCat.equals(albumCat)) out.add(new String[]{albumCat == null ? "CATALOGNUMBER" : "DISC CATALOGNUMBER", discCat});
+            int year = ((m[0x78] & 0xff) << 8) | (m[0x79] & 0xff), month = m[0x7a] & 0xff, day = m[0x7b] & 0xff;
+            if (year >= 1990 && year <= 2100 && month >= 1 && month <= 12 && day >= 1 && day <= 31)
+                out.add(new String[]{"DISC DATE", String.format(java.util.Locale.US, "%04d-%02d-%02d", year, month, day)});
+        } catch (IOException | RuntimeException ignored) {
+            // not readable: whatever was found
         }
         return out;
     }

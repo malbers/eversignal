@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  */
 public final class Track {
 
-    public enum Badge { DSD_NATIVE, DSD_TO_PCM, MQA, LOSSY, BIT_PERFECT, VOLUME, HIRES_STREAM, RESAMPLED, EQ_ACTIVE, EXTERNAL_APP, UNVERIFIED, PAUSED, CHECKING, NONE }
+    public enum Badge { DSD_NATIVE, DSD_TO_PCM, MQA, LOSSY, BIT_PERFECT, VOLUME, HIRES_STREAM, RESAMPLED, EQ_ACTIVE, EXTERNAL_APP, INPUT, UNVERIFIED, PAUSED, CHECKING, NONE }
 
     /** Volume can't alter the samples: locked (fixed output), at 0 dB, or at its maximum step. */
     public boolean volumeOk = true;
@@ -47,6 +47,21 @@ public final class Track {
      * the player does not report the app's source rate, so this path never gets a Bit-perfect verdict.
      */
     public boolean externalApp;
+    /**
+     * 1.0.21-beta.3 (IN2, measured 2026-12-13 on the A6 Gen 2): one of the player's own inputs (Optical In playType 2,
+     * ARC In playType 11; any other "... In" label too: Coaxial, USB, Bluetooth). Incoming rate/bits read 0 there, the
+     * live rate is the OUTPUT rate (44100 with a CD on optical, as the stock screen shows), playingMusic is stale, there
+     * is no spectrum and no file. Before this, an input fell through to "Hi-res stream" (its name went in as the service).
+     */
+    public boolean input;
+    /** "Optical In", "ARC In": the player's own name for the input. */
+    public String inputName;
+
+    /** IN2: the player's inputs, by playType or by its "... In" label (Michael 12/13: "minimally like optical show what we get"). */
+    static boolean isInput(int playType, String label) {
+        if (playType == 2 || playType == 11) return true;
+        return label != null && label.trim().matches("(?i).*\\S\\s+In");
+    }
     public String playerLabel, service, quality;
     public boolean canSeek, hasQueue;
     // signal
@@ -119,6 +134,7 @@ public final class Track {
         t.durationMs = dur == null ? 0 : dur.longValue();
 
         String label = Flat.str(s, info + "playTypeSubtitle");
+        t.input = !t.ownPlayer && !t.externalApp && isInput(pt == null ? -1 : pt.intValue(), label);
         t.playerLabel = t.ownPlayer ? "Internal player" : pretty(label);
         if (t.externalApp) t.playerLabel = t.appName = appName(Flat.str(s, info + "playTypePackageName"), label);
 
@@ -185,6 +201,14 @@ public final class Track {
             // 1.0.16-beta.8 (F1): the codec the app hands over ("PCM", decoded by the app) is shown as the app's, never as the file's
             if (t.externalApp) t.appCodec = t.container;
             if (t.externalApp) { t.container = null; t.rateHz = null; t.bits = null; t.channels = null; }
+            // IN2: an input has no track, no service and no source format of its own; only the player's input icon and
+            // the output block are real. The names are cleared so a stale title can never show as playing.
+            if (t.input) {
+                t.inputName = label == null ? "Input" : label.trim();
+                t.title = null; t.artist = null; t.album = null; t.tags.clear();
+                t.container = null; t.rateHz = null; t.bits = null; t.channels = null; t.bitrate = null;
+                t.service = null; t.quality = null; t.appTier = null; t.appRateHz = null;
+            }
         }
         t.canSeek = Flat.yes(s, info + "isCanSeek") || t.ownPlayer;
         t.hasQueue = t.ownPlayer && Flat.yes(s, "hasPlayQueue");
@@ -448,6 +472,12 @@ public final class Track {
             // USB DAC set to "Decoder and renderer"); "unfolded ×1" would claim an unfold that never happened
             badge = Badge.MQA; badgeText = x > 1 ? "MQA unfolded ×" + x : "MQA to DAC";
             badgeNote = in + " in → " + (x > 1 ? rateCompact(outRateHz) : "MQA " + rateCompact(outRateHz)) + " out";
+        } else if (input) {
+            // IN2: the input's name + what the player reports leaving it. No verdict: the player shares nothing about
+            // what arrives (incoming rate/bits 0). No signal reads 0 out (Optical In, nothing connected, 12/13).
+            badge = Badge.INPUT; badgeText = inputName == null ? "Input" : inputName;
+            badgeNote = outRateHz == null ? "rate not reported by the player"
+                : (outCodec == null ? "" : outCodec + " ") + rateCompact(outRateHz) + " out";
         } else if (externalApp && !lossy) {
             // 1.0.12.7: output only. The "source" rate the player gives for an app is Android's, not the file's
             // (176.4 kHz track: 176400 with EOS on, 192000 with EOS off, measured 2026-11-22).

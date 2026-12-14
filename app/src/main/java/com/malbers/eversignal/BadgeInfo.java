@@ -109,6 +109,14 @@ final class BadgeInfo {
                 if (note != null) l.add(note);
                 volumeLine(l, t);
                 break;
+            case INPUT:
+                // 1.0.21-beta.3 (IN2): an input (optical, coax, USB, Bluetooth, ARC) plays through the player as a DAC
+                l.add(t.inputName + ": another device is playing into the Eversolo, which works as its DAC.");
+                if (note != null) l.add(note);
+                l.add("The player shares only the rate it sends out, not what arrives, so there's no Bit-perfect verdict.");
+                l.add("On an input it offers only the analog outputs (XLR and RCA). The level meter works, the spectrum doesn't.");
+                volumeLine(l, t);
+                break;
             case EXTERNAL_APP: {
                 // 1.0.12.10 (Michael): action first, the "why no verdict" in one line at the end
                 String app = t.playerLabel == null ? "The app" : t.playerLabel;
@@ -183,6 +191,41 @@ final class BadgeInfo {
     /** Passthrough is full output level: every line that mentions it is followed by this warning. */
     private static void warn(List<String> l) {
         l.add(WARN);
+    }
+
+    /**
+     * 1.0.21-beta.4 (VL1, Michael 12/13, from owner feedback; answers Miki222's "what does the lock mean"): the panel
+     * shown when the volume or its lock is tapped. Three states, each with what and why: lock closed (passthrough on),
+     * lock open at 0 dB, and volume lowered. Every mention of passthrough carries the full-volume warning.
+     */
+    static List<String> volumeInfo(Track t) {
+        List<String> l = new ArrayList<>();
+        String v = t.volume == null ? null : t.volume.replace("-", "\u2212");
+        if (t.volumeLocked) {
+            l.add("Lock closed: volume passthrough is on.");
+            l.add(WHY + "the Eversolo sends its full level and leaves the volume to the DAC or amp after it, so the music leaves it unchanged.");
+            l.add("\u2022  The volume can't stand in the way of Bit-perfect.");
+            l.add("\u2022  Set the volume on the DAC or amp after the Eversolo, not on the Eversolo.");
+            warn(l);
+        } else if (t.volumeOk) {
+            l.add("Lock open: volume passthrough is off, and the volume is at 0 dB.");
+            l.add(WHY + "at 0 dB the Eversolo's digital volume leaves the samples alone, so it doesn't stand in the way of Bit-perfect.");
+            l.add("\u2022  Turn it down and the Eversolo plays quieter by making every sample smaller, which changes the music.");
+            l.add("\u2022  For Bit-perfect at any volume, if you have a DAC or amp after the Eversolo that sets the volume: turn on volume passthrough and use its volume.");
+            l.add("\u2022  No DAC or amp after the Eversolo that sets the volume? Keep passthrough off and use the Eversolo's volume. That's fine, it just isn't Bit-perfect below 0 dB.");
+            warn(l);
+        } else if (t.analogVolume) {
+            l.add("Volume " + (v == null ? "lowered" : v) + ": analog volume on this output.");
+            l.add(WHY + "on the DMP-A8 and A10 the XLR/RCA volume is analog, set after the DAC, so it doesn't change the samples.");
+            l.add("\u2022  Turning it down doesn't stand in the way of Bit-perfect here.");
+        } else {
+            l.add("Volume " + (v == null ? "lowered" : v) + ": the Eversolo's digital volume is turned down.");
+            l.add(WHY + "digital volume plays quieter by making every sample smaller, so the music leaving the Eversolo isn't Bit-perfect.");
+            l.add("\u2022  Fix, if you have a DAC or amp after the Eversolo that sets the volume: turn on volume passthrough and use its volume instead.");
+            l.add("\u2022  No DAC or amp after the Eversolo that sets the volume? Keep passthrough off and use the Eversolo's volume. That's fine, it just isn't Bit-perfect below 0 dB.");
+            warn(l);
+        }
+        return l;
     }
 
     private static void volumeLine(List<String> l, Track t) {

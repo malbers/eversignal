@@ -59,6 +59,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         view.setFrame(prefs().getBoolean("frame", true));
         view.setBeta(prefs().getBoolean("beta", false));
         view.setLyricsLarge(prefs().getBoolean("lyrics_large", true));
+        view.setLevelNumbers(LevelStats.numbers(levelStore()));   // 1.0.21 (R1): BARS unless NUMBERS was chosen
         view.setSlideSecs(prefs().getInt("slide_s", 10));
         view.setFilesAllowed(hasFilePermission(), filesOn());
         DrScan.init(getFilesDir());
@@ -449,6 +450,18 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         // instead of drawing the player's last, frozen readings.
         meterState.update(System.currentTimeMillis(), MeterState.keyFor(t), t.state != 3 || t.badge == Track.Badge.PAUSED, r.l, r.r, r.spectrum);
         view.setMeter(meterSeen ? meterState : null, true);
+    }
+
+    /** 1.0.21 (R1, Rich P.): the Level page's BARS | NUMBERS switch, kept in prefs. */
+    @Override public void toggleLevelView() {
+        view.setLevelNumbers(LevelStats.toggle(levelStore()));
+    }
+
+    private LevelStats.Store levelStore() {
+        return new LevelStats.Store() {
+            @Override public boolean get(String key, boolean def) { return prefs().getBoolean(key, def); }
+            @Override public void put(String key, boolean value) { prefs().edit().putBoolean(key, value).apply(); }
+        };
     }
 
     @Override public void openLevel() {
@@ -1160,6 +1173,8 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                 view.setLyrics(found);
                 view.setLyricsSavable(savable);
                 if (savable) checkLyricsSaved(key);   // C2-A
+                if (found == null) autoFetchCheck(key);   // LY1: nothing of its own: ask LRCLIB if armed for this album
+                else if (autoFetchAlbum != null) autoFetchCheck(null);   // LY1: still follow album changes
             });
         });
     }
@@ -1189,6 +1204,72 @@ public class MainActivity extends Activity implements ScreenView.Actions {
 
     /** beta.4 (L1): the lyrics on screen are untimed text from a file beside the song (kept if LRCLIB has nothing better). */
     private boolean lyricsUntimedFile;
+
+    /**
+     * 1.0.21-beta.3 (LY1, Michael 12/13 + Jos V.): "Auto-fetch this album". Armed from the lyrics screen; while the same
+     * album plays and the lyrics screen is up, a track with no lyrics of its own (no .lrc/.txt, nothing fetched before)
+     * asks LRCLIB once by itself, as if "Fetch lyrics" were tapped. A new album or a restart switches it off.
+     * Own untimed .txt files are never swapped automatically (beta.4 L1 rule: only on a tap).
+     */
+    private String autoFetchAlbum;
+
+    /** LY1: what "this album" means: the album name plus, for a file, its folder (one ISO = one album folder). */
+    static String albumKey(String album, String path) {
+        String folder = null;
+        if (path != null && !path.startsWith("http")) {
+            String p = path.contains("#") ? path.substring(0, path.indexOf('#')) : path;   // SACD ISO track: <iso>#<n>
+            int slash = p.lastIndexOf('/');
+            folder = slash > 0 ? p.substring(0, slash) : null;
+        }
+        if ((album == null || album.trim().isEmpty()) && folder == null) return null;
+        return (album == null ? "" : album.trim()) + "|" + (folder == null ? "" : folder);
+    }
+
+    /**
+     * 1.0.21-beta.3 (TG1, Michael 12/13): the playing file's own tags for Detail › Track & file, read once per file off
+     * the screen thread. Null = nothing to read (a stream, an input, no File access); TAGS_READING while it reads.
+     */
+    private String tagsPath;
+    private java.util.List<String[]> tagsList;
+    @Override public java.util.List<String[]> fileTags(String path, int isoTrack) {
+        if (path == null || !canReadFiles() || !ArtLoader.isLocal(path)) return null;
+        final String file = path.contains("#") ? path.substring(0, path.indexOf('#')) : path;   // DR's <iso>#<n> form
+        final boolean iso = file.toLowerCase(java.util.Locale.US).endsWith(".iso");
+        final int track = iso ? isoTrack : -1;
+        final String key = file + "#" + track;   // an ISO: one disc file, many tracks
+        if (key.equals(tagsPath)) return tagsList == null ? ScreenView.TAGS_READING : tagsList;
+        tagsPath = key;
+        tagsList = null;
+        artExec.execute(() -> {
+            java.io.File f = new java.io.File(file);
+            // TG1 (Michael's Aerosmith "Rocks" ISO, 12/13): an SACD ISO has no tags; its text is on the disc itself
+            java.util.List<String[]> l = iso ? SongTags.isoExtras(f, track) : SongTags.extras(f);
+            ui.post(() -> { if (key.equals(tagsPath)) { tagsList = l; view.invalidate(); } });
+        });
+        return ScreenView.TAGS_READING;
+    }
+
+    @Override public void toggleAutoFetch() {
+        if (autoFetchAlbum != null) { autoFetchAlbum = null; view.setAutoFetch(false); return; }
+        Poller.Snapshot s = last;
+        Track t = s == null ? null : s.track;
+        String key = t == null ? null : albumKey(t.album, s.playingFrom);
+        if (key == null) { view.toast("No album to follow for this track", 3000); return; }
+        autoFetchAlbum = key;
+        view.setAutoFetch(true);
+        view.toast("Auto-fetch on for this album", 2500);
+        fetchLyrics();   // the first tap also does what "Fetch lyrics" does for this track
+    }
+
+    /** LY1: called when a track's own lookup found nothing; keeps the toggle in step with the album. */
+    private void autoFetchCheck(String key) {
+        if (autoFetchAlbum == null) return;
+        Poller.Snapshot s = last;
+        Track t = s == null ? null : s.track;
+        String album = t == null ? null : albumKey(t.album, s.playingFrom);
+        if (album == null || !album.equals(autoFetchAlbum)) { autoFetchAlbum = null; view.setAutoFetch(false); return; }
+        if (key != null && key.equals(lyricsFor) && view.lyricsScreenUp()) fetchLyrics();
+    }
 
     /** 1.0.16-beta.7 (Michael, I4): the "Fetch lyrics" tap. Asks LRCLIB once, keeps the answer in app storage. */
     @Override public void fetchLyrics() {
@@ -1443,6 +1524,64 @@ public class MainActivity extends Activity implements ScreenView.Actions {
 
     @Override public void playPause() { send(Api.PLAY_PAUSE); }
     @Override public void next() { send(Api.NEXT); }
+
+    /** 1.0.21 (QU1, Michael 12/12): the whole play queue as a list (up to 255), the playing track marked. */
+    @Override public void openQueue() {
+        commands.execute(() -> {
+            try {
+                org.json.JSONArray a = new org.json.JSONObject(api.text(Api.queue(0, 255))).optJSONArray("array");
+                java.util.List<String[]> rows = new java.util.ArrayList<>();
+                int active = -1;
+                if (a != null) {
+                    Poller.Snapshot ls = last; Track t = ls == null ? null : ls.track;
+                    active = t == null ? -1 : Poller.pick(a, t.trackId, t.title, t.artist, true);
+                    if (active < 0 && t != null) active = Poller.pick(a, t.trackId, t.title, t.artist, false);
+                    for (int i = 0; i < a.length(); i++) {
+                        org.json.JSONObject q = a.optJSONObject(i);
+                        if (q == null) continue;
+                        String title = q.optString("title", "");
+                        if (title.isEmpty()) title = q.optString("fileName", "Track " + (i + 1));
+                        rows.add(new String[]{q.optString("id", ""), title, queueFormat(q), q.optString("type", "")});
+                    }
+                }
+                final int act = active;
+                ui.post(() -> {
+                    if (rows.isEmpty()) view.toast("The queue is empty");
+                    else view.showQueue(rows, act);
+                });
+            } catch (Exception e) {
+                ui.post(() -> view.toast("Couldn't read the queue from the player"));
+            }
+        });
+    }
+
+    /** "FLAC · 44.1 kHz · 24-bit", same shape as Up Next's format line. */
+    static String queueFormat(org.json.JSONObject q) {
+        String ext = q.optString("displayExtension", q.optString("extension", ""));
+        double sr = q.optDouble("sampleRateNumber", q.optDouble("SampleRate", 0));
+        int bits = q.optInt("bits", 0);
+        return ext.toUpperCase(java.util.Locale.US) + (sr > 0 ? " · " + Track.rateText(sr, false) : "")
+            + (bits > 1 ? " · " + bits + "-bit" : "");
+    }
+
+    /**
+     * 1.0.21 (QU1): play one queue item. The player's own web control (port 9599) does this with
+     * /api/device/playback/queue/play?musicId= (musicId = the queue item's id on 9529, checked 2026-12-12).
+     */
+    @Override public void playQueueItem(String musicId, String musicType) {
+        commands.execute(() -> {
+            String err = null;
+            try {
+                String body = new String(Api.bytes(api.webUrl("api/device/playback/queue/play?musicId="
+                    + java.net.URLEncoder.encode(musicId, "UTF-8")
+                    // Q-A3 (measured 12/12 on the Gen 2): without musicType the player answers ok and plays nothing
+                    + (musicType == null || musicType.isEmpty() ? "" : "&musicType=" + java.net.URLEncoder.encode(musicType, "UTF-8"))), 4000), "UTF-8");
+                if (!body.contains("\"ok\":true")) err = body.length() > 120 ? body.substring(0, 120) : body;
+            } catch (Exception e) { err = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()); }
+            final String why = err;
+            if (why != null) ui.post(() -> view.toast("The player didn't play it (" + why + ")"));
+        });
+    }
     @Override public void previous() { send(Api.PREVIOUS); }
     @Override public void seekTo(long ms) { send(Api.seek(ms)); }
 

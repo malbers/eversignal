@@ -58,6 +58,10 @@ public final class Api {
     private final String host;
     public Api(String host) { this.host = host; }
 
+    /** 1.0.21: the player's web control server (screen mirror, queue), same host. */
+    public static final int WEB_PORT = 9599;
+    public String webUrl(String path) { return "http://" + host + ":" + WEB_PORT + "/" + (path.startsWith("/") ? path.substring(1) : path); }
+
     public String url(String path) { return "http://" + host + ":" + PORT + "/" + (path.startsWith("/") ? path.substring(1) : path); }
 
     public String text(String path) throws Exception {
