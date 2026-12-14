@@ -6,6 +6,8 @@
 
 **See every bit of your music, from the file to your DAC.** A free, read-only Android app that runs right on your Eversolo streamer: the DMP-A6, DMP-A6 Master, DMP-A8, DMP-T8, DMP-T10 and Play ([full list](#what-devices-does-it-work-on)).
 
+**📖 [Help: how to use EverSignal, screen by screen](https://malbers.github.io/eversignal/help/)**, made to read on your phone while you look at your Eversolo.
+
 > [!TIP]
 > **Own a DMP-A8, T8, T10, A10 or Play? I'm looking for beta testers!** I test on a DMP-A6 Gen 1 and Gen 2, so every fix for the other models so far came from owners trying test builds and telling me what they saw. To join, turn on **Beta updates** in EverSignal's Settings (the gear), or install the newest one from the [beta releases](https://github.com/malbers/eversignal/releases). Then tell me how it goes with **Send feedback**, in Settings too.
 
@@ -46,6 +48,7 @@ Your music keeps playing exactly as before; EverSignal just shows you what's goi
   - [Full-Screen Album Mode](#full-screen-album-mode)
   - [Lyrics](#lyrics)
   - [Settings](#settings)
+- [Help page (opens on your phone)](https://malbers.github.io/eversignal/help/)
 - [How to use it](#how-to-use-it)
 - [What "Bit-perfect" means here](#what-bit-perfect-means-here)
 - [What it never does](#what-it-never-does)
