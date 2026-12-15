@@ -530,6 +530,12 @@ public final class Track {
 
     static boolean isDsdCodec(String c) { return c != null && c.toUpperCase(Locale.US).startsWith("DSD"); }
 
+    /**
+     * 1.0.22-beta.1-3: DSD in and DSD out, the same test as the "DSD native" badge. NOT volumeData.isDsdOut: every
+     * capture (DSD64/DSD128 out on XLR/RCA and USB) reads that flag false, which hid the DSD HOT note in beta.1-2.
+     */
+    boolean dsdOutNative() { return dsd && isDsdCodec(outCodec); }
+
     static String dsdName(Double hz) {
         if (hz == null) return "DSD";
         long m = Math.round(hz / 44100.0);

@@ -41,6 +41,17 @@ public class Fixes122DsdHotNoteTest {
         assertEquals(MeterState.HOT_EQ_NOTE, hotMeter().hotNote(true));
     }
 
+    /** beta.1-3: DSD out is read from the output codec (like the badge), never from volumeData.isDsdOut. */
+    @Test public void dsdOutComesFromTheOutputCodec() {
+        Track t = new Track();
+        t.dsd = true; t.outCodec = "DSD64"; t.isDsdOut = false;   // what the Gen 1 reports on XLR/RCA
+        assertTrue(t.dsdOutNative());
+        t.outCodec = "PCM";
+        assertFalse("DSD converted to PCM", t.dsdOutNative());
+        t.dsd = false; t.outCodec = "DSD64";
+        assertFalse("not a DSD source", t.dsdOutNative());
+    }
+
     /** No HOT on the A10, so no note either. */
     @Test public void noNoteOnA10() {
         MeterState m = new MeterState();

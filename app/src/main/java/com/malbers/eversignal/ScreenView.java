@@ -1002,7 +1002,7 @@ public final class ScreenView extends View {
         }
         // 1.0.18-beta.1: HOT with the EQ really applied → point at EQ GAIN (the meter reads after the EQ)
         // 1.0.22-beta.1: HOT on a DSD-native track → why DSD reads hot here (no clipping), in a quieter colour
-        String hotEq = m.hotNote(t.eqApplied(), t.isDsdOut);
+        String hotEq = m.hotNote(t.eqApplied(), t.dsdOutNative());
         if (hotEq != null) {
             int col = MeterState.isDsdNote(hotEq) ? 0xBFF4F1EC : AMBER;
             for (String line : wrap(hotEq, 14, hanken400, 288)) {
