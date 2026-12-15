@@ -735,11 +735,12 @@ Contributions are welcome. Anything you submit to this repository is accepted un
 
 ## Also from me
 
-Two more free apps for the DMP-A6:
+Three more free apps for the DMP-A6:
 
+- **[EverEQ](https://github.com/malbers/evereq)** turns your hearing test into a Parametric EQ for your Eversolo: enter your audiogram with the remote, follow along on your phone while you type it into the Eversolo's EQ screen, then let it check every band landed. EverSignal's Level page is its HOT check. New!
 - **[AddMyCoverArt](https://github.com/malbers/addmycoverart)** fills in missing album art on your ripped CDs, finds booklet pages, back covers and disc art for any album, and checks your rips for missing or cut-short tracks, right on the Eversolo.
 - **[FixMyRips](https://github.com/malbers/fixmyrips)** fixes the tags the Eversolo CD Ripper leaves broken, and tells you from your phone whether a CD is already ripped.
 
-And the videos that go with all three: **[youtube.com/@malbers](https://www.youtube.com/@malbers)**
+And the videos that go with all four: **[youtube.com/@malbers](https://www.youtube.com/@malbers)**
 
 If these apps are useful to you, a [coffee](https://paypal.me/malberseversolo) or a [subscribe](https://www.youtube.com/@malbers?sub_confirmation=1) helps me keep building them. Thank you!
