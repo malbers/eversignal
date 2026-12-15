@@ -309,8 +309,25 @@ final class MeterState {
      * EQ's own EQ GAIN does not move when a band is boosted, so it is the setting to point at.
      */
     String hotNote(boolean eqApplied) {
-        return hot() && eqApplied ? HOT_EQ_NOTE : null;
+        return hotNote(eqApplied, false);
     }
+
+    static final String HOT_DSD_NOTE = "DSD reads about 6 dB hot on this meter, so a loud SACD reaches the top. It goes to your DAC as DSD, untouched, so nothing is clipped.";
+
+    /**
+     * 1.0.22-beta.1 (Michael 12/15, Toys In The Attic SACD, HOT COUNT 57 in a minute): on DSD sent out as DSD, the
+     * player's meter reads about 6 dB above foobar's 0 dB DSD conversion (measured: foobar peak -4.1 dB pins this
+     * meter), so a loud SACD lights HOT on most peaks while nothing in the audio path can clip. The EQ note wins
+     * when the EQ is really changing the samples (DSD can't leave as DSD then anyway).
+     */
+    String hotNote(boolean eqApplied, boolean dsdOut) {
+        if (!hot()) return null;
+        if (eqApplied) return HOT_EQ_NOTE;
+        return dsdOut ? HOT_DSD_NOTE : null;
+    }
+
+    /** True when the HOT note is the reassuring DSD one, drawn quieter than the amber EQ warning. */
+    static boolean isDsdNote(String note) { return HOT_DSD_NOTE.equals(note); }
 
     /** -6..+6, positive = R louder; one segment per dB, 0 when centred or unknown. */
     int balanceSegments() {
