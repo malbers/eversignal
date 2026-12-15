@@ -18,6 +18,8 @@ public final class ReleaseNotes {
 
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
+        {"1.0.22", "2026-12-15",
+            "DMP-A10 level meter, read right! The A10 reports levels on its own scale, about 8 dB higher than the A6, so its meter read too loud. EverSignal now reads it the A10's way: PEAK shows the real level down to −45 dB, and \"−8 dB or above\" at the top, which is as high as the A10's meter goes. HOT is off on the A10, because its meter can't see that close to full scale. Thanks to Jos V. for the test run."},
         {"1.0.21", "2026-12-14",
             "Help on your phone! Settings has a Help button next to Release notes: scan its QR code, or go to malbers.github.io/eversignal/help, for every screen, what to tap, and answers to common questions.",
             "Everything in the file! Detail › Track & file has a new Metadata section with the file's own tags: comments first, then anything Credits can't show, custom tags included. SACD ISOs show the disc's own text: songwriter, ISRC, catalogue number, disc date. Thanks to René G. C.",

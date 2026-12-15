@@ -892,10 +892,11 @@ public final class ScreenView extends View {
         labelV4(c, "PEAK", RX, 382 + MY, 0.1f);
         float lw = measure("PEAK", 13, hanken600) + 14;
         text(c, m.peak() == 0 ? "—" : m.scale().peakText(m.peak()), RX + lw, 382 + MY, 15, mono500, LIGHT, RW - lw - 52);
-        drawHotLamp(c, RX + RW - 44, 368 + MY, 44, 18, 13, m.hot());
+        boolean hasHot = m.scale().hasHot();   // 1.0.22-beta.1: no HOT on the A10 (it tops out at about -8 dBFS)
+        if (hasHot) drawHotLamp(c, RX + RW - 44, 368 + MY, 44, 18, 13, m.hot());
         hit(RX, 330 + MY, RW, 58, actions::openLevel);
         // 1.0.19-beta.2 (Michael): tapping the HOT pill clears PEAK + HOT COUNT; the rest of the meter still opens Level
-        hit(RX + RW - 44, 368 + MY, 44, 18, () -> { m.clearPeak(); invalidate(); });
+        if (hasHot) hit(RX + RW - 44, 368 + MY, 44, 18, () -> { m.clearPeak(); invalidate(); });
     }
 
     private static final double[] SCALE_MARKS = {-20, -15, -10, -6, -3, -1};
@@ -925,10 +926,13 @@ public final class ScreenView extends View {
         if (m.frame(System.currentTimeMillis())) meterFrame();   // 1.0.19-beta.2 (S1): smooth fall; beta.10: at most 30 a second
         drawLed(c, 48, 92, bw, 28, n, 3, m.scale().barLit(m.shownBarL(), n), holdSeg(m.scale(), m.holdL(), m.shownBarL(), n));
         drawLed(c, 48, 128, bw, 28, n, 3, m.scale().barLit(m.shownBarR(), n), holdSeg(m.scale(), m.holdR(), m.shownBarR(), n));
-        drawHotLamp(c, vw - 16 - 64, 92, 64, 28, 14, m.hotL());
-        drawHotLamp(c, vw - 16 - 64, 128, 64, 28, 14, m.hotR());
-        // 1.0.19-beta.2 (Michael): either HOT pill clears PEAK + HOT COUNT, like tapping PEAK
-        hit(vw - 16 - 64, 92, 64, 64, () -> { m.clearPeak(); invalidate(); });
+        boolean hasHot = m.scale().hasHot();   // 1.0.22-beta.1: no HOT on the A10 (it tops out at about -8 dBFS)
+        if (hasHot) {
+            drawHotLamp(c, vw - 16 - 64, 92, 64, 28, 14, m.hotL());
+            drawHotLamp(c, vw - 16 - 64, 128, 64, 28, 14, m.hotR());
+            // 1.0.19-beta.2 (Michael): either HOT pill clears PEAK + HOT COUNT, like tapping PEAK
+            hit(vw - 16 - 64, 92, 64, 64, () -> { m.clearPeak(); invalidate(); });
+        }
         float scaleW = bw * (n - 1) / n;   // the HOT segment sits past the last mark
         for (int i = 0; i < SCALE_MARKS.length; i++) {
             float x = 48 + (float) ((SCALE_MARKS[i] - MeterScale.MIN_DB) / (MeterScale.TOP_DB - MeterScale.MIN_DB)) * scaleW;
@@ -949,23 +953,26 @@ public final class ScreenView extends View {
         // readouts
         float rx = vw - 16 - 288, c1 = (288 - 20) * 1.4f / 2.4f, c2x = rx + c1 + 20;
         labelV4(c, "PEAK", rx, 219, 0.1f);
-        labelV4(c, "HOT COUNT", c2x, 219, 0.1f);
+        if (hasHot) labelV4(c, "HOT COUNT", c2x, 219, 0.1f);
         // 1.0.19-beta.2 (Rich P.): tap PEAK or HOT COUNT to start both over
         text(c, "tap to clear", rx + measure("PEAK", 13, hanken600) + 14, 219, 12, hanken400, 0x80F4F1EC, c1 - 54);
         hit(rx, 200, 288, 80, () -> { m.clearPeak(); invalidate(); });
         int pk = m.peak();
         if (pk == 0) text(c, "—", rx, 251, 28, mono500, 0x80F4F1EC, c1);
-        else if (m.scale().topsOut() && m.scale().hot(pk)) {
-            text(c, "−1 dB", rx, 251, 28, mono500, LIGHT, c1);
-            text(c, "or above", rx + measure("−1 dB", 28, mono500) + 6, 251, 16, hanken500, 0xBFF4F1EC, 80);
+        else if (m.scale().pinned(pk)) {   // "−1 dB or above" (A6), "−8 dB or above" (A10)
+            String top = m.scale().topText() + " dB";
+            text(c, top, rx, 251, 28, mono500, LIGHT, c1);
+            text(c, "or above", rx + measure(top, 28, mono500) + 6, 251, 16, hanken500, 0xBFF4F1EC, 80);
         } else if (Double.isInfinite(m.scale().db(pk))) {
             text(c, "below", rx, 251, 16, hanken500, 0xBFF4F1EC, 50);
             text(c, m.scale().floorText(), rx + measure("below", 16, hanken500) + 6, 251, 28, mono500, LIGHT, c1 - 56);
         } else text(c, m.scale().peakText(pk), rx, 251, 28, mono500, LIGHT, c1);
         text(c, "L " + m.scale().shortText(m.peakL()) + " · R " + m.scale().shortText(m.peakR()), rx, 271, 13, mono400, 0x99F4F1EC, c1);
-        int hc = m.hotCountL() + m.hotCountR();
-        text(c, String.valueOf(hc), c2x, 251, 28, mono500, hc > 0 ? 0xFFE5604E : LIGHT, 112);
-        text(c, "L " + m.hotCountL() + " · R " + m.hotCountR(), c2x, 271, 13, mono400, 0x99F4F1EC, 112);
+        if (hasHot) {
+            int hc = m.hotCountL() + m.hotCountR();
+            text(c, String.valueOf(hc), c2x, 251, 28, mono500, hc > 0 ? 0xFFE5604E : LIGHT, 112);
+            text(c, "L " + m.hotCountL() + " · R " + m.hotCountR(), c2x, 271, 13, mono400, 0x99F4F1EC, 112);
+        }
 
         labelV4(c, "BALANCE · THIS TRACK", rx, 305, 0.1f);
         boolean warn = m.balanceWarn();
