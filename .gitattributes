@@ -1,0 +1,2 @@
+# Rip-log fixtures are real files (one is UTF-16): keep them byte for byte
+app/src/test/resources/riplogs/* binary
