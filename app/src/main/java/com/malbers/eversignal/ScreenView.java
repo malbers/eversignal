@@ -4166,7 +4166,15 @@ public final class ScreenView extends View {
     public void setSlideSecs(int secs) { slideSecs = secs; invalidate(); }
     long slideMs() { return slideSecs <= 0 ? 1_000_000_000_000L : slideSecs * 1000L; }   // Off: never flips on its own
     public boolean feedbackOpen() { return onSettings() && fbOpen; }
-    public void openFeedback() { if (!fbOpen) { fbOpen = true; fbAt = System.currentTimeMillis(); invalidate(); } }
+    public void openFeedback() { if (!fbOpen) { fbApps = false; fbOpen = true; fbAt = System.currentTimeMillis(); invalidate(); } }
+    /**
+     * 1.0.22-beta.2 (Michael's design v4b): My free apps slides in the same way as Feedback and shares its state, so
+     * Back, the cog and the swipe guards treat it exactly like Feedback. fbApps says which of the two is showing; it
+     * is only changed on open, so the panel keeps its content while it slides out.
+     */
+    private boolean fbApps;
+    private int appSel = -1;   // FreeApps tile picked for the big QR, -1 = all of them
+    public void openApps() { if (!fbOpen) { fbApps = true; appSel = -1; fbOpen = true; fbAt = System.currentTimeMillis(); invalidate(); } }
     public void closeFeedback() { if (fbOpen) { fbOpen = false; fbAt = System.currentTimeMillis(); invalidate(); } }
     private void dropFeedback() { fbOpen = false; fbAt = 0; }
 
@@ -4229,7 +4237,8 @@ public final class ScreenView extends View {
             c.clipPath(clip);
             float off = reducedMotion() ? 0 : (1 - prog) * pw;
             if (reducedMotion()) c.saveLayerAlpha(X(px), Y(SP_TOP), X(px + pw), Y(SP_TOP + SP_H), Math.round(255 * prog));
-            drawFeedbackView(c, sn, px + off, pw, fbOpen && !animating);
+            if (fbApps) drawAppsView(c, px + off, pw, fbOpen && !animating);
+            else drawFeedbackView(c, sn, px + off, pw, fbOpen && !animating);
             if (reducedMotion()) c.restore();
             c.restore();
         }
@@ -4378,29 +4387,31 @@ public final class ScreenView extends View {
         // column 2: APP
         groupHeading(c, "APP", c2, y0 + 12);
         float ay = y0 + 36;
-        rowText(c, "Stay in front", "Comes back a moment after you start music from the Eversolo phone app or AirPlay.", c2, ay, 76, colW - 52 - 14);
-        drawSwitch(c, c2 + colW - 52, ay + 22, stayOn, live ? actions::toggleStay : null);
-        ay += 76;
+        // 1.0.22-beta.2 (Michael's design v4a): rows 76 -> 62 so a MORE group fits below, as in the design
+        final float AR = 62;
+        rowText(c, "Stay in front", "Comes back a moment after you start music from the Eversolo phone app or AirPlay.", c2, ay, AR, colW - 52 - 14);
+        drawSwitch(c, c2 + colW - 52, ay + 15, stayOn, live ? actions::toggleStay : null);
+        ay += AR;
         rowDivider(c, c2, ay, colW);
         if (filesAllowed) {   // 1.0.12-5: a real On/Off switch once Android has granted it
             String fdesc = filesOn ? "Needed for DR, album art and lyrics files. Never changes your music."   // 1.0.19: name DR (Ola L.)
                 : "Off: reads no files. To remove the permission too, use Android Settings › Apps.";
-            rowText(c, "File access", fdesc, c2, ay, 76, colW - 52 - 14);
-            drawSwitch(c, c2 + colW - 52, ay + 22, filesOn, live ? actions::toggleFiles : null);
+            rowText(c, "File access", fdesc, c2, ay, AR, colW - 52 - 14);
+            drawSwitch(c, c2 + colW - 52, ay + 15, filesOn, live ? actions::toggleFiles : null);
         } else {
             float aw = Math.max(92, measure("Allow", 15, hanken600) + 32);
-            rowText(c, "File access", "Needed for DR, album art and lyrics files. Never changes your music.", c2, ay, 76, colW - aw - 14);
-            button(c, "Allow", c2 + colW - aw, ay + 16, aw, BTN_STROKE, LIGHT, live ? actions::allowFiles : null);
+            rowText(c, "File access", "Needed for DR, album art and lyrics files. Never changes your music.", c2, ay, AR, colW - aw - 14);
+            button(c, "Allow", c2 + colW - aw, ay + 9, aw, BTN_STROKE, LIGHT, live ? actions::allowFiles : null);
         }
-        ay += 76;
+        ay += AR;
         rowDivider(c, c2, ay, colW);
         boolean armed = now < resetArmedUntil, done = now < resetDoneUntil;
         if (armed || done) redrawIn(200);
         String rl = done ? "Cleared" : armed ? "Tap to confirm" : "Reset";
         float rbw = Math.max(92, measure(rl, 15, hanken600) + 32 + (done ? 22 : 0));
         String rdesc = done ? "Today's stats are cleared." : armed ? "Tap again to clear today's stats." : "Clears the Session panel on the Detail screen.";
-        rowText(c, "Today's listening stats", rdesc, c2, ay, 76, colW - rbw - 14, armed ? AMBER : DESC);
-        float rby = ay + 16;
+        rowText(c, "Today's listening stats", rdesc, c2, ay, AR, colW - rbw - 14, armed ? AMBER : DESC);
+        float rby = ay + 9;
         if (armed) {
             roundRect(c, c2 + colW - rbw, rby, rbw, 44, 10, 0x26E7C15A);
             button(c, rl, c2 + colW - rbw, rby, rbw, AMBER, AMBER, live ? this::resetTapped : null);
@@ -4413,11 +4424,42 @@ public final class ScreenView extends View {
             button(c, rl, c2 + colW - rbw, rby, rbw, BTN_STROKE, LIGHT, live ? this::resetTapped : null);
         }
         // 1.0.14: the public beta channel (Michael 2026-11-23). Off = stable releases only, as before.
-        ay += 76;
+        ay += AR;
         rowDivider(c, c2, ay, colW);
         rowText(c, "Beta updates", betaOn ? "On: also offers test builds before they're released. Expect rough edges."
-            : "Off: stable releases only. On also offers test builds early.", c2, ay, 76, colW - 52 - 14);
-        drawSwitch(c, c2 + colW - 52, ay + 22, betaOn, live ? actions::toggleBeta : null);
+            : "Off: stable releases only. On also offers test builds early.", c2, ay, AR, colW - 52 - 14);
+        drawSwitch(c, c2 + colW - 52, ay + 15, betaOn, live ? actions::toggleBeta : null);
+
+        // 1.0.22-beta.2 (Michael's design v4a): MORE, a quiet row that opens My free apps. Never a pop-up or banner.
+        ay += AR;
+        groupHeading(c, "MORE", c2, ay);
+        drawAppsRow(c, c2, ay + 24, colW, live);
+    }
+
+    /** The My free apps row: grid icon, title over the label, the count, a chevron. The whole row is the button. */
+    private void drawAppsRow(Canvas c, float x, float y, float w, boolean live) {
+        final float h = 62;
+        drawAppsIcon(c, x, y + (h - 24) / 2, 0xB8F4F1EC);
+        String n = String.valueOf(FreeApps.APPS.length);
+        float nw = measure(n, 13, mono500);
+        float chevX = x + w - 16, nx = chevX - 14 - nw;
+        float tx = x + 24 + 14, tw = nx - 14 - tx;
+        text(c, "My free apps", tx, y + (h - 40) / 2 + 15, 16, hanken600, LIGHT, tw);
+        text(c, FreeApps.LABEL, tx, y + (h - 40) / 2 + 20 + 2 + 13, 13, hanken400, DESC, tw);
+        text(c, n, nx, y + h / 2 + 4.5f, 13, mono500, DESC, nw + 2);
+        drawChevron(c, chevX, y + (h - 16) / 2, 0x80F4F1EC, true);
+        if (live) hit(x, y, w, h, this::openApps);
+    }
+
+    /** 24-unit "apps" line icon from the design: three rounded squares and a plus. */
+    private void drawAppsIcon(Canvas c, float x, float y, int col) {
+        p.reset(); p.setAntiAlias(true); p.setColor(col); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * s);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        float[][] sq = {{3, 3}, {13.5f, 3}, {3, 13.5f}};
+        for (float[] q : sq) c.drawRoundRect(new RectF(X(x + q[0]), Y(y + q[1]), X(x + q[0] + 7.5f), Y(y + q[1] + 7.5f)), 2 * s, 2 * s, p);
+        c.drawLine(X(x + 17.25f), Y(y + 13.5f), X(x + 17.25f), Y(y + 21), p);
+        c.drawLine(X(x + 13.5f), Y(y + 17.25f), X(x + 21), Y(y + 17.25f), p);
+        p.setStrokeCap(Paint.Cap.BUTT);
     }
 
     /** Check for updates: idle, Checking… (pulsing blue dot), Up to date (green check), "x available" (tan, tap updates). */
@@ -4540,6 +4582,111 @@ public final class ScreenView extends View {
         for (String line : wrap("EverSignal sends nothing. Your phone opens the form only if you scan. No account needed.", 13, hanken400, qs)) {
             text(c, line, qx, py + 13, 13, hanken400, 0xB8F4F1EC, qs + 4); py += 18;
         }
+    }
+
+    // ---- 1.0.22-beta.2 (Michael's design v4b): My free apps. Same frame as Feedback: Back, heading, rows on the
+    // left, one big QR code on the right. Tap a tile and the QR switches to that app's README; tap it again for all.
+
+    private static final int[] APP_ICONS = { R.drawable.ic_app_evereq, R.drawable.ic_app_addmycoverart, R.drawable.ic_app_fixmyrips };
+    /** Each app's own launcher background (its res/values ic_background). */
+    private static final int[] APP_ICON_BG = { 0xFF0B0A0A, 0xFF1F2430, 0xFF1F2430 };
+    private final android.graphics.drawable.Drawable[] appIcons = new android.graphics.drawable.Drawable[3];
+
+    private void drawAppsView(Canvas c, float px, float pw, boolean live) {
+        roundRect(c, px, SP_TOP, pw, SP_H, 12, FB_FILL);
+        strokeRect(c, px + 0.5f, SP_TOP + 0.5f, pw - 1, SP_H - 1, 12, 0x12F4F1EC, 1);
+        float y0 = SP_TOP;
+
+        float bx = px + 14, by = y0 + 12, bw = 10 + 18 + 6 + measure("Settings", 15, hanken600) + 16;
+        strokeRect(c, bx + 0.75f, by + 0.75f, bw - 1.5f, 42.5f, 10, BTN_STROKE, 1.5f);
+        drawChevron(c, bx + 10, by + 13, LIGHT, false);
+        text(c, "Settings", bx + 10 + 18 + 6, by + 27, 15, hanken600, LIGHT, bw);
+        if (live) hit(bx, by, bw, 44, this::closeFeedback);
+
+        float qs = 300;   // the same QR size as Feedback (Michael 1.0.12-3: bigger than the design's 240)
+        float tx = px + 16, tw = pw - qs - 32 - 16, y = y0 + 72;
+        tp.setTypeface(hanken600); tp.setTextSize(13 * s); tp.setColor(ACCENT); tp.setLetterSpacing(0.12f);
+        c.drawText("MY FREE APPS", X(tx), Y(y + 12), tp);
+        tp.setLetterSpacing(0);
+        y += 16 + 8;
+        for (String line : wrap(FreeApps.LABEL, 22, hanken600, tw)) {
+            text(c, line, tx, y + 21, 22, hanken600, LIGHT, tw + 4); y += 28;
+        }
+        y += 14;
+
+        // tiles: icon 52, name over caption, Free pill. 72 tall (design); taller only if a caption needs 3 lines.
+        float pillW = measure("Free", 13, hanken600) + 20;
+        float capW = tw - 52 - 14 - 14 - pillW;
+        int maxLines = 1;
+        for (FreeApps.App a : FreeApps.APPS) maxLines = Math.max(maxLines, wrap(a.caption, 13, hanken400, capW).size());
+        float th = Math.max(72, 20 + 2 + maxLines * 18 + 14);
+        for (int i = 0; i < FreeApps.APPS.length; i++) {
+            FreeApps.App a = FreeApps.APPS[i];
+            float ty = y + i * th;
+            boolean sel = i == appSel;
+            if (sel) {
+                roundRect(c, tx - 8, ty + 3, tw + 16, th - 6, 10, 0x1AD9B48A);
+                strokeRect(c, tx - 8 + 0.75f, ty + 3.75f, tw + 16 - 1.5f, th - 7.5f, 10, ACCENT, 1.5f);
+            } else if (i > 0 && i - 1 != appSel) {
+                rowDivider(c, tx, ty, tw);
+            }
+            drawAppIcon(c, i, tx, ty + (th - 52) / 2);
+            float nx = tx + 52 + 14;
+            java.util.List<String> cl = wrap(a.caption, 13, hanken400, capW);
+            float top = ty + (th - (20 + 2 + cl.size() * 18)) / 2;
+            text(c, a.name, nx, top + 15, 16, hanken600, LIGHT, capW);
+            float ly = top + 20 + 2 + 13;
+            for (String line : cl) { text(c, line, nx, ly, 13, hanken400, DESC, capW + 4); ly += 18; }
+            float pxl = tx + tw - pillW;
+            roundRect(c, pxl, ty + (th - 24) / 2, pillW, 24, 12, 0x265FD08B);
+            drawCentered(c, "Free", pxl, ty + (th - 24) / 2, pillW, 24, 13, hanken600, GREEN);
+            final int idx = i;
+            if (live) hit(tx - 8, ty, tw + 16, th, () -> { appSel = FreeApps.tap(appSel, idx); invalidate(); });
+        }
+
+        // QR column, as on Feedback
+        float qx = px + pw - 16 - qs, qy = y0 + 16;
+        roundRect(c, qx, qy, qs, qs, 12, Color.WHITE);
+        Bitmap b = qrBitmap(FreeApps.qrUrl(appSel));
+        if (b != null) {
+            float innerPx = (qs - 20) * s;
+            int mod = Math.max(1, (int) Math.floor(innerPx / b.getWidth()));
+            float sizePx = mod * b.getWidth();
+            float left = (float) Math.floor(X(qx + qs / 2f) - sizePx / 2f), topPx = (float) Math.floor(Y(qy + qs / 2f) - sizePx / 2f);
+            Paint qp = new Paint();
+            qp.setFilterBitmap(false); qp.setAntiAlias(false);
+            c.drawBitmap(b, null, new RectF(left, topPx, left + sizePx, topPx + sizePx), qp);
+        } else {
+            drawCentered(c, "QR code unavailable", qx, qy, qs, qs, 13, hanken500, DARK_TEXT);
+        }
+        float py = qy + qs + 12;
+        for (String line : wrap(FreeApps.qrCaption(appSel), 13, hanken400, qs)) {
+            text(c, line, qx, py + 13, 13, hanken400, 0xB8F4F1EC, qs + 4); py += 18;
+        }
+        for (String line : wrap(FreeApps.qrHint(appSel), 13, hanken400, qs)) {
+            text(c, line, qx, py + 13, 13, hanken400, DESC, qs + 4); py += 18;
+        }
+    }
+
+    /** The app's own launcher icon: its background colour, its foreground vector, clipped to a 52 rounded square. */
+    private void drawAppIcon(Canvas c, int i, float x, float y) {
+        float sz = 52;
+        roundRect(c, x, y, sz, sz, 12, APP_ICON_BG[i]);
+        if (appIcons[i] == null) {
+            try { appIcons[i] = getContext().getDrawable(APP_ICONS[i]); } catch (Exception e) { appIcons[i] = null; }
+        }
+        if (appIcons[i] != null) {
+            // adaptive icon: the 108-unit foreground shows its middle 72, so draw it 108/72 of the tile, centred
+            float full = sz * 108f / 72f, off = (full - sz) / 2;
+            c.save();
+            Path clip = new Path();
+            clip.addRoundRect(new RectF(X(x), Y(y), X(x + sz), Y(y + sz)), 12 * s, 12 * s, Path.Direction.CW);
+            c.clipPath(clip);
+            appIcons[i].setBounds(Math.round(X(x - off)), Math.round(Y(y - off)), Math.round(X(x - off + full)), Math.round(Y(y - off + full)));
+            appIcons[i].draw(c);
+            c.restore();
+        }
+        strokeRect(c, x + 0.5f, y + 0.5f, sz - 1, sz - 1, 12, 0x14F4F1EC, 1);
     }
 
     // ---- v3 building blocks
