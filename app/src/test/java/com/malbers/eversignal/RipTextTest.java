@@ -183,6 +183,11 @@ public class RipTextTest {
         assertEquals(RipText.NEUTRAL, RipText.tone(m3));
     }
 
+    /** 99.9 % is −0.009 dB: shown as "0.0 dB", never "−0.0 dB" (Michael 12/16). */
+    @Test public void nearFullScalePeakHasNoMinusZero() throws Exception {
+        assertEquals("0.0 dB", row(RipText.rows(any("eac-range-cz.log", 0)), "Peak"));
+    }
+
     /** House style: no em dashes in anything shown. */
     @Test public void noEmDashes() throws Exception {
         for (RipLog.Match m : new RipLog.Match[]{eac(EacLogTest.text(), 5), a6(EversoloReportTest.text(), 5)}) {

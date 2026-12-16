@@ -76,7 +76,9 @@ final class RipText {
             else if (t.copyCrc != null) r.add(new String[]{"Copy CRC", t.copyCrc});
             if (t.peakPercent != null && t.peakPercent > 0) {
                 double db = 20 * Math.log10(t.peakPercent / 100.0);
-                r.add(new String[]{"Peak", String.format(Locale.US, "%.1f dB", db).replace('-', '−')});
+                String pk = String.format(Locale.US, "%.1f dB", db);
+                if (pk.equals("-0.0 dB")) pk = "0.0 dB";   // 99.9 % rounds to zero: no minus sign on nothing (Michael 12/16)
+                r.add(new String[]{"Peak", pk.replace('-', '−')});
             }
             // the log's own AccurateRip line, as written, without its checksums (not understood outside English)
             if (!d.english && t.arLine != null) {
