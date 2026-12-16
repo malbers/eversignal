@@ -25,36 +25,30 @@ public class FreeAppsTest {
         assertEquals("https://github.com/malbers/fixmyrips#readme", FreeApps.APPS[2].url);
     }
 
-    /** Nothing tapped: the big QR is the README's "Also from me" list (no apps page yet, Michael 12/15). */
-    @Test public void defaultQrIsAlsoFromMe() {
-        assertEquals("https://github.com/malbers/eversignal#also-from-me", FreeApps.ALL_URL);
-        assertEquals(FreeApps.ALL_URL, FreeApps.qrUrl(-1));
+    /** beta.2-2 (Michael: "have the first one selected too by default so it's a clear selector"). */
+    @Test public void selectorStartsOnEverEqAndAlwaysHasOne() {
+        assertEquals(0, FreeApps.FIRST);
+        assertEquals(FreeApps.APPS[0].url, FreeApps.qrUrl(FreeApps.FIRST));
         assertEquals(FreeApps.APPS[1].url, FreeApps.qrUrl(1));
-        assertEquals(FreeApps.ALL_URL, FreeApps.qrUrl(7));   // out of range falls back, never crashes
-    }
-
-    /** Tap a tile to pick it, tap it again to go back to all of them. */
-    @Test public void tapTogglesSelection() {
-        assertEquals(0, FreeApps.tap(-1, 0));
-        assertEquals(2, FreeApps.tap(0, 2));
-        assertEquals(-1, FreeApps.tap(2, 2));
+        assertEquals(FreeApps.APPS[0].url, FreeApps.qrUrl(-1));   // out of range: EverEQ, never crashes
+        assertEquals(FreeApps.APPS[0].url, FreeApps.qrUrl(7));
+        for (int i = 0; i < FreeApps.APPS.length; i++) assertFalse(FreeApps.qrUrl(i).contains("also-from-me"));
     }
 
     @Test public void captionUnderQrNamesTheApp() {
-        assertEquals("Scan to see all of them on your phone.", FreeApps.qrCaption(-1));
         assertEquals("Scan to open EverEQ on your phone, with install steps.", FreeApps.qrCaption(0));
-        assertEquals("Tap an app for its own code.", FreeApps.qrHint(-1));
-        assertEquals("Tap EverEQ again for all of them.", FreeApps.qrHint(0));
+        assertEquals("Scan to open FixMyRips on your phone, with install steps.", FreeApps.qrCaption(2));
+        assertEquals("Tap an app for its own code.", FreeApps.HINT);
     }
 
-    /** Michael-approved wording 12/15. */
+    /** Michael-approved wording 12/15, captions rewritten during his device pass. */
     @Test public void approvedWording() {
         assertEquals("Free apps I made for the Eversolo", FreeApps.LABEL);
-        assertEquals("Turns your hearing test into an EQ made for your ears, and puts it on your player. Backs up and copies EQs too.",
+        assertEquals("Turns your hearing test into an EQ made for your ears, and puts it on your player. Import and export EQs too, even across your network!",
             FreeApps.APPS[0].caption);
-        assertEquals("Fills in missing covers on your rips, and finds back covers, booklets and disc art, right on the player.",
+        assertEquals("Fills in missing covers on your rips, plus back covers, booklets and disc art from MusicBrainz and the Cover Art Archive.",
             FreeApps.APPS[1].caption);
-        assertEquals("Fixes the broken tags and track numbers the Eversolo CD Ripper leaves, and tells you which discs to re-rip.",
+        assertEquals("Fixes the broken tags and track numbers the Eversolo CD Ripper leaves, and adds real song titles and file names to discs it didn't recognise.",
             FreeApps.APPS[2].caption);
     }
 

@@ -1713,6 +1713,35 @@ public final class ScreenView extends View {
     private void openAllNotes() { showReleaseNotes("What's new in EverSignal", ReleaseNotes.all(), null, null, BuildConfig.VERSION_NAME); }
 
     /** 1.0.10: release notes dialog. Scrolls (drag or wheel); tap outside or Close to dismiss. */
+    /**
+     * RN1: word-wraps a bullet whose first `bold` characters are drawn semibold, measuring each word in its own font.
+     * Returns {line, bold chars in this line, first line?}.
+     */
+    private java.util.List<Object[]> wrapBold(String body, int bold, float size, float maxW) {
+        java.util.List<Object[]> out = new java.util.ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        int curBold = 0, pos = 0;
+        float curW = 0, space = measure(" ", size, hanken400);
+        for (String word : body.split(" ")) {
+            int start = pos;
+            pos += word.length() + 1;
+            int wb = Math.max(0, Math.min(word.length(), bold - start));   // bold chars in this word
+            float ww = measure(word.substring(0, wb), size, hanken600) + measure(word.substring(wb), size, hanken400);
+            if (cur.length() > 0 && curW + space + ww > maxW) {
+                out.add(new Object[]{cur.toString(), curBold, out.isEmpty()});
+                cur.setLength(0); curBold = 0; curW = 0;
+            }
+            if (cur.length() > 0) {
+                cur.append(' '); curW += space;
+                if (start <= bold && curBold == cur.length() - 1) curBold++;   // the space inside the headline
+            }
+            if (curBold == cur.length()) curBold += wb;
+            cur.append(word); curW += ww;
+        }
+        if (cur.length() > 0 || out.isEmpty()) out.add(new Object[]{cur.toString(), curBold, out.isEmpty()});
+        return out;
+    }
+
     private void drawNotes(Canvas c) {
         float w = Math.min(820, vw - 40), x = (vw - w) / 2f;
         float padX = 28, maxW = w - 2 * padX - 10;
@@ -1726,9 +1755,10 @@ public final class ScreenView extends View {
             } else {
                 boolean bullet = line.startsWith("\u2022 ");
                 String body = bullet ? line.substring(2) : line;
-                java.util.List<String> parts = wrap(body, 16, hanken400, maxW - (bullet ? 22 : 0));
-                for (int i = 0; i < parts.size(); i++) {
-                    rows.add(new Object[]{parts.get(i).trim(), 16f, hanken400, 0xD9FFFFFF, 0f, bullet, i == 0});
+                // RN1 (Michael 12/15): "Bold the punch line at the beginning"; the headline is white semibold
+                int hl = bullet ? ReleaseNotes.headlineEnd(body) : 0;
+                for (Object[] part : wrapBold(body, hl, 16, maxW - (bullet ? 22 : 0))) {
+                    rows.add(new Object[]{part[0], 16f, hanken400, 0xD9FFFFFF, 0f, bullet, part[2], part[1]});
                 }
             }
         }
@@ -1758,7 +1788,15 @@ public final class ScreenView extends View {
             boolean bullet = r.length > 5 && (Boolean) r[5];
             float tx = x + padX + (bullet ? 22 : 0);
             if (bullet && (Boolean) r[6]) text(c, "•", x + padX + 4, yy - 7, 16, hanken600, ACCENT, 20);
-            text(c, (String) r[0], tx, yy - 7, (Float) r[1], (Typeface) r[2], (Integer) r[3], maxW + 10);
+            int bold = r.length > 7 ? (Integer) r[7] : 0;
+            String row = (String) r[0];
+            if (bold > 0) {
+                String head = row.substring(0, bold);
+                text(c, head, tx, yy - 7, (Float) r[1], hanken600, Color.WHITE, maxW + 10);
+                tx += measure(head, (Float) r[1], hanken600);
+                row = row.substring(bold);
+            }
+            text(c, row, tx, yy - 7, (Float) r[1], (Typeface) r[2], (Integer) r[3], maxW + 10);
         }
         c.restore();
         if (notesMax > 0) {
@@ -4173,8 +4211,8 @@ public final class ScreenView extends View {
      * is only changed on open, so the panel keeps its content while it slides out.
      */
     private boolean fbApps;
-    private int appSel = -1;   // FreeApps tile picked for the big QR, -1 = all of them
-    public void openApps() { if (!fbOpen) { fbApps = true; appSel = -1; fbOpen = true; fbAt = System.currentTimeMillis(); invalidate(); } }
+    private int appSel = FreeApps.FIRST;   // FreeApps tile picked for the big QR (beta.2-2: always one)
+    public void openApps() { if (!fbOpen) { fbApps = true; appSel = FreeApps.FIRST; fbOpen = true; fbAt = System.currentTimeMillis(); invalidate(); } }
     public void closeFeedback() { if (fbOpen) { fbOpen = false; fbAt = System.currentTimeMillis(); invalidate(); } }
     private void dropFeedback() { fbOpen = false; fbAt = 0; }
 
@@ -4431,7 +4469,7 @@ public final class ScreenView extends View {
         drawSwitch(c, c2 + colW - 52, ay + 15, betaOn, live ? actions::toggleBeta : null);
 
         // 1.0.22-beta.2 (Michael's design v4a): MORE, a quiet row that opens My free apps. Never a pop-up or banner.
-        ay += AR;
+        ay += AR + 12;   // beta.2-2 (Michael, device pass: "a bit more padding in settings above MORE")
         groupHeading(c, "MORE", c2, ay);
         drawAppsRow(c, c2, ay + 24, colW, live);
     }
@@ -4585,7 +4623,7 @@ public final class ScreenView extends View {
     }
 
     // ---- 1.0.22-beta.2 (Michael's design v4b): My free apps. Same frame as Feedback: Back, heading, rows on the
-    // left, one big QR code on the right. Tap a tile and the QR switches to that app's README; tap it again for all.
+    // left, one big QR code on the right: the picked tile's README (beta.2-2: EverEQ picked on open, always one).
 
     private static final int[] APP_ICONS = { R.drawable.ic_app_evereq, R.drawable.ic_app_addmycoverart, R.drawable.ic_app_fixmyrips };
     /** Each app's own launcher background (its res/values ic_background). */
@@ -4641,7 +4679,7 @@ public final class ScreenView extends View {
             roundRect(c, pxl, ty + (th - 24) / 2, pillW, 24, 12, 0x265FD08B);
             drawCentered(c, "Free", pxl, ty + (th - 24) / 2, pillW, 24, 13, hanken600, GREEN);
             final int idx = i;
-            if (live) hit(tx - 8, ty, tw + 16, th, () -> { appSel = FreeApps.tap(appSel, idx); invalidate(); });
+            if (live) hit(tx - 8, ty, tw + 16, th, () -> { appSel = idx; invalidate(); });
         }
 
         // QR column, as on Feedback
@@ -4663,7 +4701,7 @@ public final class ScreenView extends View {
         for (String line : wrap(FreeApps.qrCaption(appSel), 13, hanken400, qs)) {
             text(c, line, qx, py + 13, 13, hanken400, 0xB8F4F1EC, qs + 4); py += 18;
         }
-        for (String line : wrap(FreeApps.qrHint(appSel), 13, hanken400, qs)) {
+        for (String line : wrap(FreeApps.HINT, 13, hanken400, qs)) {
             text(c, line, qx, py + 13, 13, hanken400, DESC, qs + 4); py += 18;
         }
     }
