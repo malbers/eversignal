@@ -54,8 +54,9 @@ public class FreeAppsTest {
 
     /** One-time What's new line, last bullet of 1.0.22 (Michael 12/15). Never a pop-up or banner. */
     @Test public void whatsNewLineIsLastOf122() {
-        String[] n = ReleaseNotes.NOTES[0];
-        assertEquals("1.0.22", n[0]);
+        String[] n = null;
+        for (String[] x : ReleaseNotes.NOTES) if (x[0].equals("1.0.22")) n = x;
+        assertNotNull(n);
         assertEquals("New free app from me: EverEQ! Your hearing test, turned into an EQ for your player. Find it in Settings › My free apps.",
             n[n.length - 1]);
     }

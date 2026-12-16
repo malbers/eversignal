@@ -1249,6 +1249,31 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         return ScreenView.TAGS_READING;
     }
 
+    /**
+     * EL1 (Michael 12/15): the rip log for the playing file, from its album folder (EAC .log or the Eversolo ripper's
+     * report.txt), read once per file off the screen thread. Null = nothing to show (a stream, an input, no File
+     * access, an SACD ISO or DSD file, or no log that belongs to this file); RIP_READING while it reads.
+     */
+    private String ripPath;
+    private RipLog.Match ripMatch;
+    private boolean ripDone;
+    @Override public RipLog.Match ripLog(String path) {
+        if (path == null || path.contains("#") || !canReadFiles() || !ArtLoader.isLocal(path)) return null;
+        String low = path.toLowerCase(java.util.Locale.US);
+        if (low.endsWith(".iso") || low.endsWith(".dsf") || low.endsWith(".dff")) return null;
+        if (path.equals(ripPath)) return ripDone ? ripMatch : ScreenView.RIP_READING;
+        ripPath = path;
+        ripMatch = null;
+        ripDone = false;
+        final String key = path;
+        artExec.execute(() -> {
+            java.io.File f = new java.io.File(key);
+            RipLog.Match m = RipLog.find(f.getParentFile(), f.getName());
+            ui.post(() -> { if (key.equals(ripPath)) { ripMatch = m; ripDone = true; view.invalidate(); } });
+        });
+        return ScreenView.RIP_READING;
+    }
+
     @Override public void toggleAutoFetch() {
         if (autoFetchAlbum != null) { autoFetchAlbum = null; view.setAutoFetch(false); return; }
         Poller.Snapshot s = last;

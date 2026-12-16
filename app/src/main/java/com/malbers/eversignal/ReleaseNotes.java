@@ -18,6 +18,9 @@ public final class ReleaseNotes {
 
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
+        // EL1 (Michael 12/15, private test build; release-note text still to be OK'd by Michael before publishing)
+        {"1.0.23", "2026-12-15",
+            "How was this CD ripped? Now EverSignal tells you! Detail › Track & file reads the log that EAC or the Eversolo's CD Ripper left in the album folder, and shows if the rip checks out."},
         // RN1 (Michael 12/15): from 1.0.22 the app shows SHORT bullets, headline + 2.5 sentences max ("a lot to parse
         // on a small screen"); the fuller text for the release page lives in LONG below.
         {"1.0.22", "2026-12-15",
@@ -214,6 +217,8 @@ public final class ReleaseNotes {
      * version without an entry here uses its NOTES text on the release page too.
      */
     static final String[][] LONG = {
+        {"1.0.23",
+            "How was this CD ripped? Now EverSignal tells you! If EAC or the Eversolo's own CD Ripper left its log in the album folder, Detail › Track & file shows a new Rip section: whether the track matches other rips in AccurateRip or the CUETools database, whether EAC's two reads matched, and any read trouble. EverSignal only reads the log, and only shows it when every track it lists is in the folder. Thanks to Václav H. and Pierre C. for asking."},
         {"1.0.22",
             "DMP-A10 level meter, read right! The A10 reports levels on its own scale, about 8 dB higher than the A6, so its meter read too loud. EverSignal now reads it the A10's way: PEAK shows the real level down to −45 dB, and \"−8 dB or above\" at the top, which is as high as the A10's meter goes. HOT is off on the A10, because its meter can't see that close to full scale. Thanks to Jos V. for the test run.",
             "Why does DSD light HOT so often? Now the Level page tells you! The player meters DSD about 6 dB hot, so a loud SACD reaches the top of the meter, while the music goes to your DAC as DSD, untouched, so nothing is clipped.",

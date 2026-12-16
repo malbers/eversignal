@@ -38,12 +38,16 @@ public class ReleaseNotesShortTest {
 
     /** Every bullet the app shows from 1.0.22 on: at most the headline plus 2.5 sentences' worth (~3 sentence ends). */
     @Test public void shortBulletsStayShort() {
-        String[] n = ReleaseNotes.NOTES[0];
-        assertEquals("1.0.22", n[0]);
-        for (int i = 2; i < n.length; i++) {
-            assertTrue(n[i], ReleaseNotes.headlineEnd(n[i]) > 0);
-            assertTrue(n[i] + " is " + n[i].length(), n[i].length() <= 190);
+        int checked = 0;
+        for (String[] n : ReleaseNotes.NOTES) {
+            if (n[0].equals("1.0.21")) break;   // short bullets start at 1.0.22
+            for (int i = 2; i < n.length; i++) {
+                assertTrue(n[i], ReleaseNotes.headlineEnd(n[i]) > 0);
+                assertTrue(n[i] + " is " + n[i].length(), n[i].length() <= 190);
+                checked++;
+            }
         }
+        assertTrue(checked >= 4);
     }
 
     /** The release page keeps the fuller text, one long bullet per short one, same headline. */
@@ -59,10 +63,12 @@ public class ReleaseNotesShortTest {
                 assertTrue(lo.length() >= sh.length());
             }
         }
-        assertEquals("1.0.22", ReleaseNotes.LONG[0][0]);
+        assertEquals("1.0.23", ReleaseNotes.LONG[0][0]);
         assertEquals(3, ReleaseNotes.pageBullets("1.0.22").length);
         assertTrue(ReleaseNotes.pageBullets("1.0.22")[0].contains("−45"));
-        assertEquals(ReleaseNotes.NOTES[1].length - 2, ReleaseNotes.pageBullets("1.0.21").length);   // no LONG: same as the app
+        String[] v121 = null;
+        for (String[] n : ReleaseNotes.NOTES) if (n[0].equals("1.0.21")) v121 = n;
+        assertEquals(v121.length - 2, ReleaseNotes.pageBullets("1.0.21").length);   // no LONG: same as the app
     }
 
     /** The update offer reads the (long) release page: on the player it shows headline + one sentence. */

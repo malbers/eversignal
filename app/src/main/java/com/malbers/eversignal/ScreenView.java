@@ -77,6 +77,8 @@ public final class ScreenView extends View {
         void toggleAutoFetch();   // 1.0.21-beta.3 (LY1): "Auto-fetch this album" on the lyrics screen
         /** TG1: the file's own tags (SongTags.extras); null = no readable local file, TAGS_READING while read. */
         java.util.List<String[]> fileTags(String path, int isoTrack);
+        /** EL1: the rip log (EAC or the Eversolo ripper) for the playing local file; null = none, RIP_READING while read. */
+        RipLog.Match ripLog(String path);
         void saveLyrics();    // 1.0.18-beta.2 (Pierre C.): fetched lyrics → Download/EverSignal/Lyrics (only on tap)
         boolean coverAppInstalled();   // 1.0.20 (More art card): is AddMyCoverArt on this player?
         void openCoverApp();           // 1.0.20: open AddMyCoverArt on the playing album
@@ -114,6 +116,8 @@ public final class ScreenView extends View {
     public boolean viewerOpen() { return viewer != null; }
     /** TG1: what fileTags() returns while the file is being read (compared by identity). */
     static final java.util.List<String[]> TAGS_READING = java.util.Collections.unmodifiableList(new ArrayList<>());
+    /** EL1: what ripLog() returns while the folder is being read (compared by identity). */
+    static final RipLog.Match RIP_READING = new RipLog.Match(null, null);
     /** LY1: the lyrics view is up (full screen open with lyrics switched on), so auto-fetch may ask LRCLIB. */
     public boolean lyricsScreenUp() { return viewer != null && lyricsOn; }
 
@@ -2285,7 +2289,10 @@ public final class ScreenView extends View {
         Section(String title, int kind) { this.title = title; this.kind = kind; }
         Section row(String k, String v) { rows.add(new String[]{k, v}); return this; }
         Section wrap(String k, String v) { if (v != null) wraps.add(new String[]{k, v}); return this; }
-        boolean empty() { return rows.isEmpty() && text.isEmpty() && wraps.isEmpty() && chips.isEmpty() && buttons.isEmpty(); }
+        /** EL1: one coloured verdict line above everything else (the Rip section). */
+        String lead;
+        int leadColor;
+        boolean empty() { return lead == null && rows.isEmpty() && text.isEmpty() && wraps.isEmpty() && chips.isEmpty() && buttons.isEmpty(); }
     }
 
     private void drawDots(Canvas c) {
@@ -2428,6 +2435,7 @@ public final class ScreenView extends View {
 
     private float sectionHeight(Section sec, float w) {
         float iw = w - 22, h = 27 + 9;
+        if (sec.lead != null) h += wrap(sec.lead, LEAD_SIZE, hanken600, iw).size() * LEAD_LINE + 6;
         h += sec.text.size() * 15;
         for (String[] r : sec.rows) h += rowH(r[0], r[1], iw);
         for (String[] wr : sec.wraps) h += (wr[0] == null ? 0 : 15) + wrapLines(wr[1], iw, sec.wrapSize).size() * (sec.wrapSize + 3) + 2;
@@ -2487,8 +2495,14 @@ public final class ScreenView extends View {
         }
     }
 
+    private static final float LEAD_SIZE = 13, LEAD_LINE = 18;
+
     private void drawSection(Canvas c, Section sec, float x, float y, float w, float h) {
         float ry = panel(c, sec.title, x, y, w, h), ix = x + 11, iw = w - 22;
+        if (sec.lead != null) {   // EL1: the verdict, coloured, then the rows
+            for (String line : wrap(sec.lead, LEAD_SIZE, hanken600, iw)) { text(c, line, ix, ry + LEAD_SIZE, LEAD_SIZE, hanken600, sec.leadColor, iw + 4); ry += LEAD_LINE; }
+            ry += 6;
+        }
         // 1.0.12.12: action buttons along the bottom of the panel; 1.0.15-beta.3: or right under the rows (buttonsTop)
         if (!sec.buttons.isEmpty() && !sec.buttonsTop) drawButtons(c, sec, ix, y + h - 9 - BTN_H);
         if (sec.rowsFirst) {
@@ -2793,6 +2807,19 @@ public final class ScreenView extends View {
             // Michael 12/13: "if any meta-data field is empty don't show it": empty tags never get here (SongTags drops
             // them), and with nothing left the section isn't shown at all
             if (!meta.empty()) out.add(meta);
+        }
+
+        // EL1 (Michael 12/15: "add it to the details screen. Besides the meta-data info, and also read the log from
+        // eversolo"): how this CD was ripped, from EAC's log or the Eversolo ripper's report in the album folder. Shown
+        // only when a log provably belongs to this file; nothing while it reads (a rip log is a bonus, not a wait).
+        RipLog.Match rip = actions == null ? null : actions.ripLog(sn.playingFrom);
+        if (rip != null && rip != RIP_READING) {
+            Section rs = new Section("Rip", FULL);
+            rs.lead = RipText.verdict(rip);
+            int tone = RipText.tone(rip);
+            rs.leadColor = tone == RipText.GOOD ? GREEN : tone == RipText.WARN ? AMBER : 0xD9FFFFFF;
+            for (String[] r : RipText.rows(rip)) rs.row(r[0], r[1]);
+            out.add(rs);
         }
 
         Section credits = new Section("Credits", FLOW);
