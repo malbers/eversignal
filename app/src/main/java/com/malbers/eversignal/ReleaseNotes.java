@@ -22,7 +22,7 @@ public final class ReleaseNotes {
         // on a small screen"); the fuller text for the release page lives in LONG below.
         // 1.0.22 shipped only as betas and is folded into 1.0.23 (Michael 12/16: "let's combine them both").
         {"1.0.23", "2026-12-15",
-            "How was this CD ripped? Now EverSignal tells you! Detail › Track & file reads the log that EAC or the Eversolo's CD Ripper left in the album folder, and shows if the rip checks out.",
+            "How was this CD ripped? Now EverSignal tells you! Detail › Track & file reads the log EAC (any language) or the Eversolo's CD Ripper left in the album folder and shows if the rip checks out.",
             "DMP-A10 level meter, read right! The A10 meters about 8 dB higher than the A6, so EverSignal now reads it the A10's way: the real PEAK down to −45 dB, and HOT off. Thanks to Jos V.",
             "Why does DSD light HOT so often? Now the Level page tells you! The player meters DSD about 6 dB hot, and the music reaches your DAC as DSD, untouched, so nothing is clipped.",
             "New free app from me: EverEQ! Your hearing test, turned into an EQ for your player. Find it in Settings › My free apps."},
@@ -217,7 +217,7 @@ public final class ReleaseNotes {
      */
     static final String[][] LONG = {
         {"1.0.23",
-            "How was this CD ripped? Now EverSignal tells you! If EAC or the Eversolo's own CD Ripper left its log in the album folder, Detail › Track & file shows a new Rip section: whether the track matches other rips in AccurateRip or the CUETools database, whether EAC's two reads matched, and any read trouble. EverSignal only reads the log, and only shows it when every track it lists is in the folder. Thanks to Václav H. and Pierre C. for asking.",
+            "How was this CD ripped? Now EverSignal tells you! If EAC or the Eversolo's own CD Ripper left its log in the album folder, Detail › Track & file shows a new Rip section: whether the track matches other rips in AccurateRip or the CUETools database, whether EAC's two reads matched, and any read trouble. EverSignal only reads the log, and only shows it when every track it lists is in the folder. Works with EAC logs in any language, and with whole-CD rips. Thanks to Václav H. and Pierre C. for asking.",
             "DMP-A10 level meter, read right! The A10 reports levels on its own scale, about 8 dB higher than the A6, so its meter read too loud. EverSignal now reads it the A10's way: PEAK shows the real level down to −45 dB, and \"−8 dB or above\" at the top, which is as high as the A10's meter goes. HOT is off on the A10, because its meter can't see that close to full scale. Thanks to Jos V. for the test run.",
             "Why does DSD light HOT so often? Now the Level page tells you! The player meters DSD about 6 dB hot, so a loud SACD reaches the top of the meter, while the music goes to your DAC as DSD, untouched, so nothing is clipped.",
             "New free app from me: EverEQ! Your hearing test, turned into an EQ for your player, and EverEQ puts it on the player for you. It also imports and exports EQ configs, even straight from another Eversolo on your network. Find it in Settings › My free apps."},
