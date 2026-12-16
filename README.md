@@ -394,6 +394,8 @@ No network needed.
 3. Copy the APK into any folder on the Eversolo, for example `Download` on the SSD.
 4. On the Eversolo, open the **Files** app, go to that folder and tap the `EverSignal-<version>.apk` file. Tap **Install**.
 
+   **Folder looks empty?** The Eversolo's file browser has a setting, **Show only music files**. While it's on, it hides the APK (and every other file that isn't music). Turn it off in the browser's **Settings** and the file shows up.
+
    ![Install prompt in the Eversolo Files app](docs/install/smb-1-install.jpg)
 
 5. **Tap Open** to start it now, or **Done** and find it later in the **Apps** tab.
@@ -414,7 +416,7 @@ An APK with a different signer did not come from here.
 
 **Three ways to get a new version:** the **Update** pill under the cover (shows up by itself when a new version is out), the **gear › Check for updates** (right now), or download the APK yourself and install it like the first time (Options A to C above). Your settings stay.
 
-From 1.0.1 on, EverSignal checks for a new version once a day. When one is out, tap **Update** under the cover. From 1.0.14 it downloads and installs the new version itself: the first time, Android asks you to allow EverSignal to install apps, then you confirm **Update**. Your settings stay. If you're on 1.0.0, install 1.0.1 by hand once, the same way you installed 1.0.0.
+From 1.0.1 on, EverSignal checks for a new version once a day. When one is out, tap **Update** under the cover. From 1.0.14 it downloads and installs the new version itself: the first time, Android asks you to allow EverSignal to install apps, then you confirm **Update**. Your settings stay. If you're on 1.0.0, install 1.0.1 by hand once, the same way you installed 1.0.0. On 1.0.13 or earlier, the pill only saves the new version to **Download** for you to install from the **Files** app: if that folder looks empty, turn off **Show only music files** (see Option C, step 4).
 
 From 1.0.10, tapping the Update pill shows what's new in that version first, then **Download**. After you update, EverSignal shows what's new once when you open it.
 
