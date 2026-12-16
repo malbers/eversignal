@@ -1254,22 +1254,34 @@ public class MainActivity extends Activity implements ScreenView.Actions {
      * report.txt), read once per file off the screen thread. Null = nothing to show (a stream, an input, no File
      * access, an SACD ISO or DSD file, or no log that belongs to this file); RIP_READING while it reads.
      */
+    // Michael 12/15 ("do the per-folder cache"): the album folder is read ONCE; the next track of the same album is
+    // matched from memory. A folder change (another album) reads the new folder once. The cache lives until then, so
+    // a log copied in while that album plays shows up the next time you come back to it from another folder.
+    private String ripDir;
+    private RipLog.Folder ripFolder;
+    private boolean ripDirDone;
     private String ripPath;
     private RipLog.Match ripMatch;
-    private boolean ripDone;
     @Override public RipLog.Match ripLog(String path) {
         if (path == null || path.contains("#") || !canReadFiles() || !ArtLoader.isLocal(path)) return null;
         String low = path.toLowerCase(java.util.Locale.US);
         if (low.endsWith(".iso") || low.endsWith(".dsf") || low.endsWith(".dff")) return null;
-        if (path.equals(ripPath)) return ripDone ? ripMatch : ScreenView.RIP_READING;
-        ripPath = path;
+        final java.io.File file = new java.io.File(path);
+        final String dir = file.getParent();
+        if (dir == null) return null;
+        if (dir.equals(ripDir)) {
+            if (!ripDirDone) return ScreenView.RIP_READING;
+            if (!path.equals(ripPath)) { ripPath = path; ripMatch = ripFolder == null ? null : ripFolder.match(file.getName()); }
+            return ripMatch;
+        }
+        ripDir = dir;
+        ripDirDone = false;
+        ripFolder = null;
+        ripPath = null;
         ripMatch = null;
-        ripDone = false;
-        final String key = path;
         artExec.execute(() -> {
-            java.io.File f = new java.io.File(key);
-            RipLog.Match m = RipLog.find(f.getParentFile(), f.getName());
-            ui.post(() -> { if (key.equals(ripPath)) { ripMatch = m; ripDone = true; view.invalidate(); } });
+            RipLog.Folder f = RipLog.scan(new java.io.File(dir));
+            ui.post(() -> { if (dir.equals(ripDir)) { ripFolder = f; ripDirDone = true; view.invalidate(); } });
         });
         return ScreenView.RIP_READING;
     }

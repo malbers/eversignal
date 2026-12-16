@@ -83,37 +83,63 @@ final class RipLog {
      * album in the same folder each keep their own log (Michael 12/15). More than one log for the same file: null.
      */
     static Match find(java.io.File dir, String playingFileName) {
-        if (dir == null || playingFileName == null) return null;
+        Folder f = scan(dir);
+        return f == null ? null : f.match(playingFileName);
+    }
+
+    /**
+     * One album folder, read once (Michael 12/15: "do the per-folder cache"): its audio file names and every rip log in
+     * it, already parsed. Matching another track of the same album is then pure memory, no disk.
+     */
+    static final class Folder {
+        final java.io.File dir;
+        final java.util.Set<String> audio = new java.util.HashSet<>();
+        final List<Disc> logs = new ArrayList<>();
+        Folder(java.io.File dir) { this.dir = dir; }
+
+        /** The log covering this file, or null. Every track a log lists must be in the folder. */
+        Match match(String playingFileName) {
+            if (playingFileName == null) return null;
+            String playing = key(base(playingFileName));
+            if (!audio.contains(playing)) return null;
+            Match found = null;
+            for (Disc d : logs) {
+                Track hit = null;
+                boolean all = true;
+                for (Track t : d.tracks) {
+                    String k = key(t.fileBase);
+                    if (k == null || !audio.contains(k)) { all = false; break; }
+                    if (k.equals(playing)) hit = t;
+                }
+                if (!all || hit == null) continue;
+                if (found != null) return null;   // two logs claim the same file: say nothing
+                found = new Match(d, hit);
+            }
+            return found;
+        }
+    }
+
+    /** Reads a folder once; null when it can't be listed. */
+    static Folder scan(java.io.File dir) {
+        if (dir == null) return null;
         java.io.File[] files = dir.listFiles();
         if (files == null) return null;
-        java.util.Set<String> audio = new java.util.HashSet<>();
+        Folder out = new Folder(dir);
         for (java.io.File f : files) {
             String n = f.getName();
             int dot = n.lastIndexOf('.');
-            if (f.isFile() && dot > 0 && AUDIO.contains(n.substring(dot + 1).toLowerCase(java.util.Locale.US))) audio.add(key(base(n)));
+            if (f.isFile() && dot > 0 && AUDIO.contains(n.substring(dot + 1).toLowerCase(java.util.Locale.US))) out.audio.add(key(base(n)));
         }
-        String playing = key(base(playingFileName));
-        if (!audio.contains(playing)) return null;
-        Match found = null;
         for (java.io.File f : files) {
             String n = f.getName().toLowerCase(java.util.Locale.US);
             if (!f.isFile() || !(n.endsWith(".log") || n.endsWith("report.txt"))) continue;
             if (f.length() > MAX_LOG_BYTES || f.length() == 0) continue;
             Disc d = read(f);
             if (d == null) continue;
-            Track hit = null;
-            boolean all = true;
-            for (Track t : d.tracks) {
-                String k = key(t.fileBase);
-                if (k == null || !audio.contains(k)) { all = false; break; }
-                if (k.equals(playing)) hit = t;
-            }
-            if (!all || hit == null) continue;
-            if (found != null) return null;   // two logs claim the same file: say nothing
             d.logName = f.getName();
-            found = new Match(d, hit);
+            out.logs.add(d);
         }
-        return found;
+        return out;
     }
 
     /** Parses one candidate file, or null when it isn't a log we read. */

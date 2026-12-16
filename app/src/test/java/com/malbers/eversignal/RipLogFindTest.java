@@ -88,6 +88,17 @@ public class RipLogFindTest {
         assertNull(RipLog.find(d, "15 - Bonus.flac"));
     }
 
+    /** Per-folder cache (Michael 12/15): one scan, then every track of the album matches from memory. */
+    @Test public void folderScannedOnce() throws Exception {
+        File d = dir();
+        eac(d);
+        RipLog.Folder f = RipLog.scan(d);
+        for (File x : d.listFiles()) if (x.getName().endsWith(".log")) assertTrue(x.delete());   // gone from disk
+        for (int i = 0; i < EAC_NAMES.length; i++) assertEquals(i + 1, f.match(EAC_NAMES[i] + ".flac").track.number);
+        assertEquals("Miles Davis - The Best of Miles Davis- The Capitol,Blue Note Years.log", f.match("01 - Move.flac").disc.logName);
+        assertNull(f.match("99 - Not here.flac"));
+    }
+
     @Test public void noLogOrNoFolder() throws Exception {
         assertNull(RipLog.find(dir(), "01 - Move.flac"));
         assertNull(RipLog.find(new File(tmp.getRoot(), "missing"), "01 - Move.flac"));
