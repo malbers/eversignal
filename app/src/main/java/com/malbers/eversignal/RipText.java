@@ -40,13 +40,14 @@ final class RipText {
         RipLog.Track t = m.track;
         List<String[]> r = new ArrayList<>();
         if (d.source == RipLog.Source.EVERSOLO) {
-            r.add(new String[]{"Ripped on", join("Eversolo", d.mode, d.when)});
+            // P1 (Michael 12/15): app · mode · drive · date, the same order as EAC's row, so two copies compare line by line
+            r.add(new String[]{"Ripped on", join(d.app, d.mode, d.drive, d.when)});
             String st = t.status == null ? null : t.status.charAt(0) + t.status.substring(1).toLowerCase(Locale.US);
             r.add(new String[]{"This track", join(st, t.passes + (t.passes == 1 ? " pass" : " passes"),
                 t.corrected + " corrected", t.suspiciousSectors + " suspicious")});
             if (t.ctdbConfidence != null) r.add(new String[]{"CUETools DB", "exact match, confidence " + t.ctdbConfidence});
         } else {
-            r.add(new String[]{"Ripped with", join(d.app, d.mode, d.drive)});
+            r.add(new String[]{"Ripped with", join(d.app, d.mode, d.drive, d.when)});
             if (t.testCrc != null && t.copyCrc != null) r.add(new String[]{"Test & Copy", t.testCrc.equals(t.copyCrc) ? "CRCs match" : "CRCs differ"});
             if (t.peakPercent != null && t.peakPercent > 0) {
                 double db = 20 * Math.log10(t.peakPercent / 100.0);

@@ -13,6 +13,7 @@ final class EacLog {
 
     private static final Pattern VERSION = Pattern.compile("^Exact Audio Copy V(\\S+)");
     private static final Pattern TRACK = Pattern.compile("^Track\\s+(\\d+)$");
+    private static final Pattern DATE = Pattern.compile("from (\\d{1,2})\\. ([A-Za-z]+) (\\d{4})");
     private static final Pattern PEAK = Pattern.compile("^Peak level (\\d+(?:\\.\\d+)?) %");
     private static final Pattern TEST_CRC = Pattern.compile("^Test CRC ([0-9A-Fa-f]{8})");
     private static final Pattern COPY_CRC = Pattern.compile("^Copy CRC ([0-9A-Fa-f]{8})");
@@ -26,11 +27,14 @@ final class EacLog {
         if (lines.length == 0) return null;
         Matcher v = VERSION.matcher(lines[0].trim());
         if (!v.find()) return null;
-        boolean english = false;
-        for (String l : lines) if (l.trim().startsWith("EAC extraction logfile from")) { english = true; break; }
-        if (!english) return null;
+        String dateLine = null;
+        for (String l : lines) if (l.trim().startsWith("EAC extraction logfile from")) { dateLine = l.trim(); break; }
+        if (dateLine == null) return null;
 
         RipLog.Disc d = new RipLog.Disc();
+        // "EAC extraction logfile from 15. December 2026, 17:19" (when the log was written, i.e. the end of the rip)
+        Matcher dm = DATE.matcher(dateLine);
+        if (dm.find() && dm.group(2).length() >= 3) d.when = dm.group(1) + " " + dm.group(2).substring(0, 3) + " " + dm.group(3);
         d.source = RipLog.Source.EAC;
         d.app = "EAC " + v.group(1);
         RipLog.Track t = null;

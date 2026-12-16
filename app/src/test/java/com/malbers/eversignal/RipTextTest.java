@@ -20,6 +20,12 @@ public class RipTextTest {
         return new RipLog.Match(d, EacLogTest.track(d, track));
     }
 
+    static List<String> keys(List<String[]> rows) {
+        List<String> k = new java.util.ArrayList<>();
+        for (String[] r : rows) k.add(r[0]);
+        return k;
+    }
+
     static String row(List<String[]> rows, String key) {
         for (String[] r : rows) if (r[0].equals(key)) return r[1];
         return null;
@@ -54,7 +60,9 @@ public class RipTextTest {
 
     @Test public void eacRows() throws Exception {
         List<String[]> r = RipText.rows(eac(EacLogTest.text(), 1));
-        assertEquals("EAC 1.8 · Secure · ASUS SDRW-08V1M-U", row(r, "Ripped with"));
+        // P1 (Michael 12/15: "do the drive and date rows… add mode too… and app… so P1 is right"): one line,
+        // app · mode · drive · date, in the same order for both rippers
+        assertEquals("EAC 1.8 · Secure · ASUS SDRW-08V1M-U · 15 Dec 2026", row(r, "Ripped with"));
         assertEquals("CRCs match", row(r, "Test & Copy"));
         assertEquals("−1.1 dB", row(r, "Peak"));
         assertEquals("All tracks accurately ripped · No errors occurred", row(r, "Album"));
@@ -81,7 +89,7 @@ public class RipTextTest {
 
     @Test public void eversoloRows() throws Exception {
         List<String[]> r = RipText.rows(a6(EversoloReportTest.text(), 1));
-        assertEquals("Eversolo · Standard ripping · 13 Dec 2026", row(r, "Ripped on"));
+        assertEquals("Eversolo app 1.18 · Standard ripping · ASUS SDRW-08V1M-U B101 · 13 Dec 2026", row(r, "Ripped on"));
         assertEquals("Verified · 1 pass · 0 corrected · 0 suspicious", row(r, "This track"));
         assertEquals("exact match, confidence 450", row(r, "CUETools DB"));
         assertEquals("14 of 14 tracks OK · 0 suspicious · 0 failed", row(r, "Album"));

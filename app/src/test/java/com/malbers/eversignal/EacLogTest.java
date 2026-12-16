@@ -40,6 +40,7 @@ public class EacLogTest {
         assertEquals("ASUS SDRW-08V1M-U", d.drive);
         assertEquals("Secure", d.mode);
         assertEquals(Integer.valueOf(6), d.offset);
+        assertEquals("15 Dec 2026", d.when);   // "EAC extraction logfile from 15. December 2026, 17:19"
         assertEquals(14, d.tracks.size());
     }
 
