@@ -65,6 +65,7 @@ public class RipTextTest {
         assertEquals("EAC 1.8 · Secure · ASUS SDRW-08V1M-U · 15 Dec 2026", row(r, "Ripped with"));
         assertEquals("CRCs match", row(r, "Test & Copy"));
         assertEquals("−1.1 dB", row(r, "Peak"));
+        assertEquals("100.0 %", row(r, "Track quality"));
         assertEquals("All tracks accurately ripped · No errors occurred", row(r, "Album"));
         assertEquals("Miles Davis.log", row(r, "Log"));
     }
@@ -112,6 +113,7 @@ public class RipTextTest {
         assertEquals("EAC 1.6 · Burst · TEST DRIVE X1 · 19. Duben 2025", row(r, "Ripped with"));
         assertEquals("Whole CD in one file · 5 tracks", row(r, "Disc"));
         assertEquals("1A2B3C4D", row(r, "Copy CRC"));
+        assertNull("Burst: no quality line, so no row", row(r, "Disc quality"));
         assertNull(row(r, "Test & Copy"));
         assertEquals("couldn't be reached during the rip", row(r, "CUETools DB"));
         assertEquals("Nedošlo k žádným chybám", row(r, "Album"));   // the log's own words, not translated
@@ -151,6 +153,7 @@ public class RipTextTest {
         assertEquals(RipText.GOOD, RipText.tone(m));
         assertEquals("CRCs match", row(RipText.rows(m), "Test & Copy"));
         assertEquals("Whole CD in one file · 3 tracks", row(RipText.rows(m), "Disc"));
+        assertEquals("100.0 %", row(RipText.rows(m), "Disc quality"));
     }
 
     @Test public void englishRangeOneTrackNotInAccurateRip() throws Exception {

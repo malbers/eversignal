@@ -26,6 +26,8 @@ final class RipLog {
         String arLine;
         String testCrc, copyCrc;
         Double peakPercent;
+        /** EAC's "Track quality" / "Range quality" percent (Secure mode; Burst writes none). Václav 12/15: "along with the percentage". */
+        Double qualityPercent;
         boolean copyOk;
         /** Anything that says this track may not be a clean copy. */
         boolean suspicious;

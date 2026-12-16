@@ -74,6 +74,8 @@ final class RipText {
             if (d.range && d.tocTracks > 0) r.add(new String[]{"Disc", "Whole CD in one file · " + d.tocTracks + " tracks"});
             if (t.testCrc != null && t.copyCrc != null) r.add(new String[]{"Test & Copy", t.testCrc.equals(t.copyCrc) ? "CRCs match" : "CRCs differ"});
             else if (t.copyCrc != null) r.add(new String[]{"Copy CRC", t.copyCrc});
+            if (t.qualityPercent != null)   // EAC's own quality line (Václav 12/15: "along with the percentage")
+                r.add(new String[]{d.range ? "Disc quality" : "Track quality", String.format(Locale.US, "%.1f %%", t.qualityPercent)});
             if (t.peakPercent != null && t.peakPercent > 0) {
                 double db = 20 * Math.log10(t.peakPercent / 100.0);
                 String pk = String.format(Locale.US, "%.1f dB", db);

@@ -52,6 +52,7 @@ public class EacLogTest {
         assertEquals("97DBEB9F", t.testCrc);
         assertEquals("97DBEB9F", t.copyCrc);
         assertEquals(88.0, t.peakPercent, 1e-9);
+        assertEquals("EAC's own quality line (Václav 12/15: 'along with the percentage')", 100.0, t.qualityPercent, 1e-9);
         assertTrue(t.copyOk);
         assertFalse(t.suspicious);
         assertEquals(Integer.valueOf(424), t.ctdbMatched);

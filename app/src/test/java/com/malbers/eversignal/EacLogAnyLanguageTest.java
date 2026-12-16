@@ -35,6 +35,7 @@ public class EacLogAnyLanguageTest {
         assertNull(t.testCrc);
         assertEquals("1A2B3C4D", t.copyCrc);
         assertEquals(99.9, t.peakPercent, 1e-9);
+        assertNull("Burst mode writes no quality line", t.qualityPercent);
         assertTrue(t.copyOk);
         assertFalse(t.suspicious);
         assertFalse(t.arAccurate);
@@ -103,6 +104,7 @@ public class EacLogAnyLanguageTest {
         assertEquals("11111111", t1.testCrc);
         assertEquals("11111111", t1.copyCrc);
         assertEquals(88.0, t1.peakPercent, 1e-9);
+        assertEquals("the second % line is EAC's quality", 100.0, t1.qualityPercent, 1e-9);
         assertTrue(t1.copyOk);
         assertFalse("a pre-gap time (0:00:02.01) is not a suspicious position", t1.suspicious);
         assertFalse("AccurateRip wording isn't understood outside English, so never claimed", t1.arAccurate);
@@ -142,6 +144,7 @@ public class EacLogAnyLanguageTest {
         assertEquals("5E6F7A8B", t.testCrc);
         assertEquals("5E6F7A8B", t.copyCrc);
         assertEquals(100.0, t.peakPercent, 1e-9);   // the first "%" line; "Range quality 100.0 %" comes after
+        assertEquals(100.0, t.qualityPercent, 1e-9);
         assertTrue(t.copyOk);
         assertEquals(3, d.rangeAr.size());
         assertEquals(Integer.valueOf(8), d.rangeAr.get(3));
@@ -171,6 +174,7 @@ public class EacLogAnyLanguageTest {
             assertEquals(a.testCrc, b.testCrc);
             assertEquals(a.copyCrc, b.copyCrc);
             assertEquals(a.peakPercent, b.peakPercent);
+            assertEquals(a.qualityPercent, b.qualityPercent);
             assertEquals(a.copyOk, b.copyOk);
             assertEquals("track " + a.number, a.suspicious, b.suspicious);
             assertEquals(a.ctdbMatched, b.ctdbMatched);

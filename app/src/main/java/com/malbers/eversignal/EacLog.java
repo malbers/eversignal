@@ -25,6 +25,7 @@ final class EacLog {
     private static final Pattern TRACK = Pattern.compile("^Track\\s+(\\d+)$");
     private static final Pattern DATE = Pattern.compile("from (\\d{1,2})\\. ([A-Za-z]+) (\\d{4})");
     private static final Pattern PEAK = Pattern.compile("^Peak level (\\d+(?:\\.\\d+)?) %");
+    private static final Pattern QUALITY = Pattern.compile("^(?:Track|Range) quality (\\d+(?:\\.\\d+)?) %");
     private static final Pattern TEST_CRC = Pattern.compile("^Test CRC ([0-9A-Fa-f]{8})");
     private static final Pattern COPY_CRC = Pattern.compile("^Copy CRC ([0-9A-Fa-f]{8})");
     private static final Pattern AR_OK = Pattern.compile("^Accurately ripped \\(confidence (\\d+)\\)");
@@ -108,6 +109,7 @@ final class EacLog {
             }
             if (l.startsWith("Filename ")) t.fileBase = RipLog.base(l.substring("Filename ".length()));
             else if ((m = PEAK.matcher(l)).find()) t.peakPercent = Double.parseDouble(m.group(1));
+            else if ((m = QUALITY.matcher(l)).find()) t.qualityPercent = Double.parseDouble(m.group(1));
             else if ((m = TEST_CRC.matcher(l)).find()) t.testCrc = m.group(1).toUpperCase(java.util.Locale.US);
             else if ((m = COPY_CRC.matcher(l)).find()) t.copyCrc = m.group(1).toUpperCase(java.util.Locale.US);
             else if ((m = AR_OK.matcher(l)).find()) { t.arAccurate = true; t.arConfidence = Integer.parseInt(m.group(1)); }
@@ -186,6 +188,9 @@ final class EacLog {
                     else t.arLine = l;
                 } else if (t.peakPercent == null && (m = PERCENT.matcher(l)).find()) {
                     t.peakPercent = Double.parseDouble(m.group(1).replace(',', '.'));
+                } else if (t.qualityPercent == null && (m = PERCENT.matcher(l)).find()) {
+                    // EAC writes the peak first, then the track (or range) quality: the second "%" in the block
+                    t.qualityPercent = Double.parseDouble(m.group(1).replace(',', '.'));
                 } else if ((m = HEX_END.matcher(l)).matches()) {
                     String crc = m.group(1).toUpperCase(java.util.Locale.US);
                     if (t.copyCrc == null) t.copyCrc = crc; else { t.testCrc = t.copyCrc; t.copyCrc = crc; }   // EAC: Test, then Copy
