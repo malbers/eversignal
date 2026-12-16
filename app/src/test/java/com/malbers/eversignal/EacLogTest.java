@@ -73,9 +73,20 @@ public class EacLogTest {
         assertEquals("All tracks accurately ripped · No errors occurred", d.summary);
     }
 
-    /** Václav's logs may be Czech: v1 reads English only, anything else is ignored, never half-read. */
-    @Test public void nonEnglishIgnored() throws Exception {
-        assertNull(EacLog.parse(text().replace("EAC extraction logfile from", "EAC Auslese-Logdatei vom")));
+    /** EL2 (12/16, Václav's Czech logs): a log in another language is read from its structure (was: ignored in v1). */
+    @Test public void nonEnglishReadByStructure() throws Exception {
+        RipLog.Disc d = EacLog.parse(text().replace("EAC extraction logfile from", "EAC Auslese-Logdatei vom"));
+        assertNotNull(d);
+        assertFalse(d.english);
+        assertEquals(14, d.tracks.size());
+        assertEquals("15 Dec 2026", d.when);
+        assertFalse("AccurateRip is only understood in English", track(d, 1).arAccurate);
+        assertEquals(Integer.valueOf(424), track(d, 1).ctdbMatched);
+    }
+
+    @Test public void englishFlagged() throws Exception {
+        assertTrue(EacLog.parse(text()).english);
+        assertFalse(EacLog.parse(text()).range);
     }
 
     @Test public void notEacIgnored() {

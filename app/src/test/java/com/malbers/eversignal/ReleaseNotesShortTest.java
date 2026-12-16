@@ -40,7 +40,7 @@ public class ReleaseNotesShortTest {
     @Test public void shortBulletsStayShort() {
         int checked = 0;
         for (String[] n : ReleaseNotes.NOTES) {
-            if (n[0].equals("1.0.21")) break;   // short bullets start at 1.0.22
+            if (n[0].equals("1.0.21")) break;   // short bullets start at 1.0.22 (now part of 1.0.23)
             for (int i = 2; i < n.length; i++) {
                 assertTrue(n[i], ReleaseNotes.headlineEnd(n[i]) > 0);
                 assertTrue(n[i] + " is " + n[i].length(), n[i].length() <= 190);
@@ -64,8 +64,8 @@ public class ReleaseNotesShortTest {
             }
         }
         assertEquals("1.0.23", ReleaseNotes.LONG[0][0]);
-        assertEquals(3, ReleaseNotes.pageBullets("1.0.22").length);
-        assertTrue(ReleaseNotes.pageBullets("1.0.22")[0].contains("−45"));
+        assertEquals(4, ReleaseNotes.pageBullets("1.0.23").length);   // 1.0.22 folded in (Michael 12/16)
+        assertTrue(ReleaseNotes.pageBullets("1.0.23")[1].contains("−45"));
         String[] v121 = null;
         for (String[] n : ReleaseNotes.NOTES) if (n[0].equals("1.0.21")) v121 = n;
         assertEquals(v121.length - 2, ReleaseNotes.pageBullets("1.0.21").length);   // no LONG: same as the app

@@ -35,6 +35,11 @@ final class RipLog {
         String status;
         int corrected, suspiciousSectors, passes;
         Integer ctdbConfidence;
+        /**
+         * EL2: what EAC flagged for this copy, as written in the log's own language ("problém s časováním 0:00:26",
+         * "kopie dokončena" = Timing problem, Copy finished instead of Copy OK). Structure reader only.
+         */
+        final List<String> notes = new ArrayList<>();
     }
 
     static final class Disc {
@@ -53,6 +58,21 @@ final class RipLog {
         final List<Track> tracks = new ArrayList<>();
         /** The log's file name, set by find(). */
         String logName;
+        /**
+         * EL2 (12/16): an English log, whose wording EverSignal understands (AccurateRip lines, the closing verdict).
+         * Any other language is read from its structure only, and its own words are shown as written.
+         */
+        boolean english;
+        /** A whole-disc ("range") rip: one file for the CD, one track entry (number 0) named after that file. */
+        boolean range;
+        /** Tracks in the log's table of contents. */
+        int tocTracks;
+        /** The CUETools DB plugin couldn't reach its database during the rip. */
+        boolean ctdbError;
+        /** Range rips, English: AccurateRip confidence per accurately ripped track. */
+        final java.util.Map<Integer, Integer> rangeAr = new java.util.TreeMap<>();
+        /** Range rips: CUETools DB {matched, total} per track. */
+        final java.util.Map<Integer, int[]> rangeCtdb = new java.util.TreeMap<>();
     }
 
     /** Log bytes → text: UTF-16 LE/BE when it starts with a byte-order mark (EAC), else UTF-8; no BOM, no '\r'. */

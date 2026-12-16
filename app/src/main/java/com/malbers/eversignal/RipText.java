@@ -4,7 +4,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** EL1: the Rip section's verdict line and rows. Wording approved by Michael 12/15 ("wording ok"). Pure Java. */
+/**
+ * EL1: the Rip section's verdict line and rows. Wording approved by Michael 12/15 ("wording ok"). Pure Java.
+ * EL2 (12/16): whole-disc rips and logs in any language; their verdicts are EverSignal's own English, the log's
+ * values are shown as written. ⚠ EL2 wording not yet OK'd by Michael.
+ */
 final class RipText {
     private RipText() {}
 
@@ -12,27 +16,46 @@ final class RipText {
 
     static String verdict(RipLog.Match m) {
         RipLog.Track t = m.track;
-        if (m.disc.source == RipLog.Source.EVERSOLO) {
+        RipLog.Disc d = m.disc;
+        if (d.source == RipLog.Source.EVERSOLO) {
             if (!"VERIFIED".equals(t.status)) return "The Eversolo marked this track " + t.status;
             return t.ctdbConfidence != null ? "Ripped on the Eversolo and verified: matches the CUETools database"
                 : "Ripped on the Eversolo and verified";
+        }
+        if (t.suspicious && !t.notes.isEmpty()) return "EAC flagged this copy. Its note is below, as written.";
+        if (d.range) {
+            if (t.suspicious) return "EAC had trouble reading this disc. Listen for clicks.";
+            int n = d.tocTracks;
+            if (allAr(d)) return "Accurately ripped: all " + n + " tracks match AccurateRip" + (allCtdb(d) ? " and the CUETools database" : "");
+            if (allCtdb(d)) return "Matches the CUETools database: all " + n + " tracks";
+            if (!d.rangeAr.isEmpty()) return "AccurateRip matched " + d.rangeAr.size() + " of " + n + " tracks. EAC found no read errors.";
+            if (burst(d)) return "Whole CD copied in one fast read (Burst mode). Not checked against AccurateRip.";
+            return "Whole CD copied as one file. EAC found no read errors. Not checked against AccurateRip.";
         }
         if (t.suspicious) return "EAC had trouble reading this track. Listen for clicks.";
         if (t.arAccurate && t.arConfidence != null) {
             String s = "Accurately ripped: matches " + t.arConfidence + " other rips in AccurateRip";
             return t.ctdbMatched != null ? s + " and " + t.ctdbMatched + " in the CUETools database" : s;
         }
+        if (!d.english) {
+            // AccurateRip wording isn't understood outside English; the CUETools DB plugin always writes English
+            if (t.ctdbMatched != null && t.ctdbMatched > 0) return "Matches " + t.ctdbMatched + " rips in the CUETools database";
+            return "EAC found no read errors on this track.";
+        }
         return "Not checked against AccurateRip. EAC found no read errors.";
     }
 
     static int tone(RipLog.Match m) {
         RipLog.Track t = m.track;
-        if (m.disc.source == RipLog.Source.EVERSOLO) {
+        RipLog.Disc d = m.disc;
+        if (d.source == RipLog.Source.EVERSOLO) {
             if (!"VERIFIED".equals(t.status)) return WARN;
             return t.suspicious ? NEUTRAL : GOOD;   // verified, but the report counted unreadable or skipped sectors
         }
         if (t.suspicious) return WARN;
-        return t.arAccurate ? GOOD : NEUTRAL;
+        if (d.range) return allAr(d) || allCtdb(d) ? GOOD : NEUTRAL;
+        if (t.arAccurate) return GOOD;
+        return !d.english && t.ctdbMatched != null && t.ctdbMatched > 0 ? GOOD : NEUTRAL;
     }
 
     static List<String[]> rows(RipLog.Match m) {
@@ -48,15 +71,36 @@ final class RipText {
             if (t.ctdbConfidence != null) r.add(new String[]{"CUETools DB", "exact match, confidence " + t.ctdbConfidence});
         } else {
             r.add(new String[]{"Ripped with", join(d.app, d.mode, d.drive, d.when)});
+            if (d.range && d.tocTracks > 0) r.add(new String[]{"Disc", "Whole CD in one file · " + d.tocTracks + " tracks"});
             if (t.testCrc != null && t.copyCrc != null) r.add(new String[]{"Test & Copy", t.testCrc.equals(t.copyCrc) ? "CRCs match" : "CRCs differ"});
+            else if (t.copyCrc != null) r.add(new String[]{"Copy CRC", t.copyCrc});
             if (t.peakPercent != null && t.peakPercent > 0) {
                 double db = 20 * Math.log10(t.peakPercent / 100.0);
                 r.add(new String[]{"Peak", String.format(Locale.US, "%.1f dB", db).replace('-', '−')});
             }
+            // the log's own AccurateRip line, as written, without its checksums (not understood outside English)
+            if (!d.english && t.arLine != null) {
+                int b = t.arLine.indexOf(" [");
+                r.add(new String[]{"AccurateRip", (b > 0 ? t.arLine.substring(0, b) : t.arLine).trim()});
+            }
+            if (!t.notes.isEmpty()) r.add(new String[]{"EAC noted", String.join(" · ", t.notes)});   // as written
+            if (d.ctdbError) r.add(new String[]{"CUETools DB", "couldn't be reached during the rip"});
         }
         if (d.summary != null) r.add(new String[]{"Album", d.summary});
         if (d.logName != null) r.add(new String[]{"Log", d.logName});
         return r;
+    }
+
+    private static boolean allAr(RipLog.Disc d) { return d.tocTracks > 0 && d.rangeAr.size() == d.tocTracks; }
+
+    private static boolean allCtdb(RipLog.Disc d) {
+        if (d.tocTracks == 0 || d.rangeCtdb.size() != d.tocTracks) return false;
+        for (int[] v : d.rangeCtdb.values()) if (v[0] <= 0) return false;
+        return true;
+    }
+
+    private static boolean burst(RipLog.Disc d) {
+        return d.mode != null && (d.mode.equalsIgnoreCase("Burst") || d.mode.equalsIgnoreCase("Fast"));
     }
 
     private static String join(String... parts) {

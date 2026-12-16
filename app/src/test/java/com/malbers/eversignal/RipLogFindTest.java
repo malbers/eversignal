@@ -99,6 +99,27 @@ public class RipLogFindTest {
         assertNull(f.match("99 - Not here.flac"));
     }
 
+    // ---- EL2 (12/16): a whole-disc rip's log belongs to the one file it names (an image + .cue album)
+
+    @Test public void rangeLogMatchesItsDiscFile() throws Exception {
+        File d = dir();
+        touch(d, "Test Artist - Test Album.flac");
+        touch(d, "Test Artist - Test Album.cue");
+        write(new File(d, "Test Artist - Test Album.log"), EacLogTest.bytes("/riplogs/eac-range-cz.log"));
+        RipLog.Match m = RipLog.find(d, "Test Artist - Test Album.flac");
+        assertNotNull(m);
+        assertTrue(m.disc.range);
+        assertEquals(0, m.track.number);
+    }
+
+    /** Split into tracks after a whole-disc rip: the log names no track file, so nothing is claimed (safe). */
+    @Test public void rangeLogNeverClaimsSplitTracks() throws Exception {
+        File d = dir();
+        for (int i = 1; i <= 5; i++) touch(d, "0" + i + " Song.flac");
+        write(new File(d, "Test Artist - Test Album.log"), EacLogTest.bytes("/riplogs/eac-range-cz.log"));
+        assertNull(RipLog.find(d, "01 Song.flac"));
+    }
+
     @Test public void noLogOrNoFolder() throws Exception {
         assertNull(RipLog.find(dir(), "01 - Move.flac"));
         assertNull(RipLog.find(new File(tmp.getRoot(), "missing"), "01 - Move.flac"));

@@ -96,6 +96,93 @@ public class RipTextTest {
         assertEquals("report.txt", row(r, "Log"));
     }
 
+    // ---- EL2 (12/16): any language + whole-disc rips. ⚠ New wording, to be OK'd by Michael before publishing.
+
+    static RipLog.Match any(String res, int track) throws Exception {
+        RipLog.Disc d = EacLog.parse(EacLogAnyLanguageTest.res(res));
+        d.logName = "album.log";
+        return new RipLog.Match(d, track == 0 ? d.tracks.get(0) : EacLogTest.track(d, track));
+    }
+
+    @Test public void czechRangeBurst() throws Exception {
+        RipLog.Match m = any("eac-range-cz.log", 0);
+        assertEquals("Whole CD copied in one fast read (Burst mode). Not checked against AccurateRip.", RipText.verdict(m));
+        assertEquals(RipText.NEUTRAL, RipText.tone(m));
+        List<String[]> r = RipText.rows(m);
+        assertEquals("EAC 1.6 · Burst · TEST DRIVE X1 · 19. Duben 2025", row(r, "Ripped with"));
+        assertEquals("Whole CD in one file · 5 tracks", row(r, "Disc"));
+        assertEquals("1A2B3C4D", row(r, "Copy CRC"));
+        assertNull(row(r, "Test & Copy"));
+        assertEquals("couldn't be reached during the rip", row(r, "CUETools DB"));
+        assertEquals("Nedošlo k žádným chybám", row(r, "Album"));   // the log's own words, not translated
+        assertEquals("album.log", row(r, "Log"));
+    }
+
+    @Test public void rangeSecureNoAccurateRip() throws Exception {
+        String s = EacLogAnyLanguageTest.res("eac-range-cz.log").replace(": Burst", ": Secure");
+        RipLog.Disc d = EacLog.parse(s);
+        RipLog.Match m = new RipLog.Match(d, d.tracks.get(0));
+        assertEquals("Whole CD copied as one file. EAC found no read errors. Not checked against AccurateRip.", RipText.verdict(m));
+        assertEquals(RipText.NEUTRAL, RipText.tone(m));
+    }
+
+    /** The shape of 3 of Václav's real logs: EAC's own note is shown as written, the verdict points to it. */
+    @Test public void rangeFlaggedShowsEacsNote() throws Exception {
+        RipLog.Disc d = EacLog.parse(EacLogAnyLanguageTest.czechTimingFinished());
+        RipLog.Match m = new RipLog.Match(d, d.tracks.get(0));
+        assertEquals("EAC flagged this copy. Its note is below, as written.", RipText.verdict(m));
+        assertEquals(RipText.WARN, RipText.tone(m));
+        assertEquals("problém s časováním 0:00:26 · kopie dokončena", row(RipText.rows(m), "EAC noted"));
+        assertEquals("Nedošlo k žádným chybám", row(RipText.rows(m), "Album"));
+    }
+
+    @Test public void rangeTroubleWithoutANote() throws Exception {
+        RipLog.Disc d = EacLog.parse(EacLogAnyLanguageTest.res("eac-range-cz.log").replace("     CRC kopie 1A2B3C4D\n     kopie OK\n", "     CRC kopie 1A2B3C4D\n"));
+        RipLog.Track t = d.tracks.get(0);
+        t.notes.clear();   // a log cut short: no closing line at all
+        RipLog.Match m = new RipLog.Match(d, t);
+        assertEquals("EAC had trouble reading this disc. Listen for clicks.", RipText.verdict(m));
+        assertEquals(RipText.WARN, RipText.tone(m));
+    }
+
+    @Test public void englishRangeAccurate() throws Exception {
+        RipLog.Match m = any("eac-range-en.log", 0);
+        assertEquals("Accurately ripped: all 3 tracks match AccurateRip and the CUETools database", RipText.verdict(m));
+        assertEquals(RipText.GOOD, RipText.tone(m));
+        assertEquals("CRCs match", row(RipText.rows(m), "Test & Copy"));
+        assertEquals("Whole CD in one file · 3 tracks", row(RipText.rows(m), "Disc"));
+    }
+
+    @Test public void englishRangeOneTrackNotInAccurateRip() throws Exception {
+        String s = EacLogAnyLanguageTest.res("eac-range-en.log")
+            .replace("Track  3  accurately ripped (confidence 8)  [3333CCCC]  (AR v2)", "Track  3  not present in AccurateRip database");
+        RipLog.Disc d = EacLog.parse(s);
+        s = s.substring(0, s.indexOf("---- CUETools DB Plugin"));
+        RipLog.Disc d2 = EacLog.parse(s);
+        // CUETools still vouches for all 3 → good; without CUETools, 2 of 3 is not "all"
+        assertEquals(RipText.GOOD, RipText.tone(new RipLog.Match(d, d.tracks.get(0))));
+        assertEquals("Matches the CUETools database: all 3 tracks", RipText.verdict(new RipLog.Match(d, d.tracks.get(0))));
+        assertEquals(RipText.NEUTRAL, RipText.tone(new RipLog.Match(d2, d2.tracks.get(0))));
+    }
+
+    @Test public void otherLanguagePerTrack() throws Exception {
+        RipLog.Match m1 = any("eac-pertrack-xx.log", 1);
+        assertEquals("Matches 12 rips in the CUETools database", RipText.verdict(m1));
+        assertEquals(RipText.GOOD, RipText.tone(m1));
+        assertEquals("Glim (krat 7)", row(RipText.rows(m1), "AccurateRip"));   // as written, without the checksums
+        assertEquals("EAC 1.8 · Secure · TEST DRIVE X1 · 3. Ploom 2026", row(RipText.rows(m1), "Ripped with"));
+
+        RipLog.Match m2 = any("eac-pertrack-xx.log", 2);
+        assertEquals("EAC flagged this copy. Its note is below, as written.", RipText.verdict(m2));
+        assertEquals("Smerp 0:02:20", row(RipText.rows(m2), "EAC noted"));
+
+        String s = EacLogAnyLanguageTest.res("eac-pertrack-xx.log");
+        RipLog.Disc d = EacLog.parse(s.substring(0, s.indexOf("---- CUETools DB Plugin")));
+        RipLog.Match m3 = new RipLog.Match(d, EacLogTest.track(d, 1));
+        assertEquals("EAC found no read errors on this track.", RipText.verdict(m3));
+        assertEquals(RipText.NEUTRAL, RipText.tone(m3));
+    }
+
     /** House style: no em dashes in anything shown. */
     @Test public void noEmDashes() throws Exception {
         for (RipLog.Match m : new RipLog.Match[]{eac(EacLogTest.text(), 5), a6(EversoloReportTest.text(), 5)}) {
