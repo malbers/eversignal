@@ -12,6 +12,8 @@ android {
         targetSdk 29
         versionCode 2112
         versionName '1.0.23-beta.2'
+        // -PtestTag=name builds a distinct, newer test APK (1.0.23-name). Never set for a release.
+        if (project.hasProperty('testTag')) { versionCode 2113; versionName '1.0.23-' + project.property('testTag') }
     }
 
     buildFeatures { buildConfig true }

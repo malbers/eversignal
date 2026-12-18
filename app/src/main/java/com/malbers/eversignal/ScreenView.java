@@ -4192,10 +4192,6 @@ public final class ScreenView extends View {
 
     private static final float SP_TOP = 64, SP_H = 404;
     private static final int FB_FILL = 0xFF131110, DIV = 0x14F4F1EC, BTN_STROKE = 0x47F4F1EC, DESC = 0x9EF4F1EC;
-    private static final long FB_ANIM = 240;
-    /** Feedback view: target state and when the last open/close started. */
-    private boolean fbOpen;
-    private long fbAt;
     private boolean filesAllowed;
 
     // 1.0.12.12: Dynamic Range for the playing track and its album folder (set by MainActivity)
@@ -4230,25 +4226,13 @@ public final class ScreenView extends View {
     public void setFilesAllowed(boolean granted, boolean on) { filesAllowed = granted; filesOn = on; invalidate(); }
     public void setSlideSecs(int secs) { slideSecs = secs; invalidate(); }
     long slideMs() { return slideSecs <= 0 ? 1_000_000_000_000L : slideSecs * 1000L; }   // Off: never flips on its own
-    public boolean feedbackOpen() { return onSettings() && fbOpen; }
-    public void openFeedback() { if (!fbOpen) { fbApps = false; fbOpen = true; fbAt = System.currentTimeMillis(); invalidate(); } }
-    /**
-     * 1.0.22-beta.2 (Michael's design v4b): My free apps slides in the same way as Feedback and shares its state, so
-     * Back, the cog and the swipe guards treat it exactly like Feedback. fbApps says which of the two is showing; it
-     * is only changed on open, so the panel keeps its content while it slides out.
-     */
-    private boolean fbApps;
+    public boolean feedbackOpen() { return false; }   // 1.0.23 (Settings v6): Feedback and My free apps are sections, not sub-pages
+    public void openFeedback() { setSec = 3; invalidate(); }
     private int appSel = FreeApps.FIRST;   // FreeApps tile picked for the big QR (beta.2-2: always one)
-    public void openApps() { if (!fbOpen) { fbApps = true; appSel = FreeApps.FIRST; fbOpen = true; fbAt = System.currentTimeMillis(); invalidate(); } }
-    public void closeFeedback() { if (fbOpen) { fbOpen = false; fbAt = System.currentTimeMillis(); invalidate(); } }
-    private void dropFeedback() { fbOpen = false; fbAt = 0; }
+    public void openApps() { setSec = 4; appSel = FreeApps.FIRST; invalidate(); }
+    public void closeFeedback() { }
+    private void dropFeedback() { setSec = 0; }   // every visit to Settings starts on Display
 
-    /** 0 = closed, 1 = open; eased (close to cubic-bezier(0.2, 0, 0, 1)). */
-    private float fbProgress(long now) {
-        float t = Math.min(1f, (now - fbAt) / (float) FB_ANIM);
-        float e = 1 - (float) Math.pow(1 - t, 4);
-        return fbOpen ? e : 1 - e;
-    }
 
     private void drawSettings(Canvas c, Poller.Snapshot sn) {
         maxScroll = 0;
@@ -4286,27 +4270,11 @@ public final class ScreenView extends View {
         }
         text(c, time, lx, ly + 14.5f, 13, mono400, 0xB8F4F1EC, Math.max(0, pbx - 6 - lx));
 
-        // ---- panel
+        // ---- panel: the section rail and the picked section (Settings v6)
         float px = 16, pw = vw - 32;
         roundRect(c, px, SP_TOP, pw, SP_H, 12, 0x0AF4F1EC);
         strokeRect(c, px + 0.5f, SP_TOP + 0.5f, pw - 1, SP_H - 1, 12, 0x12F4F1EC, 1);
-
-        float prog = fbProgress(now);
-        boolean animating = now - fbAt < FB_ANIM;
-        if (animating) redrawIn(16);
-        if (prog < 1f) drawSettingsColumns(c, now, px, pw, !fbOpen && !animating);
-        if (prog > 0f) {
-            c.save();
-            Path clip = new Path();
-            clip.addRoundRect(new RectF(X(px), Y(SP_TOP), X(px + pw), Y(SP_TOP + SP_H)), 12 * s, 12 * s, Path.Direction.CW);
-            c.clipPath(clip);
-            float off = reducedMotion() ? 0 : (1 - prog) * pw;
-            if (reducedMotion()) c.saveLayerAlpha(X(px), Y(SP_TOP), X(px + pw), Y(SP_TOP + SP_H), Math.round(255 * prog));
-            if (fbApps) drawAppsView(c, px + off, pw, fbOpen && !animating);
-            else drawFeedbackView(c, sn, px + off, pw, fbOpen && !animating);
-            if (reducedMotion()) c.restore();
-            c.restore();
-        }
+        drawSettingsBody(c, sn, now, px, pw);
         if (donateOpen) drawDonate(c);   // DN1: over the settings, Back / Close / a tap outside closes it
         if (helpOpen) drawHelp(c);   // HP1: same, a QR code to the help page
     }
@@ -4395,137 +4363,8 @@ public final class ScreenView extends View {
         } catch (Exception e) { return false; }
     }
 
-    private void drawSettingsColumns(Canvas c, long now, float px, float pw, boolean live) {
-        float inner = pw - 28, colW = (inner - 49) / 2;
-        float c1 = px + 14, c2 = c1 + colW + 49;
-        roundRect(c, c1 + colW + 24, SP_TOP + 12, 1, SP_H - 24, 0, DIV);
-        float y0 = SP_TOP;
 
-        // column 1: EVERSIGNAL + DISPLAY
-        groupHeading(c, "EVERSIGNAL", c1, y0 + 12);
-        // Version block, 94
-        float vy = y0 + 36;
-        text(c, "Version", c1, vy + 10 + 15, 16, hanken600, LIGHT, colW / 2);
-        String ver = BuildConfig.VERSION_NAME;
-        float verW = measure(ver, 16, mono500);
-        text(c, ver, c1 + colW - verW, vy + 10 + 15, 16, mono500, LIGHT, verW + 2);
-        // 1.0.21-beta.4 (HP1, Michael 12/13: "a 3rd button next to Check for updates|Release Notes|Help"): Help and
-        // Release notes are as wide as their labels, Check for updates keeps the rest for its longer states
-        // ("1.0.21 available", "Install 1.0.21").
-        float by = vy + 10 + 20 + 10;
-        float hw = measure("Help", 15, hanken600) + 36, rw = measure("Release notes", 15, hanken600) + 32;
-        float kw = colW - rw - hw - 16;
-        drawCheckButton(c, now, c1, by, kw, live);
-        button(c, "Release notes", c1 + kw + 8, by, rw, BTN_STROKE, LIGHT, live ? this::openAllNotes : null);
-        button(c, "Help", c1 + kw + 8 + rw + 8, by, hw, BTN_STROKE, LIGHT, live ? () -> { helpOpen = true; invalidate(); } : null);
-        // Send feedback, 62
-        float fy = y0 + 130;   // 1.0.12-4: no line above, one below (Michael: feedback above the separator)
-        drawQrIcon(c, c1, fy + 19, 0xB8F4F1EC);
-        // 1.0.21-beta.3 (DN1, Michael 12/13, his layout: "found a bug.." [Send Feedback] | [Donate]): no headline, the
-        // line, then Send feedback right after it, a vertical divider, and Donate. The row itself isn't a button.
-        float dw = measure("Donate", 15, hanken600) + 32, dx = c1 + colW - dw;
-        float sw = measure("Send feedback", 15, hanken600) + 32, sx = dx - 21 - sw;
-        float ftx = c1 + 24 + 14, ftw = sx - 12 - ftx;
-        java.util.List<String> fl = wrap("Bugs and ideas welcome", 14, hanken400, ftw);   // Michael 12/13: "most relaxed"
-        float fty = fy + (62 - fl.size() * 19) / 2f + 14;
-        for (String line : fl) { text(c, line, ftx, fty, 14, hanken400, 0xD9F4F1EC, ftw + 4); fty += 19; }
-        // same outlined buttons as Check for updates / Release notes on this screen
-        button(c, "Send feedback", sx, fy + 9, sw, BTN_STROKE, LIGHT, live ? this::openFeedback : null);
-        roundRect(c, dx - 11, fy + 15, 1, 32, 0, DIV);   // the vertical divider between the two
-        button(c, "Donate", dx, fy + 9, dw, BTN_STROKE, LIGHT, live ? () -> { donateOpen = true; invalidate(); } : null);
-        rowDivider(c, c1, fy + 62, colW);
 
-        groupHeading(c, "DISPLAY", c1, y0 + 192);
-        float ry = y0 + 216;
-        rowText(c, "Frame covers", "A thin border in a colour from the album art.", c1, ry, 62, colW - 52 - 14);
-        drawSwitch(c, c1 + colW - 52, ry + 15, frame, live ? actions::toggleFrame : null);
-        ry += 62;
-        rowDivider(c, c1, ry, colW);
-        rowText(c, "Slideshow speed", "Full-Screen Album Mode", c1, ry, 62, colW - 148 - 14);
-        drawStepper(c, c1 + colW - 148, ry + 9, live);
-        ry += 62;
-        rowDivider(c, c1, ry, colW);
-        rowText(c, "Large lyrics", LyricSize.large() ? "On: easy to read from across the room." : "Off: normal size, for a nearby screen.",
-            c1, ry, 62, colW - 52 - 14);
-        drawSwitch(c, c1 + colW - 52, ry + 15, LyricSize.large(), live ? actions::toggleLyricsSize : null);
-
-        // column 2: APP
-        groupHeading(c, "APP", c2, y0 + 12);
-        float ay = y0 + 36;
-        // 1.0.22-beta.2 (Michael's design v4a): rows 76 -> 62 so a MORE group fits below, as in the design
-        final float AR = 62;
-        rowText(c, "Stay in front", "Comes back a moment after you start music from the Eversolo phone app or AirPlay.", c2, ay, AR, colW - 52 - 14);
-        drawSwitch(c, c2 + colW - 52, ay + 15, stayOn, live ? actions::toggleStay : null);
-        ay += AR;
-        rowDivider(c, c2, ay, colW);
-        if (filesAllowed) {   // 1.0.12-5: a real On/Off switch once Android has granted it
-            String fdesc = filesOn ? "Needed for DR, album art and lyrics files. Never changes your music."   // 1.0.19: name DR (Ola L.)
-                : "Off: reads no files. To remove the permission too, use Android Settings › Apps.";
-            rowText(c, "File access", fdesc, c2, ay, AR, colW - 52 - 14);
-            drawSwitch(c, c2 + colW - 52, ay + 15, filesOn, live ? actions::toggleFiles : null);
-        } else {
-            float aw = Math.max(92, measure("Allow", 15, hanken600) + 32);
-            rowText(c, "File access", "Needed for DR, album art and lyrics files. Never changes your music.", c2, ay, AR, colW - aw - 14);
-            button(c, "Allow", c2 + colW - aw, ay + 9, aw, BTN_STROKE, LIGHT, live ? actions::allowFiles : null);
-        }
-        ay += AR;
-        rowDivider(c, c2, ay, colW);
-        boolean armed = now < resetArmedUntil, done = now < resetDoneUntil;
-        if (armed || done) redrawIn(200);
-        String rl = done ? "Cleared" : armed ? "Tap to confirm" : "Reset";
-        float rbw = Math.max(92, measure(rl, 15, hanken600) + 32 + (done ? 22 : 0));
-        String rdesc = done ? "Today's stats are cleared." : armed ? "Tap again to clear today's stats." : "Clears the Session panel on the Detail screen.";
-        rowText(c, "Today's listening stats", rdesc, c2, ay, AR, colW - rbw - 14, armed ? AMBER : DESC);
-        float rby = ay + 9;
-        if (armed) {
-            roundRect(c, c2 + colW - rbw, rby, rbw, 44, 10, 0x26E7C15A);
-            button(c, rl, c2 + colW - rbw, rby, rbw, AMBER, AMBER, live ? this::resetTapped : null);
-        } else if (done) {
-            strokeRect(c, c2 + colW - rbw + 0.75f, rby + 0.75f, rbw - 1.5f, 42.5f, 10, BTN_STROKE, 1.5f);
-            float cw = 16 + 6 + measure(rl, 15, hanken600), cx = c2 + colW - rbw + (rbw - cw) / 2;
-            drawCheck(c, cx, rby + 14, 16, GREEN);
-            text(c, rl, cx + 22, rby + 27, 15, hanken600, LIGHT, rbw);
-        } else {
-            button(c, rl, c2 + colW - rbw, rby, rbw, BTN_STROKE, LIGHT, live ? this::resetTapped : null);
-        }
-        // 1.0.14: the public beta channel (Michael 2026-11-23). Off = stable releases only, as before.
-        ay += AR;
-        rowDivider(c, c2, ay, colW);
-        rowText(c, "Beta updates", betaOn ? "On: also offers test builds before they're released. Expect rough edges."
-            : "Off: stable releases only. On also offers test builds early.", c2, ay, AR, colW - 52 - 14);
-        drawSwitch(c, c2 + colW - 52, ay + 15, betaOn, live ? actions::toggleBeta : null);
-
-        // 1.0.22-beta.2 (Michael's design v4a): MORE, a quiet row that opens My free apps. Never a pop-up or banner.
-        ay += AR + 12;   // beta.2-2 (Michael, device pass: "a bit more padding in settings above MORE")
-        groupHeading(c, "MORE", c2, ay);
-        drawAppsRow(c, c2, ay + 24, colW, live);
-    }
-
-    /** The My free apps row: grid icon, title over the label, the count, a chevron. The whole row is the button. */
-    private void drawAppsRow(Canvas c, float x, float y, float w, boolean live) {
-        final float h = 62;
-        drawAppsIcon(c, x, y + (h - 24) / 2, 0xB8F4F1EC);
-        String n = String.valueOf(FreeApps.APPS.length);
-        float nw = measure(n, 13, mono500);
-        float chevX = x + w - 16, nx = chevX - 14 - nw;
-        float tx = x + 24 + 14, tw = nx - 14 - tx;
-        text(c, "My free apps", tx, y + (h - 40) / 2 + 15, 16, hanken600, LIGHT, tw);
-        text(c, FreeApps.LABEL, tx, y + (h - 40) / 2 + 20 + 2 + 13, 13, hanken400, DESC, tw);
-        text(c, n, nx, y + h / 2 + 4.5f, 13, mono500, DESC, nw + 2);
-        drawChevron(c, chevX, y + (h - 16) / 2, 0x80F4F1EC, true);
-        if (live) hit(x, y, w, h, this::openApps);
-    }
-
-    /** 24-unit "apps" line icon from the design: three rounded squares and a plus. */
-    private void drawAppsIcon(Canvas c, float x, float y, int col) {
-        p.reset(); p.setAntiAlias(true); p.setColor(col); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * s);
-        p.setStrokeCap(Paint.Cap.ROUND);
-        float[][] sq = {{3, 3}, {13.5f, 3}, {3, 13.5f}};
-        for (float[] q : sq) c.drawRoundRect(new RectF(X(x + q[0]), Y(y + q[1]), X(x + q[0] + 7.5f), Y(y + q[1] + 7.5f)), 2 * s, 2 * s, p);
-        c.drawLine(X(x + 17.25f), Y(y + 13.5f), X(x + 17.25f), Y(y + 21), p);
-        c.drawLine(X(x + 13.5f), Y(y + 17.25f), X(x + 21), Y(y + 17.25f), p);
-        p.setStrokeCap(Paint.Cap.BUTT);
-    }
 
     /** Check for updates: idle, Checking… (pulsing blue dot), Up to date (green check), "x available" (tan, tap updates). */
     private void drawCheckButton(Canvas c, long now, float x, float y, float w, boolean live) {
@@ -4558,96 +4397,6 @@ public final class ScreenView extends View {
         text(c, cl, cx + lead, y + 27, 15, hanken600, checking ? 0xB8F4F1EC : LIGHT, w - lead);
     }
 
-    private void drawFeedbackView(Canvas c, Poller.Snapshot sn, float px, float pw, boolean live) {
-        roundRect(c, px, SP_TOP, pw, SP_H, 12, FB_FILL);
-        strokeRect(c, px + 0.5f, SP_TOP + 0.5f, pw - 1, SP_H - 1, 12, 0x12F4F1EC, 1);
-        float y0 = SP_TOP;
-
-        // Back
-        float bx = px + 14, by = y0 + 12, bw = 10 + 18 + 6 + measure("Settings", 15, hanken600) + 16;
-        strokeRect(c, bx + 0.75f, by + 0.75f, bw - 1.5f, 42.5f, 10, BTN_STROKE, 1.5f);
-        drawChevron(c, bx + 10, by + 13, LIGHT, false);
-        text(c, "Settings", bx + 10 + 18 + 6, by + 27, 15, hanken600, LIGHT, bw);
-        if (live) hit(bx, by, bw, 44, this::closeFeedback);
-
-        Map<String, String> m = sn.modelRaw;
-        String model = v(m, "model"), dis = v(m, "disModel"), fw = v(m, "firmware");
-        String choice = FeedbackLink.modelChoice(dis, model);
-        String screen = screenSize();
-        String details = FeedbackLink.details(BuildConfig.VERSION_NAME, model, dis, fw, v(m, "androidversion"), screen, appArea(), downloadDiag, crashSummary);
-        String url = FeedbackLink.url(choice, fw, details);
-
-        // text block
-        float qs = 300;   // 1.0.12-3: Michael, "room to make the QR code bigger" (design 240); 280 of code, 10 margin
-        float tx = px + 16, tw = pw - qs - 32 - 16, y = y0 + 76;
-        tp.setTypeface(hanken600); tp.setTextSize(13 * s); tp.setColor(ACCENT); tp.setLetterSpacing(0.12f);
-        c.drawText("FEEDBACK", X(tx), Y(y + 12), tp);
-        tp.setLetterSpacing(0);
-        y += 16 + 8;
-        for (String line : wrap("Found a bug, or got it working on your model?", 22, hanken600, tw)) {
-            text(c, line, tx, y + 21, 22, hanken600, LIGHT, tw + 4); y += 28;
-        }
-        y += 6;
-        for (String line : wrap("Scan the code to open the form. These details are filled in for you:", 15, hanken400, tw)) {
-            text(c, line, tx, y + 15, 15, hanken400, 0xB8F4F1EC, tw + 4); y += 21;
-        }
-        y += 20;
-        String modelV = choice != null ? choice : dis != null ? dis : model;
-        String[][] cells = {
-            {"MODEL", modelV},
-            {"FIRMWARE", fw != null ? fw : "N/A"},
-            {"EVERSIGNAL", BuildConfig.VERSION_NAME},
-            {"SCREEN", screen},
-        };
-        float cellW = (tw - 24) / 2;
-        for (int r = 0; r < 2; r++) {
-            float rowH = 0;
-            for (int k = 0; k < 2; k++) {
-                String[] cell = cells[r * 2 + k];
-                float cx = tx + k * (cellW + 24), cy = y;
-                tp.setTypeface(hanken600); tp.setTextSize(13 * s); tp.setColor(ACCENT); tp.setLetterSpacing(0.1f);
-                c.drawText(cell[0], X(cx), Y(cy + 12), tp);
-                tp.setLetterSpacing(0);
-                cy += 16 + 2;
-                boolean pick = r == 0 && k == 0 && choice == null;
-                String val = cell[1] == null ? "" : cell[1];
-                java.util.List<String> lines = wrap(pick ? (val.isEmpty() ? "(pick yours)" : val + " (pick yours)") : val, 14, mono400, cellW);
-                for (String line : lines) {
-                    if (pick && line.endsWith("(pick yours)")) {
-                        String head = line.substring(0, line.length() - "(pick yours)".length());
-                        text(c, head, cx, cy + 14, 14, mono400, LIGHT, cellW + 4);
-                        text(c, "(pick yours)", cx + measure(head, 14, mono400), cy + 14, 14, mono400, 0x80F4F1EC, cellW + 4);
-                    } else {
-                        text(c, line, cx, cy + 14, 14, mono400, LIGHT, cellW + 4);
-                    }
-                    cy += 19;
-                }
-                rowH = Math.max(rowH, cy - y);
-            }
-            y += rowH + 16;
-        }
-
-        // QR column: right 16, top 16 (design: 240 at top 40; bigger tile moved up to keep the privacy line inside)
-        float qx = px + pw - 16 - qs, qy = y0 + 16;
-        roundRect(c, qx, qy, qs, qs, 12, Color.WHITE);
-        Bitmap b = qrBitmap(url);
-        if (b != null) {
-            // 1.0.11 (Q2): every module the same whole number of screen pixels, centred in the white box
-            float innerPx = (qs - 20) * s;
-            int mod = Math.max(1, (int) Math.floor(innerPx / b.getWidth()));
-            float sizePx = mod * b.getWidth();
-            float left = (float) Math.floor(X(qx + qs / 2f) - sizePx / 2f), topPx = (float) Math.floor(Y(qy + qs / 2f) - sizePx / 2f);
-            Paint qp = new Paint();
-            qp.setFilterBitmap(false); qp.setAntiAlias(false);
-            c.drawBitmap(b, null, new RectF(left, topPx, left + sizePx, topPx + sizePx), qp);
-        } else {
-            drawCentered(c, "QR code unavailable", qx, qy, qs, qs, 13, hanken500, DARK_TEXT);
-        }
-        float py = qy + qs + 12;
-        for (String line : wrap("EverSignal sends nothing. Your phone opens the form only if you scan. No account needed.", 13, hanken400, qs)) {
-            text(c, line, qx, py + 13, 13, hanken400, 0xB8F4F1EC, qs + 4); py += 18;
-        }
-    }
 
     // ---- 1.0.22-beta.2 (Michael's design v4b): My free apps. Same frame as Feedback: Back, heading, rows on the
     // left, one big QR code on the right: the picked tile's README (beta.2-2: EverEQ picked on open, always one).
@@ -4657,85 +4406,9 @@ public final class ScreenView extends View {
     private static final int[] APP_ICON_BG = { 0xFF0B0A0A, 0xFF1F2430, 0xFF1F2430 };
     private final android.graphics.drawable.Drawable[] appIcons = new android.graphics.drawable.Drawable[3];
 
-    private void drawAppsView(Canvas c, float px, float pw, boolean live) {
-        roundRect(c, px, SP_TOP, pw, SP_H, 12, FB_FILL);
-        strokeRect(c, px + 0.5f, SP_TOP + 0.5f, pw - 1, SP_H - 1, 12, 0x12F4F1EC, 1);
-        float y0 = SP_TOP;
-
-        float bx = px + 14, by = y0 + 12, bw = 10 + 18 + 6 + measure("Settings", 15, hanken600) + 16;
-        strokeRect(c, bx + 0.75f, by + 0.75f, bw - 1.5f, 42.5f, 10, BTN_STROKE, 1.5f);
-        drawChevron(c, bx + 10, by + 13, LIGHT, false);
-        text(c, "Settings", bx + 10 + 18 + 6, by + 27, 15, hanken600, LIGHT, bw);
-        if (live) hit(bx, by, bw, 44, this::closeFeedback);
-
-        float qs = 300;   // the same QR size as Feedback (Michael 1.0.12-3: bigger than the design's 240)
-        float tx = px + 16, tw = pw - qs - 32 - 16, y = y0 + 72;
-        tp.setTypeface(hanken600); tp.setTextSize(13 * s); tp.setColor(ACCENT); tp.setLetterSpacing(0.12f);
-        c.drawText("MY FREE APPS", X(tx), Y(y + 12), tp);
-        tp.setLetterSpacing(0);
-        y += 16 + 8;
-        for (String line : wrap(FreeApps.LABEL, 22, hanken600, tw)) {
-            text(c, line, tx, y + 21, 22, hanken600, LIGHT, tw + 4); y += 28;
-        }
-        y += 14;
-
-        // tiles: icon 52, name over caption, Free pill. 72 tall (design); taller only if a caption needs 3 lines.
-        float pillW = measure("Free", 13, hanken600) + 20;
-        float capW = tw - 52 - 14 - 14 - pillW;
-        int maxLines = 1;
-        for (FreeApps.App a : FreeApps.APPS) maxLines = Math.max(maxLines, wrap(a.caption, 13, hanken400, capW).size());
-        float th = Math.max(72, 20 + 2 + maxLines * 18 + 14);
-        for (int i = 0; i < FreeApps.APPS.length; i++) {
-            FreeApps.App a = FreeApps.APPS[i];
-            float ty = y + i * th;
-            boolean sel = i == appSel;
-            if (sel) {
-                roundRect(c, tx - 8, ty + 3, tw + 16, th - 6, 10, 0x1AD9B48A);
-                strokeRect(c, tx - 8 + 0.75f, ty + 3.75f, tw + 16 - 1.5f, th - 7.5f, 10, ACCENT, 1.5f);
-            } else if (i > 0 && i - 1 != appSel) {
-                rowDivider(c, tx, ty, tw);
-            }
-            drawAppIcon(c, i, tx, ty + (th - 52) / 2);
-            float nx = tx + 52 + 14;
-            java.util.List<String> cl = wrap(a.caption, 13, hanken400, capW);
-            float top = ty + (th - (20 + 2 + cl.size() * 18)) / 2;
-            text(c, a.name, nx, top + 15, 16, hanken600, LIGHT, capW);
-            float ly = top + 20 + 2 + 13;
-            for (String line : cl) { text(c, line, nx, ly, 13, hanken400, DESC, capW + 4); ly += 18; }
-            float pxl = tx + tw - pillW;
-            roundRect(c, pxl, ty + (th - 24) / 2, pillW, 24, 12, 0x265FD08B);
-            drawCentered(c, "Free", pxl, ty + (th - 24) / 2, pillW, 24, 13, hanken600, GREEN);
-            final int idx = i;
-            if (live) hit(tx - 8, ty, tw + 16, th, () -> { appSel = idx; invalidate(); });
-        }
-
-        // QR column, as on Feedback
-        float qx = px + pw - 16 - qs, qy = y0 + 16;
-        roundRect(c, qx, qy, qs, qs, 12, Color.WHITE);
-        Bitmap b = qrBitmap(FreeApps.qrUrl(appSel));
-        if (b != null) {
-            float innerPx = (qs - 20) * s;
-            int mod = Math.max(1, (int) Math.floor(innerPx / b.getWidth()));
-            float sizePx = mod * b.getWidth();
-            float left = (float) Math.floor(X(qx + qs / 2f) - sizePx / 2f), topPx = (float) Math.floor(Y(qy + qs / 2f) - sizePx / 2f);
-            Paint qp = new Paint();
-            qp.setFilterBitmap(false); qp.setAntiAlias(false);
-            c.drawBitmap(b, null, new RectF(left, topPx, left + sizePx, topPx + sizePx), qp);
-        } else {
-            drawCentered(c, "QR code unavailable", qx, qy, qs, qs, 13, hanken500, DARK_TEXT);
-        }
-        float py = qy + qs + 12;
-        for (String line : wrap(FreeApps.qrCaption(appSel), 13, hanken400, qs)) {
-            text(c, line, qx, py + 13, 13, hanken400, 0xB8F4F1EC, qs + 4); py += 18;
-        }
-        for (String line : wrap(FreeApps.HINT, 13, hanken400, qs)) {
-            text(c, line, qx, py + 13, 13, hanken400, DESC, qs + 4); py += 18;
-        }
-    }
 
     /** The app's own launcher icon: its background colour, its foreground vector, clipped to a 52 rounded square. */
-    private void drawAppIcon(Canvas c, int i, float x, float y) {
-        float sz = 52;
+    private void drawAppIcon(Canvas c, int i, float x, float y, float sz) {
         roundRect(c, x, y, sz, sz, 12, APP_ICON_BG[i]);
         if (appIcons[i] == null) {
             try { appIcons[i] = getContext().getDrawable(APP_ICONS[i]); } catch (Exception e) { appIcons[i] = null; }
@@ -4752,6 +4425,256 @@ public final class ScreenView extends View {
             c.restore();
         }
         strokeRect(c, x + 0.5f, y + 0.5f, sz - 1, sz - 1, 12, 0x14F4F1EC, 1);
+    }
+
+    // ================================================================ Settings v6 (1.0.23, Michael's section rail)
+    // One screen per section, picked from a rail on the left. A new setting is a row in a section; a new section is a
+    // name in SEC_NAMES, an icon case, and a case in drawSettingsBody. Feedback and My free apps are sections now, not
+    // sliding sub-pages, so Back and the cog only ever leave Settings (feedbackOpen() is always false).
+    private int setSec;
+    private static final String[] SEC_NAMES = { "Display", "Playback & app", "Updates", "Help & feedback", "My free apps" };
+    private static final float RAIL_W = 236;
+
+    private void drawSettingsBody(Canvas c, Poller.Snapshot sn, long now, float px, float pw) {
+        roundRect(c, px + RAIL_W - 1, SP_TOP, 1, SP_H, 0, 0x14F4F1EC);
+        for (int i = 0; i < SEC_NAMES.length; i++) {
+            float rx = px + 10, ry = SP_TOP + 12 + i * 56, rw = RAIL_W - 20;
+            boolean cur = i == setSec;
+            if (cur) roundRect(c, rx, ry, rw, 52, 10, 0x29D9B48A);
+            int fg = cur ? 0xFFF0D3B0 : 0xD9F4F1EC;
+            drawRailIcon(c, i, rx + 14, ry + 15, fg);
+            boolean counted = i == 4;
+            text(c, SEC_NAMES[i], rx + 14 + 22 + 12, ry + 31.5f, 16, hanken600, fg, rw - 14 - 22 - 12 - (counted ? 36 : 14));
+            if (counted) {
+                String n = String.valueOf(FreeApps.APPS.length);
+                float nw = measure(n, 13, mono500);
+                text(c, n, rx + rw - 14 - nw, ry + 30.5f, 13, mono500, (fg & 0x00FFFFFF) | 0xB3000000, nw + 2);
+            }
+            final int idx = i;
+            hit(rx, ry, rw, 52, () -> { setSec = idx; invalidate(); });
+        }
+        float x = px + RAIL_W + 22, w = pw - RAIL_W - 44, y = SP_TOP + 14;
+        groupHeading(c, SEC_NAMES[setSec].toUpperCase(Locale.US), x, y - 5);
+        y += 28;
+        switch (setSec) {
+            case 0:   // Display
+                y = switchRow(c, "Frame covers", "A thin border in a colour from the album art.", x, y, w, frame, actions::toggleFrame, false);
+                y = switchRow(c, "Large lyrics", LyricSize.large() ? "On: easy to read from across the room." : "Off: normal size, for a nearby screen.",
+                    x, y, w, LyricSize.large(), actions::toggleLyricsSize, true);
+                rowDivider(c, x, y, w);
+                rowText(c, "Slideshow speed", "Full-Screen Album Mode", x, y, 62, w - 148 - 14);
+                drawStepper(c, x + w - 148, y + 9, true);
+                break;
+            case 1:   // Playback & app
+                y = switchRow(c, "Stay in front", "Comes back a moment after you start music from the Eversolo phone app or AirPlay.", x, y, w, stayOn, actions::toggleStay, false);
+                rowDivider(c, x, y, w);
+                if (filesAllowed) {   // 1.0.12-5: a real On/Off switch once Android has granted it
+                    String fdesc = filesOn ? "Needed for DR, album art and lyrics files. Never changes your music."
+                        : "Off: reads no files. To remove the permission too, use Android Settings › Apps.";
+                    rowText(c, "File access", fdesc, x, y, 62, w - 52 - 14);
+                    drawSwitch(c, x + w - 52, y + 15, filesOn, actions::toggleFiles);
+                } else {
+                    float aw = Math.max(92, measure("Allow", 15, hanken600) + 32);
+                    rowText(c, "File access", "Needed for DR, album art and lyrics files. Never changes your music.", x, y, 62, w - aw - 14);
+                    button(c, "Allow", x + w - aw, y + 9, aw, BTN_STROKE, LIGHT, actions::allowFiles);
+                }
+                y += 62;
+                rowDivider(c, x, y, w);
+                drawResetRow(c, now, x, y, w);
+                break;
+            case 2: {   // Updates
+                text(c, "Version", x, y + 27.5f, 16, hanken600, LIGHT, w / 2);
+                String ver = BuildConfig.VERSION_NAME;
+                float verW = measure(ver, 16, mono500);
+                text(c, ver, x + w - verW, y + 27.5f, 16, mono500, LIGHT, verW + 2);
+                float by = y + 44 + 4, bw = (w - 8) / 2;
+                drawCheckButton(c, now, x, by, bw, true);
+                button(c, "Release notes", x + bw + 8, by, bw, BTN_STROKE, LIGHT, this::openAllNotes);
+                y = by + 44 + 12;
+                switchRow(c, "Beta updates", betaOn ? "On: also offers test builds before they're released. Expect rough edges."
+                    : "Off: stable releases only. On also offers test builds early.", x, y, w, betaOn, actions::toggleBeta, true);
+                break;
+            }
+            case 3:   // Help & feedback
+                y = buttonRow(c, "Help", "How EverSignal works, and fixes for common problems.", "Help", x, y, w, () -> { helpOpen = true; invalidate(); }, false);
+                y = buttonRow(c, "Donate", "EverSignal is free. Tips keep it going.", "Donate", x, y, w, () -> { donateOpen = true; invalidate(); }, true);
+                rowDivider(c, x, y, w);
+                drawFeedbackBlock(c, sn, x, y + 14, w);
+                break;
+            default:   // My free apps
+                drawAppsBlock(c, x, y, w);
+        }
+    }
+
+    /** A 62 dp row: title and description on the left, a switch on the right. Returns the y of the next row. */
+    private float switchRow(Canvas c, String title, String desc, float x, float y, float w, boolean on, Runnable r, boolean divider) {
+        if (divider) rowDivider(c, x, y, w);
+        rowText(c, title, desc, x, y, 62, w - 52 - 14);
+        drawSwitch(c, x + w - 52, y + 15, on, r);
+        return y + 62;
+    }
+
+    /** A 62 dp row: title and description on the left, an outlined button on the right. Returns the y of the next row. */
+    private float buttonRow(Canvas c, String title, String desc, String label, float x, float y, float w, Runnable r, boolean divider) {
+        if (divider) rowDivider(c, x, y, w);
+        float bw = measure(label, 15, hanken600) + 32;
+        rowText(c, title, desc, x, y, 62, w - bw - 14);
+        button(c, label, x + w - bw, y + 9, bw, BTN_STROKE, LIGHT, r);
+        return y + 62;
+    }
+
+    private void drawResetRow(Canvas c, long now, float x, float y, float w) {
+        boolean armed = now < resetArmedUntil, done = now < resetDoneUntil;
+        if (armed || done) redrawIn(200);
+        String rl = done ? "Cleared" : armed ? "Tap to confirm" : "Reset";
+        float rbw = Math.max(92, measure(rl, 15, hanken600) + 32 + (done ? 22 : 0));
+        String rdesc = done ? "Today's stats are cleared." : armed ? "Tap again to clear today's stats." : "Clears the Session panel on the Detail screen.";
+        rowText(c, "Today's listening stats", rdesc, x, y, 62, w - rbw - 14, armed ? AMBER : DESC);
+        float rby = y + 9;
+        if (armed) {
+            roundRect(c, x + w - rbw, rby, rbw, 44, 10, 0x26E7C15A);
+            button(c, rl, x + w - rbw, rby, rbw, AMBER, AMBER, this::resetTapped);
+        } else if (done) {
+            strokeRect(c, x + w - rbw + 0.75f, rby + 0.75f, rbw - 1.5f, 42.5f, 10, BTN_STROKE, 1.5f);
+            float cw = 16 + 6 + measure(rl, 15, hanken600), cx = x + w - rbw + (rbw - cw) / 2;
+            drawCheck(c, cx, rby + 14, 16, GREEN);
+            text(c, rl, cx + 22, rby + 27, 15, hanken600, LIGHT, rbw);
+        } else {
+            button(c, rl, x + w - rbw, rby, rbw, BTN_STROKE, LIGHT, this::resetTapped);
+        }
+    }
+
+    /** White rounded tile with the QR code inside, every module a whole number of screen pixels (1.0.11 Q2). */
+    private void drawQr(Canvas c, String url, float qx, float qy, float qs, float margin) {
+        roundRect(c, qx, qy, qs, qs, 10, Color.WHITE);
+        Bitmap b = qrBitmap(url);
+        if (b != null) {
+            float innerPx = (qs - 2 * margin) * s;
+            int mod = Math.max(1, (int) Math.floor(innerPx / b.getWidth()));
+            float sizePx = mod * b.getWidth();
+            float left = (float) Math.floor(X(qx + qs / 2f) - sizePx / 2f), topPx = (float) Math.floor(Y(qy + qs / 2f) - sizePx / 2f);
+            Paint qp = new Paint();
+            qp.setFilterBitmap(false); qp.setAntiAlias(false);
+            c.drawBitmap(b, null, new RectF(left, topPx, left + sizePx, topPx + sizePx), qp);
+        } else {
+            drawCentered(c, "QR code unavailable", qx, qy, qs, qs, 13, hanken500, DARK_TEXT);
+        }
+    }
+
+    /** Help & feedback: the feedback QR (156 tile) with the filled-in details beside it. */
+    private void drawFeedbackBlock(Canvas c, Poller.Snapshot sn, float x, float y, float w) {
+        Map<String, String> m = sn.modelRaw;
+        String model = v(m, "model"), dis = v(m, "disModel"), fw = v(m, "firmware");
+        String choice = FeedbackLink.modelChoice(dis, model);
+        String screen = screenSize();
+        String details = FeedbackLink.details(BuildConfig.VERSION_NAME, model, dis, fw, v(m, "androidversion"), screen, appArea(), downloadDiag, crashSummary);
+        String url = FeedbackLink.url(choice, fw, details);
+        final float qs = 156;
+        drawQr(c, url, x, y, qs, 8);
+        float tx = x + qs + 18, tw = w - qs - 18, ty = y;
+        text(c, "Send feedback", tx, ty + 15, 16, hanken600, LIGHT, tw);
+        ty += 22;
+        for (String line : wrap("Found a bug, or got it working on your model? Scan with your phone. These details are filled in for you:", 13, hanken400, tw)) {
+            text(c, line, tx, ty + 13, 13, hanken400, DESC, tw + 4); ty += 18;
+        }
+        ty += 10;
+        String modelV = choice != null ? choice : dis != null ? dis : model;
+        String[][] cells = { {"MODEL", modelV}, {"FIRMWARE", fw != null ? fw : "N/A"}, {"EVERSIGNAL", BuildConfig.VERSION_NAME}, {"SCREEN", screen} };
+        float cellW = (tw - 16) / 2;
+        for (int r = 0; r < 2; r++) {
+            float rowH = 0;
+            for (int k = 0; k < 2; k++) {
+                String[] cell = cells[r * 2 + k];
+                float cx = tx + k * (cellW + 16), cy = ty;
+                tp.setTypeface(hanken600); tp.setTextSize(12 * s); tp.setColor(ACCENT); tp.setLetterSpacing(0.1f);
+                c.drawText(cell[0], X(cx), Y(cy + 12), tp);
+                tp.setLetterSpacing(0);
+                cy += 16;
+                boolean pick = r == 0 && k == 0 && choice == null;
+                String val = cell[1] == null ? "" : cell[1];
+                for (String line : wrap(pick ? (val.isEmpty() ? "(pick yours)" : val + " (pick yours)") : val, 13, mono400, cellW)) {
+                    if (pick && line.endsWith("(pick yours)")) {
+                        String head = line.substring(0, line.length() - "(pick yours)".length());
+                        text(c, head, cx, cy + 13, 13, mono400, LIGHT, cellW + 4);
+                        text(c, "(pick yours)", cx + measure(head, 13, mono400), cy + 13, 13, mono400, 0x80F4F1EC, cellW + 4);
+                    } else text(c, line, cx, cy + 13, 13, mono400, LIGHT, cellW + 4);
+                    cy += 17;
+                }
+                rowH = Math.max(rowH, cy - ty);
+            }
+            ty += rowH + 8;
+        }
+        ty += 4;
+        for (String line : wrap("EverSignal sends nothing. Your phone opens the form only if you scan. No account needed.", 13, hanken400, tw)) {
+            text(c, line, tx, ty + 13, 13, hanken400, 0xB8F4F1EC, tw + 4); ty += 18;
+        }
+    }
+
+    /** My free apps: three tappable rows (the picked one drives the QR) and one QR tile on the right. */
+    private void drawAppsBlock(Canvas c, float x, float y, float w) {
+        final float qs = 150, listW = w - 20 - qs;
+        float pillW = measure("Free", 13, hanken600) + 20, capW = listW - 44 - 14 - 14 - pillW;
+        for (int i = 0; i < FreeApps.APPS.length; i++) {
+            FreeApps.App a = FreeApps.APPS[i];
+            float ty = y + i * 62;
+            boolean sel = i == appSel;
+            if (sel) {
+                roundRect(c, x - 8, ty + 3, listW + 16, 56, 10, 0x1AD9B48A);
+                strokeRect(c, x - 8 + 0.75f, ty + 3.75f, listW + 16 - 1.5f, 56 - 1.5f, 10, ACCENT, 1.5f);
+            } else if (i > 0 && i - 1 != appSel) rowDivider(c, x, ty, listW);
+            drawAppIcon(c, i, x, ty + 9, 44);
+            java.util.List<String> cl = wrap(a.caption, 13, hanken400, capW);
+            float top = ty + (62 - (20 + 2 + cl.size() * 18)) / 2, nx = x + 44 + 14;
+            text(c, a.name, nx, top + 15, 16, hanken600, LIGHT, capW);
+            float ly = top + 20 + 2 + 13;
+            for (String line : cl) { text(c, line, nx, ly, 13, hanken400, DESC, capW + 4); ly += 18; }
+            float pxl = x + listW - pillW;
+            roundRect(c, pxl, ty + 19, pillW, 24, 12, 0x265FD08B);
+            drawCentered(c, "Free", pxl, ty + 19, pillW, 24, 13, hanken600, GREEN);
+            final int idx = i;
+            hit(x - 8, ty, listW + 16, 62, () -> { appSel = idx; invalidate(); });
+        }
+        float qx = x + w - qs, qy = y + 6;
+        drawQr(c, FreeApps.qrUrl(appSel), qx, qy, qs, 8);
+        float py = qy + qs + 8;
+        for (String line : wrap(FreeApps.qrCaption(appSel), 13, hanken400, qs)) { text(c, line, qx, py + 13, 13, hanken400, 0xB8F4F1EC, qs + 4); py += 18; }
+        for (String line : wrap(FreeApps.HINT, 13, hanken400, qs)) { text(c, line, qx, py + 13, 13, hanken400, DESC, qs + 4); py += 18; }
+    }
+
+    /** The rail's 22 dp line icons (the design's 24-unit drawings). */
+    private void drawRailIcon(Canvas c, int i, float x, float y, int col) {
+        final float k = 22f / 24f;
+        p.reset(); p.setAntiAlias(true); p.setColor(col); p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(1.6f * k * s); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
+        Path pa = new Path();
+        switch (i) {
+            case 0:   // monitor
+                c.drawRoundRect(new RectF(X(x + 3 * k), Y(y + 4 * k), X(x + 21 * k), Y(y + 17 * k)), 2 * k * s, 2 * k * s, p);
+                pa.moveTo(X(x + 8 * k), Y(y + 21 * k)); pa.lineTo(X(x + 16 * k), Y(y + 21 * k));
+                pa.moveTo(X(x + 12 * k), Y(y + 17 * k)); pa.lineTo(X(x + 12 * k), Y(y + 21 * k));
+                c.drawPath(pa, p); break;
+            case 1:   // play in a circle
+                c.drawCircle(X(x + 12 * k), Y(y + 12 * k), 9 * k * s, p);
+                pa.moveTo(X(x + 10 * k), Y(y + 8.5f * k)); pa.lineTo(X(x + 10 * k), Y(y + 15.5f * k)); pa.lineTo(X(x + 16 * k), Y(y + 12 * k)); pa.close();
+                c.drawPath(pa, p); break;
+            case 2:   // refresh
+                c.drawArc(new RectF(X(x + 4 * k), Y(y + 4 * k), X(x + 20 * k), Y(y + 20 * k)), 0, 315, false, p);
+                pa.moveTo(X(x + 20 * k), Y(y + 4 * k)); pa.lineTo(X(x + 20 * k), Y(y + 8 * k)); pa.lineTo(X(x + 16 * k), Y(y + 8 * k));
+                c.drawPath(pa, p); break;
+            case 3:   // question mark in a circle
+                c.drawCircle(X(x + 12 * k), Y(y + 12 * k), 9 * k * s, p);
+                c.drawArc(new RectF(X(x + 9.5f * k), Y(y + 7 * k), X(x + 14.5f * k), Y(y + 12 * k)), 160, 250, false, p);
+                pa.moveTo(X(x + 13.2f * k), Y(y + 11.6f * k)); pa.lineTo(X(x + 12 * k), Y(y + 13.2f * k)); pa.lineTo(X(x + 12 * k), Y(y + 14 * k));
+                pa.moveTo(X(x + 12 * k), Y(y + 17.5f * k)); pa.lineTo(X(x + 12 * k), Y(y + 17.52f * k));
+                c.drawPath(pa, p); break;
+            default:   // three squares and a plus
+                c.drawRoundRect(new RectF(X(x + 3 * k), Y(y + 3 * k), X(x + 10.5f * k), Y(y + 10.5f * k)), 2 * k * s, 2 * k * s, p);
+                c.drawRoundRect(new RectF(X(x + 13.5f * k), Y(y + 3 * k), X(x + 21 * k), Y(y + 10.5f * k)), 2 * k * s, 2 * k * s, p);
+                c.drawRoundRect(new RectF(X(x + 3 * k), Y(y + 13.5f * k), X(x + 10.5f * k), Y(y + 21 * k)), 2 * k * s, 2 * k * s, p);
+                pa.moveTo(X(x + 17.25f * k), Y(y + 13.5f * k)); pa.lineTo(X(x + 17.25f * k), Y(y + 21 * k));
+                pa.moveTo(X(x + 13.5f * k), Y(y + 17.25f * k)); pa.lineTo(X(x + 21 * k), Y(y + 17.25f * k));
+                c.drawPath(pa, p);
+        }
     }
 
     // ---- v3 building blocks
