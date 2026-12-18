@@ -12,6 +12,11 @@ android {
         targetSdk 29
         versionCode 2112
         versionName '1.0.23-beta.2'
+        // 1.0.23 holiday preview: -PholidayForce=true opens the date window regardless of the date (and makes this a
+        // distinct, newer test build). Never set for a release; BuildConfig.HOLIDAY_FORCE is false everywhere else.
+        def holidayForce = project.hasProperty('holidayForce') && project.property('holidayForce') == 'true'
+        buildConfigField 'boolean', 'HOLIDAY_FORCE', holidayForce ? 'true' : 'false'
+        if (holidayForce) { versionCode 2113; versionName '1.0.23-holiday-test' }
     }
 
     buildFeatures { buildConfig true }

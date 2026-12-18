@@ -54,6 +54,8 @@ public final class ScreenView extends View {
         void toggleFrame();
         /** 1.0.19 (Pierre C.): Settings › Large lyrics, on = 2x for the couch, off = the old size for a PC / iPad mirror. */
         void toggleLyricsSize();
+        /** 1.0.23: Settings > Seasonal decoration (the switch only shows while the holiday window is open). */
+        void toggleHoliday();
         void toggleBeta();
         /** 1.0.12-3: Settings, slideshow speed for Full-Screen Album Mode (5/10/20/30/60 s). */
         void setSlideSecs(int secs);
@@ -243,6 +245,24 @@ public final class ScreenView extends View {
     private boolean betaOn;
     public void setBeta(boolean on) { betaOn = on; invalidate(); }
     public void setLyricsLarge(boolean on) { LyricSize.setLarge(on); invalidate(); }
+
+    // 1.0.23 (Michael 12/18): the holiday decoration. HolidayTheme is the one gate; this is only its view-side state.
+    private final HolidayArt holArt = new HolidayArt();
+    private boolean holSwitch = true;          // Settings > Seasonal decoration
+    private long holMinute = -1; private boolean holWindow;   // the date window, re-read once a minute (an overnight run rolls over)
+    private boolean holNow;                    // set at the top of drawSimple: draw the theme this frame
+    private boolean holShadow;                 // legibility guard: a soft shadow under title, artist, album
+    public void setHolidaySwitch(boolean on) { holSwitch = on; invalidate(); }
+    /** The window is open (or a preview build forces it): the only time Settings shows the switch. */
+    boolean holidayWindowOpen() {
+        long n = System.currentTimeMillis();
+        if (n / 60000 != holMinute) { holMinute = n / 60000; holWindow = HolidayTheme.windowOpen(n, BuildConfig.HOLIDAY_FORCE); }
+        return holWindow;
+    }
+    private boolean holidayActive() { return holSwitch && holidayWindowOpen(); }
+    /** No snow frames while the view is not on screen: the clock stops and the GPU rests. */
+    private boolean holidayVisible() { return isShown() && getWindowVisibility() == VISIBLE; }
+    private void holBegin(Canvas c) { c.save(); c.translate(ox, oy); c.scale(s, s); }
 
     /** 1.0.12: lyrics for the playing track (null = none). The LYRICS button only appears when there are some. */
     private Lrc lyrics;
@@ -612,6 +632,7 @@ public final class ScreenView extends View {
             return;
         }
 
+        holNow = false;   // only drawSimple turns the holiday theme on, and only for its own frame
         c.save();
         c.clipRect(X(0), Y(0), X(vw), Y(480));
         if (sn == null || sn.track == null) drawWaiting(c, sn);
@@ -794,15 +815,31 @@ public final class ScreenView extends View {
         boolean paused = t.badge == Track.Badge.PAUSED;
         boolean checking = t.badge == Track.Badge.CHECKING;
 
+        // 1.0.23: holiday backdrop, snow and string lights go first so every piece of text and every control draws over them
+        holNow = holidayActive();
+        final boolean hol = holNow, holMove = hol && !reducedMotion();
+        if (hol) {
+            long up = android.os.SystemClock.uptimeMillis();
+            holBegin(c);
+            holArt.backdrop(c, vw);
+            holArt.snow(c, vw, up, HolidayArt.SNOW_COZY, holMove);
+            holArt.snowbank(c, vw);
+            holArt.lights(c, vw, up, holMove);
+            c.restore();
+            if (holMove && holidayVisible()) redrawIn(33);   // one clock, ~30 a second, like the meters
+        }
+
         // ---- right column: up next, cover, picture count, meter, update pill, credit
         // 1.0.21 (QU1/QU2, Michael 12/12: "The next is so tiny and a click clears peak accidentally"): Up Next is a
         // tappable pill ABOVE the cover (opens the queue list), away from the meter's HOT clear. The cover gives up
         // 48 so the meter stays where it was. Absolute positions: no queue = no pill, nothing moves.
         final float CS = UP_COVER, CX = RX + (RW - CS) / 2, CY = UP_COVER_Y;
+        if (hol) { holBegin(c); holArt.coverGlow(c, CX, CY, CS); c.restore(); }
         if (sn.cover != null) {
             drawCover(c, sn.cover, CX, CY, CS, 12, true);
             if (artCount > 1) drawCountChip(c, CX + CS - 10, CY + CS - 10, "1/" + artCount);
         } else drawNoCover(c, CX, CY, CS);
+        if (hol) { holBegin(c); holArt.coverCap(c, CX, CY, CS); c.restore(); }
         hit(CX, CY, CS, CS, actions::openViewer);
         boolean meterOn = showMeter();
         if (meterOn) drawMeterSimple(c, RX, RW);
@@ -812,19 +849,44 @@ public final class ScreenView extends View {
         if (update != null) drawUpdateV4(c, RX, 416, RW);
         else {
             String credit = "made by @malbers";
-            float cw = measure(credit, 13, hanken400);
-            text(c, credit, vw - 16 - cw, 443, 13, hanken400, 0x80F4F1EC, cw + 2);
-            hit(vw - 16 - cw - 8, 416, cw + 16, 44, actions::openChannel);
+            if (hol) {   // 1.0.23 holiday (Michael 12/18): "Happy holidays from @malbers"; tap the greeting = theme off
+                String g1 = "Happy holidays from ", g2 = "@malbers";
+                float w1 = measure(g1, 13, hanken400), w2 = measure(g2, 13, hanken400), gx = vw - 16 - w1 - w2;
+                text(c, g1, gx, 443, 13, hanken400, 0xFFE8C9A0, w1 + 2);
+                text(c, g2, gx + w1, 443, 13, hanken400, 0xFFE8C9A0, w2 + 2);
+                hit(gx - 8, 416, w1 + 8, 44, actions::toggleHoliday);
+                hit(gx + w1, 416, w2 + 8, 44, actions::openChannel);
+            } else {
+                float cw = measure(credit, 13, hanken400);
+                text(c, credit, vw - 16 - cw, 443, 13, hanken400, 0x80F4F1EC, cw + 2);
+                hit(vw - 16 - cw - 8, 416, cw + 16, 44, actions::openChannel);
+                if (holidayWindowOpen()) {   // theme is off: a quiet snowflake turns it back on
+                    holBegin(c); holArt.snowflake(c, vw - 16 - cw - 20, 439, 13, 0x80CFE3F2); c.restore();
+                    hit(vw - 16 - cw - 36, 416, 30, 44, actions::toggleHoliday);
+                }
+            }
         }
 
         // ---- top bar
         drawNav(c, t);
-        drawPill(c, sourceChip(t).toUpperCase(Locale.US), L0, 17, 13, hanken600, 0x1AF4F1EC, LIGHT, 12, 0.12f);   // top at 20
+        if (hol) {   // icy chip with a 13 dp snowflake before the word
+            String chip = sourceChip(t).toUpperCase(Locale.US);
+            tp.setTypeface(hanken600); tp.setTextSize(13 * s); tp.setLetterSpacing(0.12f);
+            float tw = tp.measureText(chip) / s, ch = 13 + 12.5f, pad = 12, ic = 13 + 6;
+            tp.setLetterSpacing(0);
+            roundRect(c, L0, 17 + 3, tw + 2 * pad + ic, ch, ch / 2, 0x24CFE3F2);
+            holBegin(c); holArt.snowflake(c, L0 + pad + 6.5f, 17 + 3 + ch / 2, 13, 0xFFCFE3F2); c.restore();
+            tp.setTypeface(hanken600); tp.setTextSize(13 * s); tp.setLetterSpacing(0.12f); tp.setColor(LIGHT);
+            c.drawText(chip, X(L0 + pad + ic), Y(17 + 3 + ch / 2 + 13 * 0.35f), tp);
+            tp.setLetterSpacing(0);
+        } else drawPill(c, sourceChip(t).toUpperCase(Locale.US), L0, 17, 13, hanken600, 0x1AF4F1EC, LIGHT, 12, 0.12f);   // top at 20
 
         // ---- title / artist / album
+        holShadow = hol;   // legibility guard: snow passing behind never lowers contrast
         fitTitleV4(c, t.title == null ? "" : t.title, L0, 98, LW);
         if (t.artist != null) fitText(c, t.artist, L0, 128, 20, hanken500, 0xD9F4F1EC, LW);
         if (t.album != null) fitText(c, t.album, L0, 151, 16, hanken400, 0x94F4F1EC, LW);
+        holShadow = false;
 
         // ---- status row: badge, then the quality block
         float qx = L0 + drawBadgeV4(c, t, L0, 168, paused) + 18;
@@ -842,6 +904,7 @@ public final class ScreenView extends View {
         drawProgressV4(c, sn, L0, 394, LW, paused);
         float midX = L0 + LW / 2, rowY = 410;
         drawRoundButton(c, midX - 28 - 20 - 48, rowY + 4, 48, false, "prev"); hit(midX - 28 - 20 - 48, rowY + 4, 48, 48, actions::previous);
+        if (hol) { holBegin(c); holArt.playGlow(c, midX - 28, rowY, 56); c.restore(); }
         drawRoundButton(c, midX - 28, rowY, 56, true, t.state == 3 ? "pause" : "play"); hit(midX - 28, rowY, 56, 56, actions::playPause);
         drawRoundButton(c, midX + 28 + 20, rowY + 4, 48, false, "next"); hit(midX + 28 + 20, rowY + 4, 48, 48, actions::next);
         int tcol = 0xB8F4F1EC;
@@ -878,7 +941,9 @@ public final class ScreenView extends View {
         tp.setLetterSpacing(0);
         // fix4 (Michael 2026-11-23): still too long at 28 = the same gentle scroll as the full-screen view, not an ellipsis
         lastWake = 0;
+        if (holShadow) tp.setShadowLayer(8 * s, 0, s, 0x99000000);
         sAnim = marquee(c, sMarquee, new String[]{title}, new int[]{LIGHT}, hanken600, sz, -0.01f, x, x + w, baseline);
+        if (holShadow) tp.clearShadowLayer();
         sWakeAt = lastWake;
     }
     private long sWakeAt;
@@ -1228,7 +1293,7 @@ public final class ScreenView extends View {
      * and Port show "…" at 45% with no sub-lines (Source and Processing describe the file and stay).
      */
     private void drawPathV4(Canvas c, Track t, float x, float y, float w, float h, boolean paused, boolean checking) {
-        roundRect(c, x, y, w, h, 12, 0x4D000000);
+        roundRect(c, x, y, w, h, 12, holNow ? 0x9E0B0A0A : 0x4D000000);   // 1.0.23 holiday: #0B0A0A at 62% so flakes behind it are muted
         strokeRect(c, x + 0.5f, y + 0.5f, w - 1, h - 1, 12, 0x14F4F1EC, 1);
         String[][] n = nodesV4(t);
         int changed = t.badge == Track.Badge.EQ_ACTIVE || t.eosOffMaybe() ? 1   // 1.0.12.9: "EOS off?" in amber
@@ -1348,7 +1413,10 @@ public final class ScreenView extends View {
         Track t = sn.track;
         float frac = t.durationMs > 0 ? Math.min(1f, position(sn) / (float) t.durationMs) : 0;
         roundRect(c, x, y, w, 4, 2, 0x24F4F1EC);
-        if (frac > 0) roundRect(c, x, y, w * frac, 4, 2, paused ? 0x73F4F1EC : LIGHT);
+        if (frac > 0) {
+            if (holNow && !paused) { holBegin(c); holArt.candyFill(c, x, y, w * frac, 4); c.restore(); }   // 1.0.23 holiday: candy cane
+            else roundRect(c, x, y, w * frac, 4, 2, paused ? 0x73F4F1EC : LIGHT);
+        }
         seekHit(sn, x, y, w);
     }
 
@@ -4902,7 +4970,9 @@ public final class ScreenView extends View {
         float sz = size;
         tp.setTextSize(sz * s);
         while (tp.measureText(text) > maxW * s && sz > size * 0.65f) { sz -= 0.5f; tp.setTextSize(sz * s); }
+        if (holShadow) tp.setShadowLayer(8 * s, 0, s, 0x99000000);   // 0 1 8 black 60%
         c.drawText(TextUtils.ellipsize(text, tp, maxW * s, TextUtils.TruncateAt.END).toString(), X(x), Y(baseline), tp);
+        if (holShadow) tp.clearShadowLayer();
     }
 
     private void drawCentered(Canvas c, String text, float x, float y, float w, float h, float size, Typeface tf, int col) {
