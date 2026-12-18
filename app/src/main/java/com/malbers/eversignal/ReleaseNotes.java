@@ -23,9 +23,12 @@ public final class ReleaseNotes {
         // 1.0.22 shipped only as betas and is folded into 1.0.23 (Michael 12/16: "let's combine them both").
         {"1.0.23", "2026-12-15",
             "How was this CD ripped? Now EverSignal tells you! Detail › Track & file reads the log EAC (any language) or the Eversolo's CD Ripper left in the album folder and shows if the rip checks out.",
+            "A tidier Settings! Sections run down the left, one screen each, so everything is easy to find. Tap a QR code to enlarge it for scanning.",
+            "Which version am I on? It's now at the bottom right of the Simple screen too.",
             "DMP-A10 level meter, read right! The A10 meters about 8 dB higher than the A6, so EverSignal now reads it the A10's way: the real PEAK down to −45 dB, and HOT off. Thanks to Jos V.",
             "Why does DSD light HOT so often? Now the Level page tells you! The player meters DSD about 6 dB hot, and the music reaches your DAC as DSD, untouched, so nothing is clipped.",
-            "New free app from me: EverEQ! Your hearing test, turned into an EQ for your player. Find it in Settings › My free apps."},
+            "New free app from me: EverEQ! Your hearing test, turned into an EQ for your player. Find it in Settings › My free apps.",
+            "Happy Holidays to everyone! Thanks for your support and feedback."},
         {"1.0.21", "2026-12-14",
             "Help on your phone! Settings has a Help button next to Release notes: scan its QR code, or go to malbers.github.io/eversignal/help, for every screen, what to tap, and answers to common questions.",
             "Everything in the file! Detail › Track & file has a new Metadata section with the file's own tags: comments first, then anything Credits can't show, custom tags included. SACD ISOs show the disc's own text: songwriter, ISRC, catalogue number, disc date. Thanks to René G. C.",
