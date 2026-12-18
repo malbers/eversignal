@@ -52,13 +52,14 @@ public class FreeAppsTest {
             FreeApps.APPS[2].caption);
     }
 
-    /** One-time What's new line, last bullet of 1.0.23 (1.0.22 folded in, Michael 12/16). Never a pop-up or banner. */
+    /** One-time What's new line, the last bullet of 1.0.23 before the holiday greeting that closes it (Michael 12/18). Never a pop-up or banner. */
     @Test public void whatsNewLineIsLastOf123() {
         String[] n = null;
         for (String[] x : ReleaseNotes.NOTES) if (x[0].equals("1.0.23")) n = x;
         assertNotNull(n);
         assertEquals("New free app from me: EverEQ! Your hearing test, turned into an EQ for your player. Find it in Settings › My free apps.",
-            n[n.length - 1]);
+            n[n.length - 2]);
+        assertEquals("Happy Holidays to everyone! Thanks for your support and feedback.", n[n.length - 1]);
     }
 
     /** A sub-panel open (Feedback or My free apps) is one Back step, same as Feedback since 1.0.12-3. */

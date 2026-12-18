@@ -64,8 +64,8 @@ public class ReleaseNotesShortTest {
             }
         }
         assertEquals("1.0.23", ReleaseNotes.LONG[0][0]);
-        assertEquals(4, ReleaseNotes.pageBullets("1.0.23").length);   // 1.0.22 folded in (Michael 12/16)
-        assertTrue(ReleaseNotes.pageBullets("1.0.23")[1].contains("−45"));
+        assertEquals(7, ReleaseNotes.pageBullets("1.0.23").length);   // 1.0.22 folded in (Michael 12/16); + Settings, version, greeting (12/18)
+        assertTrue(ReleaseNotes.pageBullets("1.0.23")[3].contains("−45"));   // the A10 bullet
         String[] v121 = null;
         for (String[] n : ReleaseNotes.NOTES) if (n[0].equals("1.0.21")) v121 = n;
         assertEquals(v121.length - 2, ReleaseNotes.pageBullets("1.0.21").length);   // no LONG: same as the app
