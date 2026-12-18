@@ -21,7 +21,7 @@ public final class ReleaseNotes {
         // RN1 (Michael 12/15): from 1.0.23 the app shows SHORT bullets, headline + 2.5 sentences max ("a lot to parse
         // on a small screen"); the fuller text for the release page lives in LONG below.
         // 1.0.22 shipped only as betas and is folded into 1.0.23 (Michael 12/16: "let's combine them both").
-        {"1.0.23", "2026-12-15",
+        {"1.0.23", "2026-12-18",
             "How was this CD ripped? Now EverSignal tells you! Detail › Track & file reads the log EAC (any language) or the Eversolo's CD Ripper left in the album folder and shows if the rip checks out.",
             "A tidier Settings! Sections run down the left, one screen each, so everything is easy to find. Tap a QR code to enlarge it for scanning.",
             "Which version am I on? It's now at the bottom right of the Simple screen too.",

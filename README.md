@@ -193,6 +193,10 @@ It's a debugging meter: it shows what the player itself reports, and it only ask
 
 **Room correction counts too, and the volume doesn't.** The meter also reads after room correction (which can set left and right differently, so their HOT counts can differ). It reads **before** the volume control: at −6 dB on the Eversolo's volume, the test tones read exactly the same as at 0 dB. So turning the volume down never clears HOT. Only EQ GAIN, the EQ itself, room correction or a quieter master does.
 
+**DMP-A10: its own scale, from 1.0.23.** The A10 meters about 8 dB higher than the A6, so EverSignal now reads it its own way. PEAK shows the real level down to −45 dB, and "−8 dB or above" at the top, which is as high as the A10's meter goes. **HOT stays off on the A10**, because its meter can't see that close to full scale. A −10 dB test tone reads about −10. That comes from one measured run, so treat the numbers as close, not exact. Thanks to Jos V. for measuring it.
+
+**Why does DSD light HOT so often?** The player meters DSD about 6 dB hot, so a loud SACD reaches the top of the meter. From 1.0.23, when the output is DSD, the Level page adds a note saying so: the music reaches your DAC as DSD, untouched, and nothing is clipped.
+
 **▶ The meter in action (12 seconds):**
 
 https://github.com/user-attachments/assets/f04539bb-cf4d-48de-9194-b0146bf42087
@@ -230,6 +234,16 @@ Measured once, remembered: the next time you play that album, its DR is just the
 > "I think that this data is available only in Foobar and now (to my great joy) in EverSignal. The large audiophile community will have something to talk about again and the competition will probably be completely taken aback, because I haven't seen anything like it anywhere yet …"<br>
 > **Václav H.**
 
+### Rip logs
+
+**How was this CD ripped?** New in 1.0.23. If EAC or the Eversolo's own CD Ripper left its log in the album folder, **Detail › Track & file** shows a Rip section for the playing track: whether it matches other rips in AccurateRip or the CUETools database, whether EAC's two reads matched, EAC's own track quality, and any read trouble.
+
+- **EAC logs in any language**, per-track or whole-CD rips, and the Eversolo CD Ripper's report.
+- EverSignal only **reads** the log, and only shows it when every track the log lists is in the folder. The log is matched to the playing file by the track names inside it.
+- A log with an AccurateRip section is never marked "Not checked". When nothing matched, it says **"Not in the AccurateRip database. EAC found no read errors."** When the log has no AccurateRip check at all, it says **"Not checked against AccurateRip. EAC found no read errors."**
+
+Thanks to Václav H. and Pierre C. for asking, and to Václav for the Czech logs that taught it to read any language.
+
 ### Full-Screen Album Mode
 
 Tap the cover to see every picture for the album, booklet scans included, full screen. It flips through them on its own (set the speed on the Settings page), swipe to step through, tap to close. Here it is on Václav H.'s DMP-A6, with his booklet scans (thank you, Václav):
@@ -259,18 +273,17 @@ If a track has an `.lrc` file with the same name next to it, a **LYRICS** button
 
 ### Settings
 
-**Settings & about: the gear.** Tap the **gear** at the top (next to VU) for the Settings & about page. Tap it again to go back.
+**Settings & about: the gear.** Tap the **gear** at the top (next to VU) for the Settings & about page. Tap it again to go back. From 1.0.23, sections run down the left and each one is its own screen, so everything is easy to find.
 
-![Settings & about](docs/screenshots/3-settings-v1019.jpg)
+![Settings & about](docs/screenshots/3-settings-v1023.jpg)
 
-- **Version**, with **Check for updates** (installs the new version right there) and **Release notes** (what changed in every version, right on the player).
-- **Beta updates**: on/off. On, the Update pill also offers [beta builds](#beta-builds).
-- **Send feedback**: opens a QR code; scan it with your phone to send a bug, an idea, or "it works on my model". If EverSignal ever closed by itself, the crash report is already filled in. Nothing is sent on its own.
-- **Frame covers** and **Slideshow speed** (5 to 60 seconds) for Full-Screen Album Mode.
-- **Large lyrics**: on by default, for reading from the couch. Off for the normal size.
-- **Stay in front**: an on/off switch (see [How to use it](#how-to-use-it)).
-- **File access**: on/off. Off means EverSignal reads no files at all: no folder art, lyrics or DR, just the player's own cover.
-- **Today's listening stats**: Reset clears the Session panel on Detail page 1. Tap Reset, then tap again to confirm. They also clear on their own at midnight.
+- **Display**: **Frame covers**, **Large lyrics** (on by default, for reading from the couch) and **Slideshow speed** (5 to 60 seconds) for Full-Screen Album Mode.
+- **Playback & app**: **Stay in front** (see [How to use it](#how-to-use-it)); **File access**, where off means EverSignal reads no files at all (no folder art, lyrics or DR, just the player's own cover); and **Today's listening stats**, where Reset clears the Session panel on Detail page 1 (tap Reset, then tap again to confirm; they also clear on their own at midnight).
+- **Updates**: your **Version**, **Check for updates** (installs the new version right there), **Release notes** (what changed in every version, right on the player) and **Beta updates**. On, the Update pill also offers [beta builds](#beta-builds).
+- **Help & feedback**: **Help** opens a QR code to the help page on your phone. **Send feedback** opens a QR code for a bug, an idea, or "it works on my model". If EverSignal ever closed by itself, the crash report is already filled in. Nothing is sent on its own. **Donate** is here too.
+- **My free apps**: the other free apps from me, each with a QR code.
+
+**Tap any QR code to enlarge it** for scanning.
 
 ## How to use it
 
@@ -431,6 +444,15 @@ Betas are real releases, signed with the same key, but newer and less tested. If
 Want to see what your Eversolo is really doing, or help test a beta on a model I don't own? The [test sounds](test-sounds/) are the tone files I built while developing EverSignal: a quick meter check, a full meter calibration, peak vs average, and a spectrum ladder. Each set comes with a README on what it tests and what to look for. All generated tones, no commercial music.
 
 ## What's new
+
+**1.0.23** (18 December 2026)
+- **How was this CD ripped? Now EverSignal tells you!** If EAC or the Eversolo's own CD Ripper left its log in the album folder, Detail › Track & file shows a new Rip section: whether the track matches other rips in AccurateRip or the CUETools database, whether EAC's two reads matched, EAC's own track quality, and any read trouble. EverSignal only reads the log, and only shows it when every track it lists is in the folder. Works with EAC logs in any language, and with whole-CD rips. Thanks to Václav H. and Pierre C. for asking.
+- **A tidier Settings!** Sections run down the left, one screen each, so everything is easy to find: Display, Playback & app, Updates, Help & feedback and My free apps. Tap a QR code to enlarge it for scanning.
+- **Which version am I on?** It's now at the bottom right of the Simple screen too, as on every Detail page but the first, so a photo of either screen shows what you're running.
+- **DMP-A10 level meter, read right!** The A10 reports levels on its own scale, about 8 dB higher than the A6, so its meter read too loud. EverSignal now reads it the A10's way: PEAK shows the real level down to −45 dB, and "−8 dB or above" at the top, which is as high as the A10's meter goes. HOT is off on the A10, because its meter can't see that close to full scale. Thanks to Jos V. for the test run.
+- **Why does DSD light HOT so often? Now the Level page tells you!** The player meters DSD about 6 dB hot, so a loud SACD reaches the top of the meter, while the music goes to your DAC as DSD, untouched, so nothing is clipped.
+- **New free app from me: EverEQ!** Your hearing test, turned into an EQ for your player, and EverEQ puts it on the player for you. It also imports and exports EQ configs, even straight from another Eversolo on your network. Find it in Settings › My free apps.
+- **Happy Holidays to everyone!** Thanks for your support and feedback.
 
 **1.0.21** (14 December 2026)
 - **Help on your phone!** Settings has a Help button next to Release notes: scan its QR code, or go to [malbers.github.io/eversignal/help](https://malbers.github.io/eversignal/help/), for every screen, what to tap, and answers to common questions.
@@ -735,9 +757,9 @@ Contributions are welcome. Anything you submit to this repository is accepted un
 
 ## Also from me
 
-Three more free apps for the DMP-A6:
+Three more free apps for Eversolo players:
 
-- **[EverEQ](https://github.com/malbers/evereq)** turns your hearing test into a Parametric EQ for your Eversolo: enter your audiogram with the remote, follow along on your phone while you type it into the Eversolo's EQ screen, then let it check every band landed. EverSignal's Level page is its HOT check. New!
+- **[EverEQ](https://github.com/malbers/evereq)** turns your hearing test into a Parametric EQ for your Eversolo: enter your audiogram, follow along on your phone while you type it into the Eversolo's EQ screen, then let it check every band landed. EverSignal's Level page is its HOT check. New!
 - **[AddMyCoverArt](https://github.com/malbers/addmycoverart)** fills in missing album art on your ripped CDs, finds booklet pages, back covers and disc art for any album, and checks your rips for missing or cut-short tracks, right on the Eversolo.
 - **[FixMyRips](https://github.com/malbers/fixmyrips)** fixes the tags the Eversolo CD Ripper leaves broken, and tells you from your phone whether a CD is already ripped.
 

@@ -410,7 +410,7 @@ public final class ScreenView extends View {
 
     // 1.0.20 (Michael 12/09: "subtle and not clear to find", "given how compelling it is"): Dynamic range moves off the
     // Track & file page onto its own page 2, still one tap and one swipe away; every page after it moves back one.
-    static final String[] PAGES = {"Overview", "Dynamic range", "Track & file", "Queue & playback", "Device", "Inputs, outputs & volume", "Level", "Settings & about"};
+    static final String[] PAGES = {"Overview", "Dynamic range", "Track & file", "Queue & playback", "Device", "Inputs, outputs & volume", "Levels & meters", "Settings & about"};
     /** 1.0.3: the last Detail page is a QR code to the feedback form (the A6 has no browser; a phone does). */
     static final int FEEDBACK_PAGE = 7;
     /** 1.0.10: the swipe carousel is pages 0-4; Settings & about (page 5) is reached only with the gear. */

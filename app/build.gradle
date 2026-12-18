@@ -10,8 +10,8 @@ android {
         applicationId 'com.malbers.eversignal'
         minSdk 26
         targetSdk 29
-        versionCode 2112
-        versionName '1.0.23-beta.2'
+        versionCode 2114
+        versionName '1.0.23'
         // Test builds only, never for a release (a plain assembleRelease sets none of these):
         //   -PholidayForce=true  opens the holiday date window whatever the date (BuildConfig.HOLIDAY_FORCE)
         //   -PtestTag=name       a distinct, newer test APK named 1.0.23-name

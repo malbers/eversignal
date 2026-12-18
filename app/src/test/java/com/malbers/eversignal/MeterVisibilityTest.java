@@ -19,7 +19,7 @@ public class MeterVisibilityTest {
     @Test public void visibleOnLevelPage() { assertTrue(vis(true, true, ScreenView.LEVEL_PAGE, false, false, true)); }
 
     @Test public void levelPageSitsBeforeSettings() {
-        assertEquals("Level", ScreenView.PAGES[ScreenView.LEVEL_PAGE]);
+        assertEquals("Levels & meters", ScreenView.PAGES[ScreenView.LEVEL_PAGE]);
         assertEquals(ScreenView.LEVEL_PAGE + 1, ScreenView.FEEDBACK_PAGE);
         assertEquals("Settings & about", ScreenView.PAGES[ScreenView.FEEDBACK_PAGE]);
     }
