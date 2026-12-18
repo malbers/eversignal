@@ -47,7 +47,7 @@ public class RipTextTest {
     @Test public void eacNoAccurateRip() throws Exception {
         RipLog.Match m = eac(EacLogTest.text().replace("Accurately ripped (confidence 16)  [3A956A7D]  (AR v2)",
             "Track not present in AccurateRip database"), 12);
-        assertEquals("Not checked against AccurateRip. EAC found no read errors.", RipText.verdict(m));
+        assertEquals("EL3: it was checked, nothing matched", "Not in the AccurateRip database. EAC found no read errors.", RipText.verdict(m));
         assertEquals(RipText.NEUTRAL, RipText.tone(m));
     }
 
@@ -197,5 +197,62 @@ public class RipTextTest {
             assertFalse(RipText.verdict(m).contains("—"));
             for (String[] r : RipText.rows(m)) assertFalse(r[1].contains("—"));
         }
+    }
+
+    // ---- EL3 (Václav H. 12/16, "EAC Log IV"): a log that HAS an AccurateRip section is never "Not checked"
+
+    /** Václav's Nightwish shape: a Czech whole-disc rip where AccurateRip confirmed every track. Made-up fixture. */
+    @Test public void czechRangeAccurateRipConfirmedIsNeverNotChecked() throws Exception {
+        RipLog.Match m = any("eac-range-cz-ar.log", 0);
+        assertTrue(m.disc.arSeen);
+        assertEquals(5, m.disc.rangeArLines.size());
+        assertEquals("EAC found no read errors. AccurateRip's result is in the log's own words below.", RipText.verdict(m));
+        assertFalse(RipText.verdict(m).contains("Not checked"));
+        assertEquals(RipText.NEUTRAL, RipText.tone(m));   // nothing is claimed in a language we don't read
+        List<String[]> r = RipText.rows(m);
+        assertEquals("Stopa 1 extrahováno správně (spolehlivost 108) · +4 more in the log", row(r, "AccurateRip"));   // as written
+        assertEquals("the heading is not part of the log's closing words",
+            "Nedošlo k žádným chybám · Všechny stopy byly extrahovány přesně", row(r, "Album"));
+    }
+
+    /** Václav's Laudanum shape: every track "není v databázi", lines with no tag and no brand name of their own. */
+    @Test public void czechRangeNotInDatabase() throws Exception {
+        RipLog.Match m = any("eac-range-cz-notindb.log", 0);
+        assertTrue(m.disc.arSeen);
+        assertEquals(5, m.disc.rangeArLines.size());
+        assertEquals("Stopa 1 není v databázi", m.disc.rangeArLines.get(0));
+        assertEquals("EAC found no read errors. AccurateRip's result is in the log's own words below.", RipText.verdict(m));
+        assertEquals("Stopa 1 není v databázi · +4 more in the log", row(RipText.rows(m), "AccurateRip"));
+        assertEquals("Nedošlo k žádným chybám", row(RipText.rows(m), "Album"));
+    }
+
+    /** English whole-disc rip where no track is in the database: it WAS checked. */
+    @Test public void englishRangeEveryTrackNotInDatabase() throws Exception {
+        String s = EacLogAnyLanguageTest.res("eac-range-en.log")
+            .replaceAll("Track\\s+(\\d)\\s+accurately ripped \\(confidence \\d+\\)\\s+\\[\\w+\\]\\s+\\(AR v2\\)", "Track  $1  not present in AccurateRip database")
+            .replace("All tracks accurately ripped\n", "");
+        s = s.substring(0, s.indexOf("---- CUETools DB Plugin"));   // no CUETools, so only AccurateRip speaks
+        RipLog.Disc d = EacLog.parse(s);
+        RipLog.Match m = new RipLog.Match(d, d.tracks.get(0));
+        assertEquals(3, d.rangeArLines.size());
+        assertTrue(d.rangeAr.isEmpty());
+        assertEquals("Not in the AccurateRip database. EAC found no read errors.", RipText.verdict(m));
+        assertEquals(RipText.NEUTRAL, RipText.tone(m));
+        assertNull("the headline already says it", row(RipText.rows(m), "AccurateRip"));
+    }
+
+    /** A Secure-mode whole-disc log with no AccurateRip section at all still says so. */
+    @Test public void rangeWithNoAccurateRipSectionStillSaysNotChecked() throws Exception {
+        RipLog.Disc d = EacLog.parse(EacLogAnyLanguageTest.res("eac-range-cz.log").replace(": Burst", ": Secure"));
+        assertFalse(d.arSeen);
+        assertEquals("Whole CD copied as one file. EAC found no read errors. Not checked against AccurateRip.",
+            RipText.verdict(new RipLog.Match(d, d.tracks.get(0))));
+    }
+
+    /** The English whole-disc rip where AccurateRip matched keeps its headline and shows no extra row. */
+    @Test public void englishRangeAccurateHasNoAccurateRipRow() throws Exception {
+        RipLog.Match m = any("eac-range-en.log", 0);
+        assertNull(row(RipText.rows(m), "AccurateRip"));
+        assertEquals("Accurately ripped: all 3 tracks match AccurateRip and the CUETools database", RipText.verdict(m));
     }
 }

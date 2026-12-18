@@ -29,6 +29,11 @@ final class RipText {
             if (allAr(d)) return "Accurately ripped: all " + n + " tracks match AccurateRip" + (allCtdb(d) ? " and the CUETools database" : "");
             if (allCtdb(d)) return "Matches the CUETools database: all " + n + " tracks";
             if (!d.rangeAr.isEmpty()) return "AccurateRip matched " + d.rangeAr.size() + " of " + n + " tracks. EAC found no read errors.";
+            // EL3 (Václav 12/16): the log has an AccurateRip section, so never say "not checked". English "not present"
+            // is read; any other result is left in the log's own words (a translated line can't be told apart from a
+            // "cannot be verified" one by its shape, so no verdict is guessed).
+            if (notInDatabase(d)) return "Not in the AccurateRip database. EAC found no read errors.";
+            if (d.arSeen) return "EAC found no read errors. AccurateRip's result is in the log's own words below.";
             if (burst(d)) return "Whole CD copied in one fast read (Burst mode). Not checked against AccurateRip.";
             return "Whole CD copied as one file. EAC found no read errors. Not checked against AccurateRip.";
         }
@@ -37,6 +42,8 @@ final class RipText {
             String s = "Accurately ripped: matches " + t.arConfidence + " other rips in AccurateRip";
             return t.ctdbMatched != null ? s + " and " + t.ctdbMatched + " in the CUETools database" : s;
         }
+        if (d.english && t.arLine != null && t.arLine.startsWith("Track not present"))
+            return "Not in the AccurateRip database. EAC found no read errors.";   // EL3: it was checked, nothing matched
         if (!d.english) {
             // AccurateRip wording isn't understood outside English; the CUETools DB plugin always writes English
             if (t.ctdbMatched != null && t.ctdbMatched > 0) return "Matches " + t.ctdbMatched + " rips in the CUETools database";
@@ -83,6 +90,11 @@ final class RipText {
                 r.add(new String[]{"Peak", pk.replace('-', '−')});
             }
             // the log's own AccurateRip line, as written, without its checksums (not understood outside English)
+            if (d.range && !d.rangeArLines.isEmpty() && d.rangeAr.isEmpty() && !notInDatabase(d)) {
+                // EL3: a whole-disc rip's AccurateRip lines as written; the first, and how many more the log has
+                int more = d.rangeArLines.size() - 1;
+                r.add(new String[]{"AccurateRip", d.rangeArLines.get(0) + (more > 0 ? " · +" + more + " more in the log" : "")});
+            }
             if (!d.english && t.arLine != null) {
                 int b = t.arLine.indexOf(" [");
                 r.add(new String[]{"AccurateRip", (b > 0 ? t.arLine.substring(0, b) : t.arLine).trim()});
@@ -93,6 +105,13 @@ final class RipText {
         if (d.summary != null) r.add(new String[]{"Album", d.summary});
         if (d.logName != null) r.add(new String[]{"Log", d.logName});
         return r;
+    }
+
+    /** EL3: an English whole-disc log whose every AccurateRip line says the track isn't in the database. */
+    private static boolean notInDatabase(RipLog.Disc d) {
+        if (!d.english || !d.range || d.rangeArLines.isEmpty() || !d.rangeAr.isEmpty()) return false;
+        for (String s : d.rangeArLines) if (!s.toLowerCase(Locale.US).contains("not present in accuraterip database")) return false;
+        return true;
     }
 
     private static boolean allAr(RipLog.Disc d) { return d.tocTracks > 0 && d.rangeAr.size() == d.tocTracks; }

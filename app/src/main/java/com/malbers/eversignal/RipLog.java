@@ -73,6 +73,13 @@ final class RipLog {
         boolean ctdbError;
         /** Range rips, English: AccurateRip confidence per accurately ripped track. */
         final java.util.Map<Integer, Integer> rangeAr = new java.util.TreeMap<>();
+        /**
+         * EL3: the log has an AccurateRip section (its brand name or an "(AR v" tag), so AccurateRip DID run, whatever
+         * language the log is in. Only set for whole-disc rips.
+         */
+        boolean arSeen;
+        /** EL3: a whole-disc rip's per-track AccurateRip result lines, as written, without checksums. */
+        final List<String> rangeArLines = new ArrayList<>();
         /** Range rips: CUETools DB {matched, total} per track. */
         final java.util.Map<Integer, int[]> rangeCtdb = new java.util.TreeMap<>();
     }

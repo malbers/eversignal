@@ -49,6 +49,9 @@ final class EacLog {
     private static final Pattern SUSPICIOUS_TIME = Pattern.compile("(?<![\\d:])\\d+:\\d{2}:\\d{2}(?![.,]?\\d)");
     private static final Pattern PLUGIN = Pattern.compile("^-{4} \\S.*");
     private static final Pattern RANGE_AR_EN = Pattern.compile("^Track\\s+(\\d+)\\s+accurately ripped \\(confidence (\\d+)\\)");
+    /** EL3: a numbered result line, "word N text": "Track  3  not present...", "Stopa  1  extrahováno správně (...)". */
+    private static final Pattern AR_RESULT = Pattern.compile("^\\S+\\s+\\d+\\s+\\S");
+    private static final Pattern AR_TAG = Pattern.compile("\\s*\\(AR v\\d\\)\\s*$");
     private static final Pattern MODE = Pattern.compile("(?i)^(Secure|Paranoid|Burst|Fast)$");
     private static final String[] MONTHS = {"january", "february", "march", "april", "may", "june", "july", "august",
         "september", "october", "november", "december"};
@@ -145,7 +148,7 @@ final class EacLog {
         }
 
         RipLog.Track t = null;
-        boolean closed = false, ctdb = false, plugin = false;
+        boolean closed = false, ctdb = false, plugin = false, inAr = false;
         List<String> after = new ArrayList<>();   // the log's own lines after the last block: its closing verdict
         String prev = null;                         // the previous non-empty line, untrimmed
         for (String raw : lines) {
@@ -204,8 +207,18 @@ final class EacLog {
                 }
             } else if (!d.tracks.isEmpty()) {
                 Matcher m = RANGE_AR_EN.matcher(l);
-                if (m.find()) { if (d.range) d.rangeAr.put(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2))); }
-                else if (!l.contains("(AR v")) after.add(l);
+                boolean marker = l.contains("(AR v") || l.contains("AccurateRip");   // the brand name stays untranslated
+                if (d.range && m.find()) {
+                    d.rangeAr.put(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)));
+                    d.arSeen = inAr = true;
+                } else if (d.range && marker) {
+                    // EL3 (Václav 12/16): AccurateRip ran, in any language. Its result lines are kept as written (the
+                    // heading is dropped), so the verdict can point at them instead of claiming "not checked".
+                    d.arSeen = inAr = true;
+                    if (AR_RESULT.matcher(l).find()) d.rangeArLines.add(arText(l));
+                } else if (d.range && inAr && AR_RESULT.matcher(l).find()) {
+                    d.rangeArLines.add(arText(l));   // a numbered line inside the AccurateRip section with no tag of its own
+                } else if (!l.contains("(AR v")) after.add(l);
             } else if (TOC_ROW.matcher(raw).matches()) {
                 d.tocTracks++;
             } else {
@@ -226,6 +239,13 @@ final class EacLog {
             if (after.size() > 1) d.summary = String.join(" · ", after.subList(0, after.size() - 1));
         }
         return d;
+    }
+
+    /** An AccurateRip result line as written: one space between words, without its [checksums] and "(AR v2)" tag. */
+    private static String arText(String l) {
+        int b = l.indexOf(" [");
+        String s = b > 0 ? l.substring(0, b) : AR_TAG.matcher(l).replaceFirst("");
+        return s.trim().replaceAll("\\s+", " ");
     }
 
     /** Marks tracks with a missing Copy OK or Test/Copy CRCs that differ; true when any track is suspicious. */
