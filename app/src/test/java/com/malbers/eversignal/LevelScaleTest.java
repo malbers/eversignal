@@ -64,7 +64,7 @@ public class LevelScaleTest {
         assertSame(LevelScale.A8, LevelScale.forModel("dmp-a8 gen 2"));
         assertSame(LevelScale.A8, LevelScale.forModel("DMP-A8 Master"));
         assertSame(LevelScale.A6, LevelScale.forModel("DMP-A6"));
-        assertSame(LevelScale.A6, LevelScale.forModel("DMP-A10"));
+        assertSame("1.0.22-beta.1: the A10 has its own scale", LevelScale.A10, LevelScale.forModel("DMP-A10"));
         assertSame(LevelScale.A6, LevelScale.forModel("DMP-T8"));
         assertSame(LevelScale.A6, LevelScale.forModel("DMP-T10"));
         assertSame(LevelScale.A6, LevelScale.forModel("Eversolo Play"));

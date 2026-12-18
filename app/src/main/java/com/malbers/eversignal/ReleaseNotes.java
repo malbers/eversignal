@@ -18,6 +18,17 @@ public final class ReleaseNotes {
 
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
+        // RN1 (Michael 12/15): from 1.0.23 the app shows SHORT bullets, headline + 2.5 sentences max ("a lot to parse
+        // on a small screen"); the fuller text for the release page lives in LONG below.
+        // 1.0.22 shipped only as betas and is folded into 1.0.23 (Michael 12/16: "let's combine them both").
+        {"1.0.23", "2026-12-18",
+            "How was this CD ripped? Now EverSignal tells you! Detail › Track & file reads the log EAC (any language) or the Eversolo's CD Ripper left in the album folder and shows if the rip checks out.",
+            "A tidier Settings! Sections run down the left, one screen each, so everything is easy to find. Tap a QR code to enlarge it for scanning.",
+            "Which version am I on? It's now at the bottom right of the Simple screen too.",
+            "DMP-A10 level meter, read right! The A10 meters about 8 dB higher than the A6, so EverSignal now reads it the A10's way: the real PEAK down to −45 dB, and HOT off. Thanks to Jos V.",
+            "Why does DSD light HOT so often? Now the Level page tells you! The player meters DSD about 6 dB hot, and the music reaches your DAC as DSD, untouched, so nothing is clipped.",
+            "New free app from me: EverEQ! Your hearing test, turned into an EQ for your player. Find it in Settings › My free apps.",
+            "Happy Holidays to everyone! Thanks for your support and feedback."},
         {"1.0.21", "2026-12-14",
             "Help on your phone! Settings has a Help button next to Release notes: scan its QR code, or go to malbers.github.io/eversignal/help, for every screen, what to tap, and answers to common questions.",
             "Everything in the file! Detail › Track & file has a new Metadata section with the file's own tags: comments first, then anything Credits can't show, custom tags included. SACD ISOs show the disc's own text: songwriter, ISRC, catalogue number, disc date. Thanks to René G. C.",
@@ -202,6 +213,56 @@ public final class ReleaseNotes {
             "Bigger everything! Text and controls you can read standing at the rack. Detail pages scroll."},
     };
 
+    /**
+     * RN1 (Michael 12/15: "on the site readme, or read via phone we can be a bit more verbose!"): the release page's
+     * fuller bullets, {version, bullet...}, one per short bullet in NOTES and with the same headline (tested). A
+     * version without an entry here uses its NOTES text on the release page too.
+     */
+    static final String[][] LONG = {
+        {"1.0.23",
+            "How was this CD ripped? Now EverSignal tells you! If EAC or the Eversolo's own CD Ripper left its log in the album folder, Detail › Track & file shows a new Rip section: whether the track matches other rips in AccurateRip or the CUETools database, whether EAC's two reads matched, EAC's own track quality, and any read trouble. EverSignal only reads the log, and only shows it when every track it lists is in the folder. Works with EAC logs in any language, and with whole-CD rips. Thanks to Václav H. and Pierre C. for asking.",
+            "A tidier Settings! Sections run down the left, one screen each, so everything is easy to find: Display, Playback & app, Updates, Help & feedback and My free apps. Tap a QR code to enlarge it for scanning.",
+            "Which version am I on? It's now at the bottom right of the Simple screen too, as on every Detail page but the first, so a photo of either screen shows what you're running.",
+            "DMP-A10 level meter, read right! The A10 reports levels on its own scale, about 8 dB higher than the A6, so its meter read too loud. EverSignal now reads it the A10's way: PEAK shows the real level down to −45 dB, and \"−8 dB or above\" at the top, which is as high as the A10's meter goes. HOT is off on the A10, because its meter can't see that close to full scale. Thanks to Jos V. for the test run.",
+            "Why does DSD light HOT so often? Now the Level page tells you! The player meters DSD about 6 dB hot, so a loud SACD reaches the top of the meter, while the music goes to your DAC as DSD, untouched, so nothing is clipped.",
+            "New free app from me: EverEQ! Your hearing test, turned into an EQ for your player, and EverEQ puts it on the player for you. It also imports and exports EQ configs, even straight from another Eversolo on your network. Find it in Settings › My free apps.",
+            "Happy Holidays to everyone! Thanks for your support and feedback."},
+    };
+
+    /** The bullets for a version's GitHub release page: LONG if it has them, else the app's own. */
+    static String[] pageBullets(String version) {
+        for (String[] l : LONG) if (l[0].equals(version)) return java.util.Arrays.copyOfRange(l, 1, l.length);
+        for (String[] n : NOTES) if (n[0].equals(version)) return java.util.Arrays.copyOfRange(n, 2, n.length);
+        return new String[0];
+    }
+
+    /** A headline (drawn bold) ends within this many characters, or the bullet has none. */
+    static final int HEADLINE_MAX = 90;
+
+    /**
+     * RN1: where a bullet's bold punch line ends: through the first "!" (so "Why…? Now…!" bolds both), else through
+     * the first "?", within HEADLINE_MAX characters. 0 = no headline ("Smaller fixes: …").
+     */
+    static int headlineEnd(String b) {
+        if (b == null) return 0;
+        int bang = b.indexOf('!');
+        if (bang >= 0 && bang < HEADLINE_MAX) return bang + 1;
+        int q = b.indexOf('?');
+        if (q >= 0 && q < HEADLINE_MAX) return q + 1;
+        return 0;
+    }
+
+    /** The headline plus the first sentence after it; a bullet without a headline is kept whole. */
+    static String headlinePlusOne(String b) {
+        int h = headlineEnd(b);
+        if (h == 0) return b;
+        for (int i = h + 1; i < b.length(); i++) {
+            char ch = b.charAt(i);
+            if ((ch == '.' || ch == '!' || ch == '?') && (i + 1 == b.length() || b.charAt(i + 1) == ' ')) return b.substring(0, i + 1);
+        }
+        return b;
+    }
+
     /** Every bundled release as dialog lines, newest first. */
     public static List<String> all() {
         List<String> out = new ArrayList<>();
@@ -230,7 +291,8 @@ public final class ReleaseNotes {
                 boolean group = raw.equals(line) && k + 1 < lines.length && !lines[k + 1].isEmpty()
                     && Character.isWhitespace(lines[k + 1].charAt(0))
                     && (lines[k + 1].trim().startsWith("- ") || lines[k + 1].trim().startsWith("* "));
-                if (!t.isEmpty()) bullets.add((group ? "## " : "• ") + t);
+                // RN1 (12/15): the offer shows the release page's (long) text on the player: headline + one sentence
+                if (!t.isEmpty()) bullets.add(group ? "## " + t : "• " + headlinePlusOne(t));
             } else if (line.isEmpty()) {
                 if (!para.isEmpty()) paraDone = true;
             } else if (!paraDone && !line.startsWith("#")) {

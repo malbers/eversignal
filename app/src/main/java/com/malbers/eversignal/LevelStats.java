@@ -85,7 +85,7 @@ final class LevelStats {
      */
     static String[] levelCell(LevelScale s, int raw) {
         if (raw < 0) return new String[]{"", "—"};
-        if (s.topsOut() && s.hot(raw)) return new String[]{"", "≥−1"};
+        if (s.pinned(raw)) return new String[]{"", "≥" + s.topText()};   // 1.0.22-beta.1: "≥−8" on the A10
         double d = s.db(raw);
         if (Double.isInfinite(d)) return new String[]{"below", s.floorText().replace(" dB", "")};
         return new String[]{"", dbText(d)};

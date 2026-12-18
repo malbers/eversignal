@@ -59,6 +59,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         view.setFrame(prefs().getBoolean("frame", true));
         view.setBeta(prefs().getBoolean("beta", false));
         view.setLyricsLarge(prefs().getBoolean("lyrics_large", true));
+        view.setHolidaySwitch(prefs().getBoolean("holiday_deco", true));
         view.setLevelNumbers(LevelStats.numbers(levelStore()));   // 1.0.21 (R1): BARS unless NUMBERS was chosen
         view.setSlideSecs(prefs().getInt("slide_s", 10));
         view.setFilesAllowed(hasFilePermission(), filesOn());
@@ -1249,6 +1250,43 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         return ScreenView.TAGS_READING;
     }
 
+    /**
+     * EL1 (Michael 12/15): the rip log for the playing file, from its album folder (EAC .log or the Eversolo ripper's
+     * report.txt), read once per file off the screen thread. Null = nothing to show (a stream, an input, no File
+     * access, an SACD ISO or DSD file, or no log that belongs to this file); RIP_READING while it reads.
+     */
+    // Michael 12/15 ("do the per-folder cache"): the album folder is read ONCE; the next track of the same album is
+    // matched from memory. A folder change (another album) reads the new folder once. The cache lives until then, so
+    // a log copied in while that album plays shows up the next time you come back to it from another folder.
+    private String ripDir;
+    private RipLog.Folder ripFolder;
+    private boolean ripDirDone;
+    private String ripPath;
+    private RipLog.Match ripMatch;
+    @Override public RipLog.Match ripLog(String path) {
+        if (path == null || path.contains("#") || !canReadFiles() || !ArtLoader.isLocal(path)) return null;
+        String low = path.toLowerCase(java.util.Locale.US);
+        if (low.endsWith(".iso") || low.endsWith(".dsf") || low.endsWith(".dff")) return null;
+        final java.io.File file = new java.io.File(path);
+        final String dir = file.getParent();
+        if (dir == null) return null;
+        if (dir.equals(ripDir)) {
+            if (!ripDirDone) return ScreenView.RIP_READING;
+            if (!path.equals(ripPath)) { ripPath = path; ripMatch = ripFolder == null ? null : ripFolder.match(file.getName()); }
+            return ripMatch;
+        }
+        ripDir = dir;
+        ripDirDone = false;
+        ripFolder = null;
+        ripPath = null;
+        ripMatch = null;
+        artExec.execute(() -> {
+            RipLog.Folder f = RipLog.scan(new java.io.File(dir));
+            ui.post(() -> { if (dir.equals(ripDir)) { ripFolder = f; ripDirDone = true; view.invalidate(); } });
+        });
+        return ScreenView.RIP_READING;
+    }
+
     @Override public void toggleAutoFetch() {
         if (autoFetchAlbum != null) { autoFetchAlbum = null; view.setAutoFetch(false); return; }
         Poller.Snapshot s = last;
@@ -1448,6 +1486,13 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         boolean on = !prefs().getBoolean("lyrics_large", true);
         prefs().edit().putBoolean("lyrics_large", on).apply();
         view.setLyricsLarge(on);
+    }
+
+    /** 1.0.23: Settings > Seasonal decoration. Default on; the switch is only shown while HolidayTheme's window is open. */
+    @Override public void toggleHoliday() {
+        boolean on = !prefs().getBoolean("holiday_deco", true);
+        prefs().edit().putBoolean("holiday_deco", on).apply();
+        view.setHolidaySwitch(on);
     }
 
     @Override public void toggleFrame() {

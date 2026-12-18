@@ -1,0 +1,117 @@
+Pro ripping report from Eversolo Audio
+Preset: Standard ripping
+Filter: All tracks
+
+Task summary
+ID: rip-1797215619084-3e35c9f7
+Started: 1797215619084
+Finished: 1797216220094
+Drive: ASUS SDRW-08V1M-U B101
+Album: The Best of Miles Davis: The Capitol/Blue Note Years
+Artist: Miles Davis
+MBID: JiteSjSZJ6nL2KswihdivpqOSXQ-
+FreeDB ID: b90ef80e
+Output directory: /storage/7B89-E149/EverSoloMusic/Miles Davis/Miles Davis - The Best of Miles Davis_ The Capitol_Blue Note Years
+Format: FLAC
+Track stats: total 14 / success 14 / suspicious 0 / failed 0
+Sector progress: ripped 287380 / total 287380
+Sector stats: corrected 0 / suspicious 0 / unrecoverable 0 / skipped 0
+Recovery stats: rereads 0 / slow reads 1 / chunk shrinks 0 / speed reductions 0
+
+Track results
+Track 01: VERIFIED | passes=1 | corrected=0 | suspicious=0 | unrecoverable=0 | skipped=0 | crc32=E325DE23
+Sectors: ripped 11520 / total 11520
+Title: Move
+File: /storage/7B89-E149/EverSoloMusic/Miles Davis/Miles Davis - The Best of Miles Davis_ The Capitol_Blue Note Years/01 Move.flac
+Track 02: VERIFIED | passes=1 | corrected=0 | suspicious=0 | unrecoverable=0 | skipped=0 | crc32=1A763691
+Sectors: ripped 14258 / total 14258
+Title: Godchild
+File: /storage/7B89-E149/EverSoloMusic/Miles Davis/Miles Davis - The Best of Miles Davis_ The Capitol_Blue Note Years/02 Godchild.flac
+Track 03: VERIFIED | passes=1 | corrected=0 | suspicious=0 | unrecoverable=0 | skipped=0 | crc32=133A2BF4
+Sectors: ripped 11602 / total 11602
+Title: Budo
+File: /storage/7B89-E149/EverSoloMusic/Miles Davis/Miles Davis - The Best of Miles Davis_ The Capitol_Blue Note Years/03 Budo.flac
+Track 04: VERIFIED | passes=1 | corrected=0 | suspicious=0 | unrecoverable=0 | skipped=0 | crc32=27F5481A
+Sectors: ripped 19010 / total 19010
+Title: Dear Old Stockholm
+File: /storage/7B89-E149/EverSoloMusic/Miles Davis/Miles Davis - The Best of Miles Davis_ The Capitol_Blue Note Years/04 Dear Old Stockholm.flac
+Track 05: VERIFIED | passes=1 | corrected=0 | suspicious=0 | unrecoverable=0 | skipped=0 | crc32=AC6F6FB4
+Sectors: ripped 14563 / total 14563
+Title: Donna
+File: /storage/7B89-E149/EverSoloMusic/Miles Davis/Miles Davis - The Best of Miles Davis_ The Capitol_Blue Note Years/05 Donna.flac
+Track 06: VERIFIED | passes=1 | corrected=0 | suspicious=0 | unrecoverable=0 | skipped=0 | crc32=E01D4269
+Sectors: ripped 16935 / total 16935
+Title: Yesterdays
+File: /storage/7B89-E149/EverSoloMusic/Miles Davis/Miles Davis - The Best of Miles Davis_ The Capitol_Blue Note Years/06 Yesterdays.flac
+Track 07: VERIFIED | passes=1 | corrected=0 | suspicious=0 | unrecoverable=0 | skipped=0 | crc32=FFE20836
+Sectors: ripped 17415 / total 17415
+Title: Tempus Fugit
+File: /storage/7B89-E149/EverSoloMusic/Miles Davis/Miles Davis - The Best of Miles Davis_ The Capitol_Blue Note Years/07 Tempus Fugit.flac
+Track 08: VERIFIED | passes=1 | corrected=0 | suspicious=0 | unrecoverable=0 | skipped=0 | crc32=0EA25974
+Sectors: ripped 15372 / total 15372
+Title: Enigma
+File: /storage/7B89-E149/EverSoloMusic/Miles Davis/Miles Davis - The Best of Miles Davis_ The Capitol_Blue Note Years/08 Enigma.flac
+Track 09: VERIFIED | passes=1 | corrected=0 | suspicious=0 | unrecoverable=0 | skipped=0 | crc32=34380C4E
+Sectors: ripped 16135 / total 16135
+Title: C.T.A.
+File: /storage/7B89-E149/EverSoloMusic/Miles Davis/Miles Davis - The Best of Miles Davis_ The Capitol_Blue Note Years/09 C.T.A..flac
+Track 10: VERIFIED | passes=1 | corrected=0 | suspicious=0 | unrecoverable=0 | skipped=0 | crc32=EB2A780E
+Sectors: ripped 24318 / total 24318
+Title: Well You Needn’t
+File: /storage/7B89-E149/EverSoloMusic/Miles Davis/Miles Davis - The Best of Miles Davis_ The Capitol_Blue Note Years/10 Well You Needn’t.flac
+Track 11: VERIFIED | passes=1 | corrected=0 | suspicious=0 | unrecoverable=0 | skipped=0 | crc32=FC5108BB
+Sectors: ripped 18302 / total 18302
+Title: It Never Entered My Mind
+File: /storage/7B89-E149/EverSoloMusic/Miles Davis/Miles Davis - The Best of Miles Davis_ The Capitol_Blue Note Years/11 It Never Entered My Mind.flac
+Track 12: VERIFIED | passes=1 | corrected=0 | suspicious=0 | unrecoverable=0 | skipped=0 | crc32=D6BD53D5
+Sectors: ripped 21365 / total 21365
+Title: Weirdo
+File: /storage/7B89-E149/EverSoloMusic/Miles Davis/Miles Davis - The Best of Miles Davis_ The Capitol_Blue Note Years/12 Weirdo.flac
+Track 13: VERIFIED | passes=1 | corrected=0 | suspicious=0 | unrecoverable=0 | skipped=0 | crc32=699D4A1F
+Sectors: ripped 37170 / total 37170
+Title: Somethin’ Else
+File: /storage/7B89-E149/EverSoloMusic/Miles Davis/Miles Davis - The Best of Miles Davis_ The Capitol_Blue Note Years/13 Somethin’ Else.flac
+Track 14: VERIFIED | passes=1 | corrected=0 | suspicious=0 | unrecoverable=0 | skipped=0 | crc32=AA1024A8
+Sectors: ripped 49415 / total 49415
+Title: Autumn Leaves
+File: /storage/7B89-E149/EverSoloMusic/Miles Davis/Miles Davis - The Best of Miles Davis_ The Capitol_Blue Note Years/14 Autumn Leaves.flac
+
+Diagnostics snapshot
+Report schema: 2026-05-03.1
+App version: 1.18 (18)
+Build revision: 511eba14763b / 2026-11-10T08:04:56.799546Z
+Disc type: Audio CD
+Metadata source: MBID
+Cover source: Primary | download=ready
+CTDB: Found 51 record(s), max confidence 194, total confidence 450.
+CTDB verification: Raw read CRC: eedcddaf, offset-compensated CRC: 000398d6, exact match, comparable confidence 450.
+CTDB exact verification details
+Track 1: raw read CRC: ecc88c75, offset-compensated CRC: e325de23, exact match, comparable confidence 450.
+Track 2: raw read CRC: 0c644c85, offset-compensated CRC: 1a763691, exact match, comparable confidence 450.
+Track 3: raw read CRC: da6d468e, offset-compensated CRC: 133a2bf4, exact match, comparable confidence 450.
+Track 4: raw read CRC: bf55cf59, offset-compensated CRC: 27f5481a, exact match, comparable confidence 450.
+Track 5: raw read CRC: 3988c8ae, offset-compensated CRC: ac6f6fb4, exact match, comparable confidence 450.
+Track 6: raw read CRC: 6c3eeac7, offset-compensated CRC: e01d4269, exact match, comparable confidence 450.
+Track 7: raw read CRC: aab0eccf, offset-compensated CRC: ffe20836, exact match, comparable confidence 450.
+Track 8: raw read CRC: 278dd0cb, offset-compensated CRC: 0ea25974, exact match, comparable confidence 450.
+Track 9: raw read CRC: e60177ba, offset-compensated CRC: 34380c4e, exact match, comparable confidence 450.
+Track 10: raw read CRC: d3357e25, offset-compensated CRC: eb2a780e, exact match, comparable confidence 450.
+Track 11: raw read CRC: bf875112, offset-compensated CRC: fc5108bb, exact match, comparable confidence 450.
+Track 12: raw read CRC: 03ac6436, offset-compensated CRC: d6bd53d5, exact match, comparable confidence 450.
+Track 13: raw read CRC: 8fe3d1bc, offset-compensated CRC: 699d4a1f, exact match, comparable confidence 450.
+Track 14: raw read CRC: b151cacb, offset-compensated CRC: aa1024a8, exact match, comparable confidence 450.
+Offset: 6 samples
+Boundary overread capability: Lead Unverified / tail Unverified
+Offset mode: Overread then trim
+Offset strategy: Output align
+Offset scope: Disc-level continuous stream
+Boundary source: lead Not needed / tail Not needed
+Strategy adjustment: Drive boundary overread capability is unverified, so execution conservatively falls back to zero-fill: lead-out unverified
+Plan window: lead overread 0 / tail overread 0 / lead trim 24 B / tail trim 0 B
+Execution window: real lead 0 / real tail 0 / zero-fill lead 0 / zero-fill tail 0
+Offset execution units
+Unit 1: Continuous span | tracks 01-14 | LBA 32-287411 | scope Disc-level continuous stream
+Boundaries: lead Not needed / tail Not needed | plan lead overread 0 / tail overread 0 / lead trim 24 B / tail trim 0 B
+Actual: real lead 0 / real tail 0 / zero-fill lead 0 / zero-fill tail 0
+Strategy adjustment: Drive boundary overread capability is unverified, so execution conservatively falls back to zero-fill: lead-out unverified
+Parameters: Preset=Standard ripping | Format=FLAC | Speed=4x | Rereads=4 | Chunk=8 | Offset=6 | Offset mode=Overread then trim | Majority match=On | Abort on uncorrectable=Off | FLAC level=5 | Slow-read threshold=16

@@ -59,9 +59,28 @@ abstract class LevelScale {
         return Math.max(1, Math.min(n - 1, lit));
     }
 
-    /** Every DMP-A8 (Gen 1, Gen 2, Master): the A8 scale. Anything else, or unknown: the A6 table. */
+    /**
+     * 1.0.22-beta.1 (A10): false when this model's meter can't reach near full scale, so a HOT lamp and HOT COUNT
+     * would mean nothing (the A10 tops out at about -8 dBFS). The Level page and Simple hide both then.
+     */
+    boolean hasHot() { return true; }
+
+    /** 1.0.22-beta.1: the reading sits at the top of what this meter can read ("−1 dB or above" on the A6). */
+    boolean pinned(int raw) { return topsOut() && hot(raw); }
+
+    /** 1.0.22-beta.1: the number in "… dB or above" when pinned. */
+    String topText() { return "−1"; }
+
+    /**
+     * Every DMP-A8 (Gen 1, Gen 2, Master): the A8 scale. 1.0.22-beta.1: every DMP-A10: the A10 scale. Anything else,
+     * or unknown: the A6 table.
+     */
     static LevelScale forModel(String model) {
-        return model != null && model.toUpperCase(Locale.US).matches("(?s).*\\bA8\\b.*") ? A8 : A6;
+        if (model == null) return A6;
+        String m = model.toUpperCase(Locale.US);
+        if (m.matches("(?s).*\\bA8\\b.*")) return A8;
+        if (m.matches("(?s).*\\bA10\\b.*")) return A10;
+        return A6;
     }
 
     /** The DMP-A6 Gen 1 table, unchanged: every call goes to MeterScale. */
@@ -134,6 +153,44 @@ abstract class LevelScale {
         private String num(double d) {
             String v = String.format(Locale.US, "%.1f", Math.abs(d));
             return v.equals("0.0") ? v : "−" + v;
+        }
+    };
+
+    /**
+     * 1.0.22-beta.1, the DMP-A10, from Jos V.'s run of the meter-calibration file (A10, fw 1.6.40, DSP off,
+     * 2026-12-15, phone video of the Level page read frame by frame): -10/-20/-30/-40 dBFS = raw ~123/98/73/48, so
+     * raw = 148 + 2.5 x dBFS: the A8's straight line (2.54 per dB) moved up 8.4 dB. 0, -1, -3 and -6 dBFS all read
+     * 127, so the meter tops out at about -8.4 dBFS: PEAK says "−8 dB or above" there and HOT is off (it would light
+     * on ordinary music; Michael 12/15). The bar keeps the A6 window, so on an A10 it never lights past about -8.
+     * Spectrum: the same 20 bands as the A6 (every tone of the sweep landed in its A6 column); heights unmeasured,
+     * left as read. Floor below -40 unmeasured; -45 like the A8.
+     */
+    static final LevelScale A10 = new LevelScale() {
+        static final double RANGE = 50, SHIFT = 8.4, FLOOR = -45;
+        static final int TOP_RAW = 127;
+
+        @Override double db(int raw) {
+            double d = RANGE * (Math.min(raw, TOP_RAW) / 127.0 - 1) - SHIFT;
+            return d < FLOOR ? Double.NEGATIVE_INFINITY : d;
+        }
+        @Override boolean hot(int raw) { return false; }
+        @Override int rearm() { return 0; }
+        @Override boolean topsOut() { return true; }
+        @Override boolean hasHot() { return false; }
+        @Override boolean pinned(int raw) { return raw >= TOP_RAW; }
+        @Override String topText() { return "−8"; }
+        @Override double rawPerDb() { return 127 / RANGE; }   // 2.54
+        @Override String floorText() { return "−45 dB"; }
+        @Override String peakText(int raw) {
+            if (pinned(raw)) return "−8 dB or above";
+            double d = db(raw);
+            if (Double.isInfinite(d)) return "below " + floorText();
+            return String.format(Locale.US, "−%.1f dB", Math.abs(d));
+        }
+        @Override String shortText(int raw) {
+            if (pinned(raw)) return ">−8";
+            double d = db(raw);
+            return Double.isInfinite(d) ? "<−45" : String.format(Locale.US, "−%.1f", Math.abs(d));
         }
     };
 }
