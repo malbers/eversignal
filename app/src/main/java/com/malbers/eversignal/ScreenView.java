@@ -529,9 +529,10 @@ public final class ScreenView extends View {
     private void closeNotes() { notes = null; notesAction = null; notesPhoneUrl = null; phoneQr = null; invalidate(); }
 
     /** 1.0.15: Back closes an open dialog (release notes, a confirmation) or an info popup before anything else. */
-    public boolean dialogOpen() { return ((donateOpen || helpOpen) && onSettings()) || notes != null || queueRows != null || (info != null && System.currentTimeMillis() < infoUntil); }
+    public boolean dialogOpen() { return ((donateOpen || helpOpen || qrBigUrl != null) && onSettings()) || notes != null || queueRows != null || (info != null && System.currentTimeMillis() < infoUntil); }
     public void closeDialog() {
-        if (donateOpen) { donateOpen = false; invalidate(); }   // DN1: Back closes Donate first
+        if (qrBigUrl != null) { qrBigUrl = null; invalidate(); }   // an expanded QR closes first
+        else if (donateOpen) { donateOpen = false; invalidate(); }   // DN1: Back closes Donate first
         else if (helpOpen) { helpOpen = false; invalidate(); }   // HP1: Back closes Help first
         else if (phoneQr != null) { phoneQr = null; invalidate(); }   // W1: Back leaves the QR first, the notes stay
         else if (queueRows != null) closeQueue();
@@ -4231,7 +4232,7 @@ public final class ScreenView extends View {
     private int appSel = FreeApps.FIRST;   // FreeApps tile picked for the big QR (beta.2-2: always one)
     public void openApps() { setSec = 4; appSel = FreeApps.FIRST; invalidate(); }
     public void closeFeedback() { }
-    private void dropFeedback() { setSec = 0; }   // every visit to Settings starts on Display
+    private void dropFeedback() { setSec = 0; qrBigUrl = null; }   // every visit to Settings starts on Display
 
 
     private void drawSettings(Canvas c, Poller.Snapshot sn) {
@@ -4277,6 +4278,7 @@ public final class ScreenView extends View {
         drawSettingsBody(c, sn, now, px, pw);
         if (donateOpen) drawDonate(c);   // DN1: over the settings, Back / Close / a tap outside closes it
         if (helpOpen) drawHelp(c);   // HP1: same, a QR code to the help page
+        if (qrBigUrl != null) drawBigQr(c);   // a tapped QR, full size
     }
 
     // ---- 1.0.21-beta.3 (DN1, Michael 12/13): Donate. The player can't pay or browse, so it shows two QR codes.
@@ -4497,7 +4499,7 @@ public final class ScreenView extends View {
             }
             case 3:   // Help & feedback
                 y = buttonRow(c, "Help", "How EverSignal works, and fixes for common problems.", "Help", x, y, w, () -> { helpOpen = true; invalidate(); }, false);
-                y = buttonRow(c, "Donate", "EverSignal is free. Tips keep it going.", "Donate", x, y, w, () -> { donateOpen = true; invalidate(); }, true);
+                y = buttonRow(c, "Donate", "EverSignal is free. A tip or a YouTube subscribe both help.", "Donate", x, y, w, () -> { donateOpen = true; invalidate(); }, true);
                 rowDivider(c, x, y, w);
                 drawFeedbackBlock(c, sn, x, y + 14, w);
                 break;
@@ -4544,6 +4546,23 @@ public final class ScreenView extends View {
         }
     }
 
+    /** A QR code tapped to expand (Michael 12/18): one big tile over Settings. Any tap, or Back, closes it. */
+    private String qrBigUrl, qrBigTitle;
+    private void drawBigQr(Canvas c) {
+        p.reset(); p.setColor(0xF2000000);
+        c.drawRect(X(0), Y(0), X(vw), Y(480), p);
+        Runnable back = () -> { qrBigUrl = null; invalidate(); };
+        hits.add(new Object[]{new RectF(0, 0, getWidth(), getHeight()), back});
+        float qs = 360, qx = (vw - qs) / 2f;
+        drawQrTile(c, qrBigUrl, qx, 20, qs, qrBigTitle, "Tap anywhere to close");
+    }
+
+    /** "Tap to expand" under a small QR, and the tap target over the QR itself. */
+    private void qrExpandHint(Canvas c, String url, String title, float qx, float qy, float qs) {
+        drawCentered(c, "Tap to expand", qx, qy + qs + 2, qs, 18, 12, hanken500, 0xB8F4F1EC);
+        hit(qx, qy, qs, qs + 22, () -> { qrBigUrl = url; qrBigTitle = title; invalidate(); });
+    }
+
     /** White rounded tile with the QR code inside, every module a whole number of screen pixels (1.0.11 Q2). */
     private void drawQr(Canvas c, String url, float qx, float qy, float qs, float margin) {
         roundRect(c, qx, qy, qs, qs, 10, Color.WHITE);
@@ -4571,6 +4590,7 @@ public final class ScreenView extends View {
         String url = FeedbackLink.url(choice, fw, details);
         final float qs = 156;
         drawQr(c, url, x, y, qs, 8);
+        qrExpandHint(c, url, "Send feedback", x, y, qs);
         float tx = x + qs + 18, tw = w - qs - 18, ty = y;
         text(c, "Send feedback", tx, ty + 15, 16, hanken600, LIGHT, tw);
         ty += 22;
@@ -4614,29 +4634,33 @@ public final class ScreenView extends View {
     private void drawAppsBlock(Canvas c, float x, float y, float w) {
         final float qs = 150, listW = w - 20 - qs;
         float pillW = measure("Free", 13, hanken600) + 20, capW = listW - 44 - 14 - 14 - pillW;
+        int maxLines = 1;   // the rows grow with the longest caption (the 1.0.22 rule), so 3-line captions never overlap
+        for (FreeApps.App a : FreeApps.APPS) maxLines = Math.max(maxLines, wrap(a.caption, 13, hanken400, capW).size());
+        final float th = Math.max(62, 20 + 2 + maxLines * 18 + 14);
         for (int i = 0; i < FreeApps.APPS.length; i++) {
             FreeApps.App a = FreeApps.APPS[i];
-            float ty = y + i * 62;
+            float ty = y + i * th;
             boolean sel = i == appSel;
             if (sel) {
-                roundRect(c, x - 8, ty + 3, listW + 16, 56, 10, 0x1AD9B48A);
-                strokeRect(c, x - 8 + 0.75f, ty + 3.75f, listW + 16 - 1.5f, 56 - 1.5f, 10, ACCENT, 1.5f);
+                roundRect(c, x - 8, ty + 3, listW + 16, th - 6, 10, 0x1AD9B48A);
+                strokeRect(c, x - 8 + 0.75f, ty + 3.75f, listW + 16 - 1.5f, th - 7.5f, 10, ACCENT, 1.5f);
             } else if (i > 0 && i - 1 != appSel) rowDivider(c, x, ty, listW);
-            drawAppIcon(c, i, x, ty + 9, 44);
+            drawAppIcon(c, i, x, ty + (th - 44) / 2, 44);
             java.util.List<String> cl = wrap(a.caption, 13, hanken400, capW);
-            float top = ty + (62 - (20 + 2 + cl.size() * 18)) / 2, nx = x + 44 + 14;
+            float top = ty + (th - (20 + 2 + cl.size() * 18)) / 2, nx = x + 44 + 14;
             text(c, a.name, nx, top + 15, 16, hanken600, LIGHT, capW);
             float ly = top + 20 + 2 + 13;
             for (String line : cl) { text(c, line, nx, ly, 13, hanken400, DESC, capW + 4); ly += 18; }
             float pxl = x + listW - pillW;
-            roundRect(c, pxl, ty + 19, pillW, 24, 12, 0x265FD08B);
-            drawCentered(c, "Free", pxl, ty + 19, pillW, 24, 13, hanken600, GREEN);
+            roundRect(c, pxl, ty + (th - 24) / 2, pillW, 24, 12, 0x265FD08B);
+            drawCentered(c, "Free", pxl, ty + (th - 24) / 2, pillW, 24, 13, hanken600, GREEN);
             final int idx = i;
-            hit(x - 8, ty, listW + 16, 62, () -> { appSel = idx; invalidate(); });
+            hit(x - 8, ty, listW + 16, th, () -> { appSel = idx; invalidate(); });
         }
         float qx = x + w - qs, qy = y + 6;
         drawQr(c, FreeApps.qrUrl(appSel), qx, qy, qs, 8);
-        float py = qy + qs + 8;
+        qrExpandHint(c, FreeApps.qrUrl(appSel), FreeApps.APPS[appSel].name, qx, qy, qs);
+        float py = qy + qs + 8 + 18;
         for (String line : wrap(FreeApps.qrCaption(appSel), 13, hanken400, qs)) { text(c, line, qx, py + 13, 13, hanken400, 0xB8F4F1EC, qs + 4); py += 18; }
         for (String line : wrap(FreeApps.HINT, 13, hanken400, qs)) { text(c, line, qx, py + 13, 13, hanken400, DESC, qs + 4); py += 18; }
     }
