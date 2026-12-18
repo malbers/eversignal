@@ -868,6 +868,12 @@ public final class ScreenView extends View {
             }
         }
 
+        // 1.0.23 (Michael 12/18): the version on Simple too, mirroring Detail's VN1 line (12 dp, Hanken 400, 35% white,
+        // bottom right) so a tester's photo of either screen shows what they run. On the holiday snowbank white ink would
+        // vanish, so that one frame uses dark ink.
+        String simVer = "EverSignal " + BuildConfig.VERSION_NAME;
+        text(c, simVer, vw - 16 - measure(simVer, 12, hanken400), 477, 12, hanken400, hol ? 0x99111111 : 0x59FFFFFF, 260);
+
         // ---- top bar
         drawNav(c, t);
         if (hol) {   // icy chip with a 13 dp snowflake before the word
@@ -4531,6 +4537,8 @@ public final class ScreenView extends View {
                 y = switchRow(c, "Frame covers", "A thin border in a colour from the album art.", x, y, w, frame, actions::toggleFrame, false);
                 y = switchRow(c, "Large lyrics", LyricSize.large() ? "On: easy to read from across the room." : "Off: normal size, for a nearby screen.",
                     x, y, w, LyricSize.large(), actions::toggleLyricsSize, true);
+                // 1.0.23: the holiday switch only exists while the date window is open (no advance hint); Display has room for it
+                if (holidayWindowOpen()) y = switchRow(c, "Holiday theme", "Snow and lights on the Simple screen in December.", x, y, w, holSwitch, actions::toggleHoliday, true);
                 rowDivider(c, x, y, w);
                 rowText(c, "Slideshow speed", "Full-Screen Album Mode", x, y, 62, w - 148 - 14);
                 drawStepper(c, x + w - 148, y + 9, true);
