@@ -18,6 +18,11 @@ public final class ReleaseNotes {
 
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
+        // 1.0.24 (in progress, beta): BG1 / LC1 / LY4. Short, exciting first (RN1).
+        {"1.0.24", "2026-12-20",
+            "A prettier art page! The cover now sits on a soft, blurred glow of its own colours, the same look as the lyrics page. Thanks to Pierre C.",
+            "Tidier when there are no lyrics! The big cover is gone and the message and buttons sit in the middle, well clear of the seek bar, so no more skipping ahead by accident.",
+            "The album's measuring time stays! The \"took 10:13\" on the Level page is now kept with the album and shows every time you come back, and it is in Save to Download too. Thanks to Pierre C."},
         // RN1 (Michael 12/15): from 1.0.23 the app shows SHORT bullets, headline + 2.5 sentences max ("a lot to parse
         // on a small screen"); the fuller text for the release page lives in LONG below.
         // 1.0.22 shipped only as betas and is folded into 1.0.23 (Michael 12/16: "let's combine them both").

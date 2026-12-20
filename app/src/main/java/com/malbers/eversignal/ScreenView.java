@@ -3229,6 +3229,13 @@ public final class ScreenView extends View {
 
         p.reset(); p.setColor(0xFF000000);
         c.drawRect(0, 0, getWidth(), getHeight(), p);
+        // 1.0.24 (BG1, Pierre C. + Michael 12/20): the ART page gets the same blurred, tinted cover backdrop the lyrics page
+        // has, from the one shared drawLyricsBackdrop, so the two pages never disagree. Always the album cover, so it holds
+        // still while the slideshow flips. Not under a zoomed picture (it has the whole screen) or the Open card.
+        if (!lyricsShown && !zoom.zoomed() && !vPromo) {
+            Bitmap bgCover = viewer.get(0) != null ? viewer.get(0) : b;
+            if (bgCover != null) drawLyricsBackdrop(c, bgCover, 480, true);
+        }
 
         // 408 with the stats line, 468 without. 1.0.20 (A3): 392 when the cover view also shows its seek bar.
         float top = 12, bottom = 468 - (coverBar(sn, lyricsShown) ? 76 : 60) * ca, l = 16, r = vw - 16;
@@ -3295,21 +3302,10 @@ public final class ScreenView extends View {
                 float lyrTop = Math.max(top + 40, drawLyricsHeader(c, sn, cover));
                 if (lyrics != null) { drawLyrics(c, sn, lyrTop, bottom - 24); drawLyricsBar(c, sn, bottom - 12, now); }
                 else if (b != null) {
-                    // 1.0.20 (A4, Pierre C. 12/08 "empty screen" + Michael's Q-B): no lyrics, so the cover fills the
-                    // view, as big as fits, with a small "No lyrics" note (and the LRCLIB pill) under it.
-                    // 1.0.20-beta.2 (design 2c, frame C): under the header, at most 296, so it never runs into it
-                    // 1.0.20-beta.5 (D1, Pierre C. 12/12 "double punition"): the same seek bar as timed/untimed lyrics,
-                    // so the cover + note move up 24 to clear it
-                    float nb = bottom - 76, aw = r - l, ah = Math.min(296, nb - lyrTop);
-                    float sc = Math.min(aw / b.getWidth(), ah / b.getHeight());
-                    float w = b.getWidth() * sc, h = b.getHeight() * sc, x = l + (aw - w) / 2, y = lyrTop + (nb - lyrTop - h) / 2;
-                    if (frame) {
-                        float bw = Math.max(3f, Math.min(w, h) * 0.012f);
-                        roundRect(c, x - bw, y - bw, w + 2 * bw, h + 2 * bw, 2, frameColour(b));
-                    }
-                    p.reset(); p.setAntiAlias(true); p.setFilterBitmap(true);
-                    c.drawBitmap(b, null, new RectF(X(x), Y(y), X(x + w), Y(y + h)), p);
-                    drawNoLyricsRow(c, nb + 10);
+                    // 1.0.24 (LC1 + LY4, Michael 12/20): no lyrics = no big middle cover (the small one top right stays); just the
+                    // actions, centred in the freed room, clear of the seek bar so a tap meant for a button can't skip the track
+                    float nb = bottom - 40;
+                    drawNoLyricsBlock(c, lyrTop, nb);
                     drawLyricsBar(c, sn, bottom - 12, now);   // D1
                 } else {
                     float mid = (top + bottom) / 2;
@@ -3530,7 +3526,7 @@ public final class ScreenView extends View {
     /** 1.0.20 (A3): the cover view has a seek bar when the track can be skipped through. */
     // 1.0.20-beta.2, design 2c: base colour, medallion size and dimming behind the lyrics
     static final int LYR_BASE = 0xFF16181B;
-    static final float LYR_MEDALLION = 620, LYR_DIM = 0.45f;
+    static final float LYR_MEDALLION = 620, LYR_DIM = 0.55f;   // 1.0.24 (BG1): 0.45 -> 0.55, a little more cover shows through, lyrics stay clear
     // beta.2-4 (Michael 12/10: "I like the notches, but they are a tad too loud"): 30% white (was 50%), 2 past the bar
     // beta.4-3 (Michael 12/11, on the A6 itself: "I can almost not see them on the screen, read fine on my PC"): back
     // to 50% (the beta.2-4 "quieter" 30% read fine on a PC monitor but washes out on the player's screen)
@@ -3541,7 +3537,11 @@ public final class ScreenView extends View {
     static final int TICK_PLAYED = 0x8C000000;
 
     /** The 2c backdrop: dark base, then the cover blurred and dimmed in a round medallion that fades into the base. */
-    private void drawLyricsBackdrop(Canvas c, Bitmap cover, float bottom) {
+    private void drawLyricsBackdrop(Canvas c, Bitmap cover, float bottom) { drawLyricsBackdrop(c, cover, bottom, false); }
+
+    /** 1.0.24 (BG1): wide = the ART page, the same blurred cover and the same dim, but stretched over the whole frame
+     *  (the round medallion hides behind the big cover there), fading only a little in the corners. */
+    private void drawLyricsBackdrop(Canvas c, Bitmap cover, float bottom, boolean wide) {
         p.reset(); p.setColor(LYR_BASE);
         c.drawRect(X(0), Y(0), X(vw), Y(bottom), p);
         if (lyrBlur == null || lyrBlurSrc != cover) {
@@ -3551,7 +3551,8 @@ public final class ScreenView extends View {
             lyrBlurSrc = cover;
         }
         float d = LYR_MEDALLION, cx = vw / 2f, cy = bottom / 2f;
-        RectF r = new RectF(X(cx - d / 2), Y(cy - d / 2), X(cx + d / 2), Y(cy + d / 2));
+        RectF r = wide ? new RectF(X(0), Y(0), X(vw), Y(bottom))
+                       : new RectF(X(cx - d / 2), Y(cy - d / 2), X(cx + d / 2), Y(cy + d / 2));
         // 1.0.21-beta.4-5 (LY2, Michael's photo 12/13): the 620 square is taller than the lyrics area, so it spilled into
         // the stats strip below, blurred in the middle and black either side. Keep it inside the backdrop.
         c.save();
@@ -3563,7 +3564,9 @@ public final class ScreenView extends View {
         c.drawBitmap(lyrBlur, null, r, p);
         p.setColorFilter(null);
         // radial fade: clear in the middle, the base colour at the rim, so the square never shows
-        p.setShader(new RadialGradient(r.centerX(), r.centerY(), r.width() / 2,
+        if (wide) p.setShader(new RadialGradient(r.centerX(), r.centerY(), (float) Math.hypot(r.width(), r.height()) / 2,
+            new int[]{LYR_BASE & 0x00FFFFFF, LYR_BASE & 0x00FFFFFF, (LYR_BASE & 0x00FFFFFF) | 0x99000000}, new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
+        else p.setShader(new RadialGradient(r.centerX(), r.centerY(), r.width() / 2,
             new int[]{LYR_BASE & 0x00FFFFFF, LYR_BASE & 0x00FFFFFF, LYR_BASE}, new float[]{0f, 0.35f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(r, p);
         p.setShader(null);
@@ -3671,6 +3674,47 @@ public final class ScreenView extends View {
      * LY1 (Michael's screenshot 12/13, "we have a lot of room here"): the "Auto-fetch this album" pill sits right of
      * the LRCLIB pill, lit (filled) while armed. Shown whenever the track can be looked up, or while armed.
      */
+    /**
+     * 1.0.24 (LC1, Michael 12/20 device pass): with no big cover there is room, so the note is a real sentence and the
+     * buttons sit on their own row under it, all centred in the free space between the header and the seek bar.
+     * A lookup state (busy / not found / result) is one plain line between the sentence and the buttons.
+     */
+    private void drawNoLyricsBlock(Canvas c, float top, float bottom) {
+        String sentence = viewer.folder != null ? "No lyrics found in the music folder" : "No lyrics found for this track";
+        boolean tappable = lyricsFetch == FETCH_READY || lyricsFetch == FETCH_FAILED;
+        String status = null;
+        if (isFetchResult(lyricsFetch)) {
+            if (fetchResultShowing(lyricsFetch, fetchResultAt, System.currentTimeMillis())) status = fetchResultText(lyricsFetch);
+        } else if (fetchLabel() != null && !tappable) status = fetchLabel();
+        String fl = tappable ? fetchLabel() : null;
+        String auto = lyricsFetch != FETCH_NONE || autoFetch ? (autoFetch ? AUTO_ON : AUTO_OFF) : null;
+        float fw = fl == null ? 0 : measure(fl, 15, hanken600) + 32;
+        float aw = auto == null ? 0 : measure(auto, 15, hanken600) + 32;
+        boolean pills = fw > 0 || aw > 0;
+        float sh = 30, gap = 14, th = 36;
+        float blockH = sh + (status != null ? 28 : 0) + (pills ? gap + th : 0);
+        float y = top + (bottom - top - blockH) / 2;
+        drawCentered(c, sentence, 0, y, vw, sh, 20, hanken500, 0xCCFFFFFF);
+        y += sh;
+        if (status != null) { drawCentered(c, status, 0, y, vw, 28, 15, hanken500, 0x99FFFFFF); y += 28; }
+        if (!pills) return;
+        y += gap;
+        float x = (vw - fw - aw - (fw > 0 && aw > 0 ? 12 : 0)) / 2;
+        if (fw > 0) {
+            roundRect(c, x, y, fw, th, 18, 0x33FFFFFF);
+            strokeRect(c, x, y, fw, th, 18, 0x80FFFFFF, 1);
+            drawCentered(c, fl, x, y, fw, th, 15, hanken600, LIGHT);
+            hit(x, y - 4, fw, th + 8, actions::fetchLyrics);   // LY4: taller tap area than the pill
+            x += fw + 12;
+        }
+        if (aw > 0) {
+            roundRect(c, x, y, aw, th, 18, autoFetch ? LIGHT : 0x33FFFFFF);
+            strokeRect(c, x, y, aw, th, 18, autoFetch ? LIGHT : 0x80FFFFFF, 1);
+            drawCentered(c, auto, x, y, aw, th, 15, hanken600, autoFetch ? 0xFF111111 : LIGHT);
+            hit(x, y - 4, aw, th + 8, actions::toggleAutoFetch);
+        }
+    }
+
     private void drawNoLyricsRow(Canvas c, float y) {
         String auto = lyricsFetch != FETCH_NONE || autoFetch ? (autoFetch ? AUTO_ON : AUTO_OFF) : null;
         float aw = auto == null ? 0 : measure(auto, 15, hanken600) + 32;
@@ -3680,7 +3724,7 @@ public final class ScreenView extends View {
         roundRect(c, ax, y, aw, 36, 18, autoFetch ? LIGHT : 0x33FFFFFF);
         strokeRect(c, ax, y, aw, 36, 18, autoFetch ? LIGHT : 0x80FFFFFF, 1);
         drawCentered(c, auto, ax, y, aw, 36, 15, hanken600, autoFetch ? 0xFF111111 : LIGHT);
-        hit(ax, y, aw, 36, actions::toggleAutoFetch);
+        hit(ax, y - 4, aw, 44, actions::toggleAutoFetch);   // 1.0.24 (LY4)
     }
 
     /** beta.4 (L1): the same row under untimed text from a file beside the song: a short note and the LRCLIB pill. */
@@ -3714,7 +3758,7 @@ public final class ScreenView extends View {
         roundRect(c, px, y, pw, 36, 18, tappable ? 0x33FFFFFF : 0x14FFFFFF);
         strokeRect(c, px, y, pw, 36, 18, tappable ? 0x80FFFFFF : 0x33FFFFFF, 1);
         drawCentered(c, label, px, y, pw, 36, 15, hanken600, tappable ? LIGHT : 0x99FFFFFF);
-        if (tappable) hit(px, y, pw, 36, actions::fetchLyrics);
+        if (tappable) hit(px, y - 4, pw, 44, actions::fetchLyrics);   // 1.0.24 (LY4): taller tap area than the pill
         return px + pw;
     }
 
@@ -4387,7 +4431,7 @@ public final class ScreenView extends View {
 
     // ---- 1.0.21-beta.4 (HP1, Michael 12/13): Help. The player has no browser, so a QR code opens the help page on a phone.
     private boolean helpOpen;
-    static final String HELP_URL = "https://malbers.github.io/eversignal/help/";
+    static final String HELP_URL = "https://malbers.github.io/eversignal/help/?src=app";   // 1.0.24 (HQ1): GoatCounter reads src as the source, so in-app Help taps split from web visits
     static final String HELP_TEXT = "Scan with your phone for the EverSignal help page: what every screen shows, what you "
         + "can tap, and answers to the questions owners ask most. Made to read on your phone while you look at the Eversolo.";
 
