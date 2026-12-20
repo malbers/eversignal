@@ -477,6 +477,49 @@ public final class ScreenView extends View {
     /** 1.0.21 (R1, Rich P.): the Level page's left panel shows NUMBERS instead of the spectrum. BARS by default. */
     private boolean levelNumbers;
     public void setLevelNumbers(boolean on) { levelNumbers = on; invalidate(); }
+
+    // 1.0.24 (RZ1, Michael 12/20 "meter trim"): swipe right to left on the L/R level bars to draw them lower, DISPLAY ONLY.
+    // PEAK, HOT, the numbers and the audio never change. A notch marks the new top, a TRIM badge shows the value while it
+    // is active, a tap on the bars or the badge puts it back to 0 (like tapping PEAK).
+    static final int METER_TRIM_MAX = 12;
+    private int meterTrim;
+    private java.util.function.IntConsumer trimSaver;
+    private RectF trimRegion;                    // this frame's L/R bar area (set while drawing, cleared with the hits)
+    private boolean trimDown, trimDrag;
+    private int trimStart;
+    private long trimResetAt;
+    // Michael 12/20: the notch is crisp white while you drag and for 5 s after, then a light gray (still there, quieter)
+    static final long TRIM_BRIGHT_MS = 5000;
+    private long trimTouchAt;
+    static boolean trimNotchBright(long now, long touchAt) { return now - touchAt < TRIM_BRIGHT_MS; }
+    public void setMeterTrim(int db, java.util.function.IntConsumer saver) { meterTrim = clampTrim(db); trimSaver = saver; invalidate(); }
+    static int clampTrim(int v) { return Math.max(0, Math.min(METER_TRIM_MAX, v)); }
+    /** How many LED segments a trim of trimDb lowers a bar by, on an n-segment bar spanning the -20..-1 dB window. */
+    static int trimSegments(int trimDb, int n) { return (int) Math.round(trimDb * (n - 1) / (MeterScale.TOP_DB - MeterScale.MIN_DB)); }
+    static int trimmedLit(int lit, int shift) { return Math.max(0, lit - shift); }
+    static int trimmedHold(int hold, int shift) { return hold < 0 ? -1 : Math.max(0, hold - shift); }
+    private void resetTrim() {
+        meterTrim = 0; trimResetAt = System.currentTimeMillis();
+        if (trimSaver != null) trimSaver.accept(0);
+        invalidate(); postInvalidateDelayed(1100);
+    }
+    /** The TRIM badge, right-aligned at xr: "TRIM -6 dB" while active, "TRIM 0" for a second after a reset. */
+    private void drawTrimBadge(Canvas c, float xr, float y) {
+        String t = meterTrim > 0 ? "TRIM \u2212" + meterTrim + " dB"
+                : System.currentTimeMillis() - trimResetAt < 1000 ? "TRIM 0" : null;
+        if (t == null) return;
+        float w = measure(t, 12, hanken600) + 20, x = xr - w;
+        roundRect(c, x, y, w, 22, 11, 0x33FFFFFF);
+        strokeRect(c, x, y, w, 22, 11, 0x80FFFFFF, 1);
+        drawCentered(c, t, x, y, w, 22, 12, hanken600, LIGHT);
+        if (meterTrim > 0) hit(x - 6, y - 6, w + 12, 34, this::resetTrim);
+    }
+    /** The notch: a thin vertical mark where the trimmed bars now top out, across both bars. */
+    private void drawTrimNotch(Canvas c, float bx, float bw, float top, float h, int n, float gap, int shift) {
+        if (shift <= 0) return;
+        float sw = (bw - gap * (n - 1)) / n, x = bx + (n - shift) * (sw + gap) - gap / 2;
+        roundRect(c, x - 1.5f, top - 3, 3, h + 6, 1, trimNotchBright(System.currentTimeMillis(), trimTouchAt) ? LIGHT : 0x99F4F1EC);
+    }
     /** Whether the meter would be on screen now, so MeterPoller asks the player only then. */
     public boolean meterVisible(boolean foreground) {
         return meterVisible(meterSupported, detail, page, viewerOpen(), onSettings(), foreground);
@@ -608,7 +651,7 @@ public final class ScreenView extends View {
         vw = Math.max(900f, w / s);
         ox = (w - vw * s) / 2f;
         oy = (h - 480 * s) / 2f;
-        hits.clear();
+        hits.clear(); trimRegion = null;
         c.drawColor(BG);
         Poller.Snapshot sn = snap;
         int tint = sn == null || sn.cover == null ? 0xFF262220 : sn.tint;
@@ -963,14 +1006,19 @@ public final class ScreenView extends View {
         text(c, "L", RX, 344 + MY, 13, mono500, 0x99F4F1EC, 16);
         text(c, "R", RX, 360 + MY, 13, mono500, 0x99F4F1EC, 16);
         if (m.frame(System.currentTimeMillis())) meterFrame();   // 1.0.19-beta.2 (S1): smooth fall; beta.10: at most 30 a second
-        drawLed(c, RX + 18, 334 + MY, RW - 18, 12, n, 2, m.scale().barLit(m.shownBarL(), n), holdSeg(m.scale(), m.holdL(), m.shownBarL(), n));
-        drawLed(c, RX + 18, 350 + MY, RW - 18, 12, n, 2, m.scale().barLit(m.shownBarR(), n), holdSeg(m.scale(), m.holdR(), m.shownBarR(), n));
+        final int tsh = trimSegments(meterTrim, n);   // 1.0.24 (RZ1): meter trim lowers the drawn bars only
+        drawLed(c, RX + 18, 334 + MY, RW - 18, 12, n, 2, trimmedLit(m.scale().barLit(m.shownBarL(), n), tsh), trimmedHold(holdSeg(m.scale(), m.holdL(), m.shownBarL(), n), tsh));
+        drawLed(c, RX + 18, 350 + MY, RW - 18, 12, n, 2, trimmedLit(m.scale().barLit(m.shownBarR(), n), tsh), trimmedHold(holdSeg(m.scale(), m.holdR(), m.shownBarR(), n), tsh));
+        drawTrimNotch(c, RX + 18, RW - 18, 334 + MY, 28, n, 2, tsh);
+        trimRegion = new RectF(X(RX + 18), Y(330 + MY), X(RX + RW), Y(366 + MY));
         labelV4(c, "PEAK", RX, 382 + MY, 0.1f);
         float lw = measure("PEAK", 13, hanken600) + 14;
         text(c, m.peak() == 0 ? "—" : m.scale().peakText(m.peak()), RX + lw, 382 + MY, 15, mono500, LIGHT, RW - lw - 52);
         boolean hasHot = m.scale().hasHot();   // 1.0.22-beta.1: no HOT on the A10 (it tops out at about -8 dBFS)
         if (hasHot) drawHotLamp(c, RX + RW - 44, 368 + MY, 44, 18, 13, m.hot());
-        hit(RX, 330 + MY, RW, 58, actions::openLevel);
+        Runnable barTap = meterTrim > 0 ? this::resetTrim : actions::openLevel;   // 1.0.24 (RZ1): a tap on a trimmed meter resets it
+        hit(RX, 330 + MY, RW, 58, barTap);
+        drawTrimBadge(c, hasHot ? RX + RW - 44 - 10 : RX + RW, 380 + MY);
         // 1.0.19-beta.2 (Michael): tapping the HOT pill clears PEAK + HOT COUNT; the rest of the meter still opens Level
         if (hasHot) hit(RX + RW - 44, 368 + MY, 44, 18, () -> { m.clearPeak(); invalidate(); });
     }
@@ -1000,8 +1048,12 @@ public final class ScreenView extends View {
         text(c, "L", 16, 112, 18, mono500, 0xBFF4F1EC, 24);
         text(c, "R", 16, 148, 18, mono500, 0xBFF4F1EC, 24);
         if (m.frame(System.currentTimeMillis())) meterFrame();   // 1.0.19-beta.2 (S1): smooth fall; beta.10: at most 30 a second
-        drawLed(c, 48, 92, bw, 28, n, 3, m.scale().barLit(m.shownBarL(), n), holdSeg(m.scale(), m.holdL(), m.shownBarL(), n));
-        drawLed(c, 48, 128, bw, 28, n, 3, m.scale().barLit(m.shownBarR(), n), holdSeg(m.scale(), m.holdR(), m.shownBarR(), n));
+        final int tsh = trimSegments(meterTrim, n);   // 1.0.24 (RZ1): meter trim lowers the drawn bars only
+        drawLed(c, 48, 92, bw, 28, n, 3, trimmedLit(m.scale().barLit(m.shownBarL(), n), tsh), trimmedHold(holdSeg(m.scale(), m.holdL(), m.shownBarL(), n), tsh));
+        drawLed(c, 48, 128, bw, 28, n, 3, trimmedLit(m.scale().barLit(m.shownBarR(), n), tsh), trimmedHold(holdSeg(m.scale(), m.holdR(), m.shownBarR(), n), tsh));
+        drawTrimNotch(c, 48, bw, 92, 64, n, 3, tsh);
+        trimRegion = new RectF(X(48), Y(88), X(48 + bw), Y(160));
+        if (meterTrim > 0) hit(48, 88, bw, 72, this::resetTrim);
         boolean hasHot = m.scale().hasHot();   // 1.0.22-beta.1: no HOT on the A10 (it tops out at about -8 dBFS)
         if (hasHot) {
             drawHotLamp(c, vw - 16 - 64, 92, 64, 28, 14, m.hotL());
@@ -1009,6 +1061,7 @@ public final class ScreenView extends View {
             // 1.0.19-beta.2 (Michael): either HOT pill clears PEAK + HOT COUNT, like tapping PEAK
             hit(vw - 16 - 64, 92, 64, 64, () -> { m.clearPeak(); invalidate(); });
         }
+        drawTrimBadge(c, vw - 16, 160);
         float scaleW = bw * (n - 1) / n;   // the HOT segment sits past the last mark
         for (int i = 0; i < SCALE_MARKS.length; i++) {
             float x = 48 + (float) ((SCALE_MARKS[i] - MeterScale.MIN_DB) / (MeterScale.TOP_DB - MeterScale.MIN_DB)) * scaleW;
@@ -5074,6 +5127,9 @@ public final class ScreenView extends View {
                 gate.down();
                 if (detail) { dotsAt = System.currentTimeMillis(); invalidate(); }   // PD1: a touch brings the dots back
                 downInfoScroll = infoScroll; infoDragged = false;
+                trimDown = viewer == null && info == null && notes == null && queueRows == null && trimRegion != null
+                        && trimRegion.contains(e.getX(), e.getY());   // 1.0.24 (RZ1): a drag that starts on the L/R bars is the trim, not a page swipe
+                trimDrag = false; trimStart = meterTrim;
                 downX = e.getX(); downY = e.getY(); downScroll = notes != null || queueRows != null ? notesScroll : scroll[page]; dragging = false;
                 lyrDownMid = lyrBrowsing ? lyrViewY : lyrViewMid; lyrDragging = false;
                 zGesture = false; zPanning = false; zLastX = e.getX(); zLastY = e.getY();
@@ -5081,6 +5137,13 @@ public final class ScreenView extends View {
             case MotionEvent.ACTION_MOVE: {
                 if (!gate.moving()) return true;   // B4: no touch-down seen, so downX/downY belong to an older touch
                 float dx = e.getX() - downX, dy = e.getY() - downY;
+                if (trimDown && (trimDrag || (Math.abs(dx) > 10 * s && Math.abs(dx) > Math.abs(dy) * 1.5f))) {
+                    trimDrag = true;   // right to left = lower, left to right = back up
+                    int v = clampTrim(trimStart + Math.round(-dx / (14 * s)));
+                    if (v != meterTrim) { meterTrim = v; invalidate(); }
+                    trimTouchAt = System.currentTimeMillis();
+                    return true;
+                }
                 if (info != null) {   // B3: a drag scrolls a tall badge panel; nothing behind it moves
                     if (infoMax > 0 && (infoDragged || Math.abs(dy) > 8 * s)) {
                         infoDragged = true;
@@ -5124,6 +5187,14 @@ public final class ScreenView extends View {
             }
             case MotionEvent.ACTION_UP: {
                 if (!gate.up()) return true;   // B4: a lift without its touch-down: never a swipe or a tap
+                if (trimDrag) {   // 1.0.24 (RZ1): the end of a trim drag; keep the value
+                    trimDrag = false; trimDown = false;
+                    if (trimSaver != null) trimSaver.accept(meterTrim);
+                    trimTouchAt = System.currentTimeMillis();
+                    invalidate(); postInvalidateDelayed(TRIM_BRIGHT_MS + 100);   // redraw once it has gone gray
+                    return true;
+                }
+                trimDown = false;
                 if (info != null && infoDragged) { infoDragged = false; return true; }   // B3: a scroll, not a close
                 float dx = e.getX() - downX, dy = e.getY() - downY;
                 tapX = e.getX();
@@ -5195,6 +5266,7 @@ public final class ScreenView extends View {
             case MotionEvent.ACTION_CANCEL:   // B4: Android took the touch away; nothing about it counts
                 gate.cancel();
                 dragging = false; lyrDragging = false; zGesture = false; zPanning = false; infoDragged = false;
+                trimDown = false; trimDrag = false;
                 return true;
             default: return true;
         }

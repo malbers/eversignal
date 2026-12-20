@@ -20,6 +20,7 @@ public final class ReleaseNotes {
     static final String[][] NOTES = {
         // 1.0.24 (in progress, beta): BG1 / LC1 / LY4. Short, exciting first (RN1).
         {"1.0.24", "2026-12-20",
+            "Meter trim! Bars stuck in the red? Swipe right to left on the L/R bars to lower them. A TRIM badge shows it is on, tap it to switch it off. Display only: audio and PEAK never change.",
             "A prettier art page! The cover now sits on a soft, blurred glow of its own colours, the same look as the lyrics page. Thanks to Pierre C.",
             "Tidier when there are no lyrics! The big cover is gone and the message and buttons sit in the middle, well clear of the seek bar, so no more skipping ahead by accident.",
             "The album's measuring time stays! The \"took 10:13\" on the Level page is now kept with the album and shows every time you come back, and it is in Save to Download too. Thanks to Pierre C."},
