@@ -36,6 +36,8 @@ public final class Track {
     // playback
     public int state;          // 3 playing, 4 paused, 0 stopped
     public long positionMs, durationMs;
+    /** How far the player has loaded ahead (ms) on a stream; 0 on local files, where it is never filled. 1.0.24-beta.3. */
+    public long bufferMs;
     // source
     public boolean ownPlayer;
     /**
@@ -132,6 +134,9 @@ public final class Track {
         if (dur == null || dur <= 0) dur = Flat.num(Flat.str(s, info + "duration"));
         t.positionMs = pos == null ? 0 : pos.longValue();
         t.durationMs = dur == null ? 0 : dur.longValue();
+        Double buf = Flat.num(Flat.str(s, "bufferPosition"));
+        if (buf == null) buf = Flat.num(Flat.str(s, info + "bufferPosition"));
+        t.bufferMs = buf == null || buf < 0 ? 0 : buf.longValue();
 
         String label = Flat.str(s, info + "playTypeSubtitle");
         t.input = !t.ownPlayer && !t.externalApp && isInput(pt == null ? -1 : pt.intValue(), label);

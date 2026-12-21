@@ -20,10 +20,12 @@ public final class ReleaseNotes {
     static final String[][] NOTES = {
         // 1.0.24 (in progress, beta): BG1 / LC1 / LY4. Short, exciting first (RN1).
         {"1.0.24", "2026-12-20",
-            "Meter trim! Bars stuck in the red? Swipe right to left on the L/R bars to lower them. A TRIM badge shows it is on, tap it to switch it off. Display only: audio and PEAK never change.",
+            "Streaming buffer! A blue-gray band on the seek bar shows how much of a Tidal or Qobuz track is loaded ahead. It follows Eversolo's caching for online music. Thanks to Dave M. for the idea!",
+            "Meter trim! Bars stuck in the red? On the Level page, swipe right to left on the bars to lower them. Tap the TRIM badge to switch it off. Display only: audio and PEAK never change.",
             "A prettier art page! The cover now sits on a soft, blurred glow of its own colours, the same look as the lyrics page. Thanks to Pierre C.",
             "Tidier when there are no lyrics! The big cover is gone and the message and buttons sit in the middle, well clear of the seek bar, so no more skipping ahead by accident.",
-            "The album's measuring time stays! The \"took 10:13\" on the Level page is now kept with the album and shows every time you come back, and it is in Save to Download too. Thanks to Pierre C."},
+            "The album's measuring time stays! The \"took 10:13\" on the Level page is now kept with the album and shows every time you come back, and it is in Save to Download too. Thanks to Pierre C.",
+            "A glow on the bar! The Simple screen's seek bar now has a soft glow at the playhead while a track plays."},
         // RN1 (Michael 12/15): from 1.0.23 the app shows SHORT bullets, headline + 2.5 sentences max ("a lot to parse
         // on a small screen"); the fuller text for the release page lives in LONG below.
         // 1.0.22 shipped only as betas and is folded into 1.0.23 (Michael 12/16: "let's combine them both").

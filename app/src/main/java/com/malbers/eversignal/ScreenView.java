@@ -1006,19 +1006,16 @@ public final class ScreenView extends View {
         text(c, "L", RX, 344 + MY, 13, mono500, 0x99F4F1EC, 16);
         text(c, "R", RX, 360 + MY, 13, mono500, 0x99F4F1EC, 16);
         if (m.frame(System.currentTimeMillis())) meterFrame();   // 1.0.19-beta.2 (S1): smooth fall; beta.10: at most 30 a second
-        final int tsh = trimSegments(meterTrim, n);   // 1.0.24 (RZ1): meter trim lowers the drawn bars only
-        drawLed(c, RX + 18, 334 + MY, RW - 18, 12, n, 2, trimmedLit(m.scale().barLit(m.shownBarL(), n), tsh), trimmedHold(holdSeg(m.scale(), m.holdL(), m.shownBarL(), n), tsh));
-        drawLed(c, RX + 18, 350 + MY, RW - 18, 12, n, 2, trimmedLit(m.scale().barLit(m.shownBarR(), n), tsh), trimmedHold(holdSeg(m.scale(), m.holdR(), m.shownBarR(), n), tsh));
-        drawTrimNotch(c, RX + 18, RW - 18, 334 + MY, 28, n, 2, tsh);
-        trimRegion = new RectF(X(RX + 18), Y(330 + MY), X(RX + RW), Y(366 + MY));
+        // 1.0.24-beta.3 (Michael): Meter trim lives on the Level page only. Simple draws the real bars, with no notch,
+        // no badge and no swipe, and a tap on them always opens Level, as before.
+        drawLed(c, RX + 18, 334 + MY, RW - 18, 12, n, 2, m.scale().barLit(m.shownBarL(), n), holdSeg(m.scale(), m.holdL(), m.shownBarL(), n));
+        drawLed(c, RX + 18, 350 + MY, RW - 18, 12, n, 2, m.scale().barLit(m.shownBarR(), n), holdSeg(m.scale(), m.holdR(), m.shownBarR(), n));
         labelV4(c, "PEAK", RX, 382 + MY, 0.1f);
         float lw = measure("PEAK", 13, hanken600) + 14;
         text(c, m.peak() == 0 ? "—" : m.scale().peakText(m.peak()), RX + lw, 382 + MY, 15, mono500, LIGHT, RW - lw - 52);
         boolean hasHot = m.scale().hasHot();   // 1.0.22-beta.1: no HOT on the A10 (it tops out at about -8 dBFS)
         if (hasHot) drawHotLamp(c, RX + RW - 44, 368 + MY, 44, 18, 13, m.hot());
-        Runnable barTap = meterTrim > 0 ? this::resetTrim : actions::openLevel;   // 1.0.24 (RZ1): a tap on a trimmed meter resets it
-        hit(RX, 330 + MY, RW, 58, barTap);
-        drawTrimBadge(c, hasHot ? RX + RW - 44 - 10 : RX + RW, 380 + MY);
+        hit(RX, 330 + MY, RW, 58, actions::openLevel);
         // 1.0.19-beta.2 (Michael): tapping the HOT pill clears PEAK + HOT COUNT; the rest of the meter still opens Level
         if (hasHot) hit(RX + RW - 44, 368 + MY, 44, 18, () -> { m.clearPeak(); invalidate(); });
     }
@@ -1473,11 +1470,23 @@ public final class ScreenView extends View {
         Track t = sn.track;
         float frac = t.durationMs > 0 ? Math.min(1f, position(sn) / (float) t.durationMs) : 0;
         roundRect(c, x, y, w, 4, 2, 0x24F4F1EC);
+        float bf = bufferFrac(t.bufferMs, position(sn), t.durationMs);
+        if (bf > 0) roundRect(c, x, y, w * bf, 4, 2, BUFFER_COLOUR);
         if (frac > 0) {
             if (holNow && !paused) { holBegin(c); holArt.candyFill(c, x, y, w * frac, 4); c.restore(); }   // 1.0.23 holiday: candy cane
             else roundRect(c, x, y, w * frac, 4, 2, paused ? 0x73F4F1EC : LIGHT);
+            if (!paused && !holNow) drawPlayheadGlow(c, x + w * frac, y + 2);   // 1.0.24-beta.3-4 (Michael: "let's see it"): a trial
         }
         seekHit(sn, x, y, w);
+    }
+
+    /** A soft halo at the tip of the played bar, lit only while playing. Static for now; a slow pulse would be a second step. */
+    private void drawPlayheadGlow(Canvas c, float gx, float gy) {
+        final float r = 13;
+        p.reset(); p.setAntiAlias(true);
+        p.setShader(new RadialGradient(X(gx), Y(gy), r * s, 0x66F4F1EC, 0x00F4F1EC, Shader.TileMode.CLAMP));
+        c.drawCircle(X(gx), Y(gy), r * s, p);
+        p.setShader(null);
     }
 
     /** "1/7" chip, bottom-right of the cover: stacked-pictures icon + count. (rx, by) = the chip's right and bottom. */
@@ -2009,6 +2018,8 @@ public final class ScreenView extends View {
         long pos = position(sn);
         float frac = t.durationMs > 0 ? Math.min(1f, pos / (float) t.durationMs) : 0;
         roundRect(c, x, y, w, 4, 2, 0x24FFFFFF);
+        float bf = bufferFrac(t.bufferMs, pos, t.durationMs);
+        if (bf > 0) roundRect(c, x, y, w * bf, 4, 2, BUFFER_COLOUR);
         if (frac > 0) roundRect(c, x, y, w * frac, 4, 2, LIGHT);
         seekHit(sn, x, y, w);
         text(c, mss(pos), x, y + 4 + 6 + size, size, mono400, 0x9EFFFFFF, 90);
@@ -2098,6 +2109,8 @@ public final class ScreenView extends View {
         float barW = Math.min(200, room - timeW - 18);
         if (barW >= 30 && !t.input) {
             roundRect(c, bx, by + 9, barW, 3, 1.5f, 0x24FFFFFF);
+            float bf = bufferFrac(t.bufferMs, pos, t.durationMs);
+            if (bf > 0) roundRect(c, bx, by + 9, barW * bf, 3, 1.5f, BUFFER_COLOUR);
             if (frac > 0) roundRect(c, bx, by + 9, barW * frac, 3, 1.5f, LIGHT);
             bx += barW + 10;
         }
@@ -3584,6 +3597,16 @@ public final class ScreenView extends View {
     // beta.4-3 (Michael 12/11, on the A6 itself: "I can almost not see them on the screen, read fine on my PC"): back
     // to 50% (the beta.2-4 "quieter" 30% read fine on a PC monitor but washes out on the player's screen)
     static final int TICK_COLOUR = 0x80FFFFFF;
+    /** 1.0.24-beta.3 (Michael): a light grayish blue, so the bar reads white (played), grayish blue (loaded), dark gray (not yet). */
+    static final int BUFFER_COLOUR = 0xB3667D98;
+    /**
+     * How much of the bar is loaded: bufferMs over duration, 0..1. Zero (nothing drawn) when the player reports
+     * no buffer (local files read 0), no length, or a buffer that is not ahead of the position.
+     */
+    static float bufferFrac(long bufferMs, long positionMs, long durationMs) {
+        if (bufferMs <= 0 || durationMs <= 0 || bufferMs <= positionMs) return 0f;
+        return Math.min(1f, bufferMs / (float) durationMs);
+    }
     /** beta.4-4 (Michael 12/11, on the A6: "a tad wider maybe 2x width from now, then we are good"): 3 wide (was 1.5). */
     static final float TICK_W = 3f;
     /** beta.4 (L2): a tick on the played (near-white) part of the bar, dark so it stays visible. */
@@ -3710,6 +3733,8 @@ public final class ScreenView extends View {
         float x = 20, w = vw - 40, y = 398, bh = 10;
         float frac = Math.min(1f, position(sn) / (float) t.durationMs);
         roundRect(c, x, y, w, bh, bh / 2, 0x33FFFFFF);
+        float bf = bufferFrac(t.bufferMs, position(sn), t.durationMs);
+        if (bf > 0) roundRect(c, x, y, w * bf, bh, bh / 2, BUFFER_COLOUR);
         if (frac > 0) roundRect(c, x, y, w * frac, bh, bh / 2, 0xE6FFFFFF);
         drawMinuteTicks(c, t.durationMs, x, w, y + bh / 2, bh + 4, TICK_COLOUR, frac, TICK_PLAYED);   // beta.2-4: quieter (Michael)
         if (!live) return;
@@ -4100,6 +4125,8 @@ public final class ScreenView extends View {
         long posMs = position(sn);
         float frac = Math.min(1f, posMs / (float) t.durationMs);
         roundRect(c, x, by, w, bh, bh / 2, alpha(0x33FFFFFF, a));
+        float bf = bufferFrac(t.bufferMs, posMs, t.durationMs);
+        if (bf > 0) roundRect(c, x, by, w * bf, bh, bh / 2, alpha(BUFFER_COLOUR, a));
         if (frac > 0) roundRect(c, x, by, w * frac, bh, bh / 2, alpha(0xE6FFFFFF, a));
         // 1.0.20-beta.2 (Pierre C. 12/08: "a tick every minute"; design 2c): minute ticks, and the times at both ends
         drawMinuteTicks(c, t.durationMs, x, w, by + bh / 2, bh + 4, alpha(TICK_COLOUR, a), frac, alpha(TICK_PLAYED, a));   // beta.2-4: quieter (Michael)
@@ -4437,6 +4464,8 @@ public final class ScreenView extends View {
         if (!t.input && pbx - 10 - lx >= 64 + 8 + timeW) {          // the mini bar gives way first
             float frac = t.durationMs > 0 ? Math.min(1f, pos / (float) t.durationMs) : 0;
             roundRect(c, lx, ly + 8.5f, 64, 3, 1.5f, 0x24F4F1EC);
+            float bf = bufferFrac(t.bufferMs, pos, t.durationMs);
+            if (bf > 0) roundRect(c, lx, ly + 8.5f, 64 * bf, 3, 1.5f, BUFFER_COLOUR);
             if (frac > 0) roundRect(c, lx, ly + 8.5f, 64 * frac, 3, 1.5f, LIGHT);
             lx += 64 + 8;
         }
