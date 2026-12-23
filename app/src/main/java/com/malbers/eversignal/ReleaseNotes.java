@@ -19,7 +19,12 @@ public final class ReleaseNotes {
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
         // 1.0.24 (in progress, beta): BG1 / LC1 / LY4. Short, exciting first (RN1).
-        {"1.0.24", "2026-12-20",
+        {"1.0.24", "2026-12-23",
+            "EQ with Roon, read right! With Roon Ready playing and your Eversolo's EQ on, EverSignal now says \"EQ active\", not \"EQ skipped\". Thanks to Dave M.!",
+            "DSD over DoP, read right! A USB DAC that takes DSD as DoP now shows \"DSD via DoP\", in green, instead of \"DSD → PCM\".",
+            "Pick up where you left off! Turn on \"Reopen on last screen\" in Settings › Playback & app to open on the screen you last used, art and lyrics too. Thanks to Luigi L.!",
+            "The queue button stays put! On the last song it now says \"QUEUE · Last song\", so you can still open the list and jump back.",
+            "Lyrics for more songs! Files with no tags, named like \"V23_14 - Artist - Title\", can now find their lyrics.",
             "Streaming buffer! A blue-gray band on the seek bar shows how much of a Tidal or Qobuz track is loaded ahead. It follows Eversolo's caching for online music. Thanks to Dave M. for the idea!",
             "Meter trim! Bars stuck in the red? On the Level page, swipe right to left on the bars to lower them. Tap the TRIM badge to switch it off. Display only: audio and PEAK never change.",
             "A prettier art page! The cover now sits on a soft, blurred glow of its own colours, the same look as the lyrics page. Thanks to Pierre C.",

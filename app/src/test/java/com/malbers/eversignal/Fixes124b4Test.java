@@ -93,6 +93,36 @@ public class Fixes124b4Test {
         assertEquals(4, StartScreen.remember(true, ScreenView.FEEDBACK_PAGE, 4));
     }
 
+    // ---- F1 (Michael 12/23): Album art and Lyrics reopen too
+    @Test public void artAndLyricsAreRemembered() {
+        for (int under : new int[]{-1, 0, 6}) for (int v : new int[]{StartScreen.ART, StartScreen.LYRICS}) {
+            int saved = StartScreen.remember(under >= 0, Math.max(under, 0), v, -1);
+            assertEquals(v, StartScreen.viewerFor(true, saved));
+            assertEquals(under, StartScreen.pageFor(true, saved));
+            assertEquals(StartScreen.NO_VIEWER, StartScreen.viewerFor(false, saved));   // switch off = Simple
+            assertEquals(-1, StartScreen.pageFor(false, saved));
+            // the view closed again: only the screen underneath is left
+            assertEquals(under, StartScreen.remember(under >= 0, Math.max(under, 0), StartScreen.NO_VIEWER, saved));
+            // Settings after it: back to the screen underneath, never Settings
+            assertEquals(under, StartScreen.remember(true, ScreenView.FEEDBACK_PAGE, StartScreen.NO_VIEWER, saved));
+        }
+    }
+    @Test public void olderSavedScreensOpenNoViewer() {
+        for (int saved : new int[]{-1, 0, 6, 7, 99, 300}) assertEquals(StartScreen.NO_VIEWER, StartScreen.viewerFor(true, saved));
+    }
+    @Test public void viewerOpensOnlyWithSomethingToShow() {
+        assertTrue(StartScreen.ready(StartScreen.ART, true, false, true, false));
+        assertFalse(StartScreen.ready(StartScreen.ART, true, false, false, true));      // no cover
+        assertTrue(StartScreen.ready(StartScreen.LYRICS, true, false, false, true));
+        assertFalse(StartScreen.ready(StartScreen.LYRICS, true, false, true, false));   // no lyrics
+        assertFalse(StartScreen.ready(StartScreen.ART, false, false, true, true));      // nothing playing
+        assertFalse(StartScreen.ready(StartScreen.LYRICS, true, true, true, true));     // a dialog is up
+        assertFalse(StartScreen.ready(StartScreen.NO_VIEWER, true, false, true, true));
+        assertFalse(StartScreen.gaveUp(0));
+        assertFalse(StartScreen.gaveUp(StartScreen.RESTORE_MS));
+        assertTrue(StartScreen.gaveUp(StartScreen.RESTORE_MS + 1));
+    }
+
     // ---- EQ2: as the Gen 1 reports it (2026-12-23)
     private static Track cast(String label, int in, int out, boolean eq) {
         Map<String, String> s = new HashMap<>();

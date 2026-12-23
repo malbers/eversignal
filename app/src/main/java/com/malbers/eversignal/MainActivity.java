@@ -59,6 +59,9 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         view.setDetail(prefs().getBoolean("detail", false));
         if (b == null && startPage != StartScreen.SIMPLE) view.showPage(startPage);
         view.setReopen(reopenOn());
+        if (b == null) restoreView = StartScreen.viewerFor(reopenOn(), prefs().getInt("last_screen", StartScreen.SIMPLE));
+        restoreFrom = android.os.SystemClock.elapsedRealtime();
+        view.setRestoring(restoreView != StartScreen.NO_VIEWER);
         view.setScreenSaver(prefs().getInt("last_screen", StartScreen.SIMPLE), v -> prefs().edit().putInt("last_screen", v).apply());
         view.setStayOn(stayOn());
         view.setFrame(prefs().getBoolean("frame", true));
@@ -1131,10 +1134,32 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         });
     }
 
+    // ---- 1.0.24-beta.4 (F1, Michael 12/23): "Reopen on last screen" also comes back to Album art and Lyrics
+    private int restoreView = StartScreen.NO_VIEWER;
+    private long restoreFrom;
+
+    private void stopRestore() {
+        if (restoreView == StartScreen.NO_VIEWER) return;
+        restoreView = StartScreen.NO_VIEWER;
+        view.setRestoring(false);
+    }
+
+    /** On each poll after a fresh start, until the cover or lyrics are there, a touch, or RESTORE_MS. */
+    private void restoreViewer() {
+        if (view.viewerOpen() || StartScreen.gaveUp(android.os.SystemClock.elapsedRealtime() - restoreFrom)) { stopRestore(); return; }
+        if (last == null || last.track == null) return;
+        if (restoreView == StartScreen.LYRICS) loadLyrics(last.playingFrom);   // looked up once per track; opens nothing itself
+        if (!StartScreen.ready(restoreView, true, view.dialogOpen(), last.cover != null, view.hasLyrics())) return;
+        view.setLyricsOn(restoreView == StartScreen.LYRICS);
+        stopRestore();
+        loadViewer(last, false);
+    }
+
     /** The viewer follows the music: a track from another album folder reloads its pictures; every track its lyrics. */
     private void followAlbum() {
         followDr();
         countArt();
+        if (restoreView != StartScreen.NO_VIEWER) { restoreViewer(); if (restoreView != StartScreen.NO_VIEWER) return; }   // F1
         if (!view.viewerOpen() || last == null) { lyricsFor = null; return; }
         String f = folderOf(last.playingFrom);
         String shown = view.viewerFolder();
@@ -1715,6 +1740,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
      * first, so a malformed event is dropped instead of taking the app down. Only that one exception type is caught.
      */
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        stopRestore();   // F1: they are using the screen, don't open anything over it
         try {
             return super.dispatchTouchEvent(ev);
         } catch (IllegalArgumentException e) {

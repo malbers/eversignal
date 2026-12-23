@@ -561,8 +561,15 @@ public final class ScreenView extends View {
     private java.util.function.IntConsumer screenSaver;
     public void setReopen(boolean on) { reopen = on; invalidate(); }
     public void setScreenSaver(int saved, java.util.function.IntConsumer saver) { screenSaved = saved; screenSaver = saver; }
+    /** F1 (Michael 12/23): Album art or Lyrics is about to reopen, so don't store the screen underneath meanwhile. */
+    private boolean restoring;
+    public void setRestoring(boolean on) { restoring = on; invalidate(); }
+    public boolean hasLyrics() { return lyrics != null; }
+    public void setLyricsOn(boolean on) { lyricsOn = on; invalidate(); }
     private void rememberScreen() {
-        int now = StartScreen.remember(detail, page, screenSaved);
+        if (restoring) return;   // F1: the saved full-screen view is still to come
+        int now = StartScreen.remember(detail, page,
+            viewer == null ? StartScreen.NO_VIEWER : lyricsOn ? StartScreen.LYRICS : StartScreen.ART, screenSaved);
         if (now == screenSaved || screenSaver == null) return;
         screenSaved = now;
         screenSaver.accept(now);
@@ -680,6 +687,7 @@ public final class ScreenView extends View {
         p.setShader(null);
 
         if (viewer != null) {
+            rememberScreen();   // F1: Album art and Lyrics are screens to come back to
             drawViewer(c, sn);
             long now = System.currentTimeMillis();
             // 1.0.18-beta.3 (B1): the Save lyrics dialog (any message) draws over the viewer; it returned before this
