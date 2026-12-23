@@ -40,6 +40,7 @@ public final class ScreenView extends View {
         void vu();
         void eq();
         void toggleStay();
+        void toggleReopen();   // 1.0.24-beta.4 (LS1)
         void openChannel();
         void update();
         /** 1.0.10: the gear button, Settings & about (Detail's last page) from either mode. */
@@ -553,6 +554,19 @@ public final class ScreenView extends View {
     /** Back from Settings to the Detail page it was opened from. */
     public void leaveSettings() { dropFeedback(); page = pageBeforeSettings; invalidate(); }
     public void setStayOn(boolean on) { stayOn = on; invalidate(); }
+
+    // 1.0.24-beta.4 (LS1): the screen to reopen on, stored whenever it changes (a power-off gives no warning)
+    private boolean reopen;
+    private int screenSaved = StartScreen.SIMPLE;
+    private java.util.function.IntConsumer screenSaver;
+    public void setReopen(boolean on) { reopen = on; invalidate(); }
+    public void setScreenSaver(int saved, java.util.function.IntConsumer saver) { screenSaved = saved; screenSaver = saver; }
+    private void rememberScreen() {
+        int now = StartScreen.remember(detail, page, screenSaved);
+        if (now == screenSaved || screenSaver == null) return;
+        screenSaved = now;
+        screenSaver.accept(now);
+    }
     /** Opens the release-notes dialog. button/action: an extra button next to Close (the Download offer), or null. */
     public void showNotes(String title, java.util.List<String> lines, String button, Runnable action) {
         showNotes(title, lines, button, action, button != null ? "Not now" : "Close");
@@ -679,6 +693,7 @@ public final class ScreenView extends View {
         holNow = false;   // only drawSimple turns the holiday theme on, and only for its own frame
         c.save();
         c.clipRect(X(0), Y(0), X(vw), Y(480));
+        rememberScreen();
         if (sn == null || sn.track == null) drawWaiting(c, sn);
         else if (detail) drawDetail(c, sn);
         else drawSimple(c, sn);
@@ -767,14 +782,25 @@ public final class ScreenView extends View {
     static final float UP_PILL_Y = 64.5f, UP_PILL_H = 42, UP_COVER_Y = 118, UP_COVER = 210;
 
     /** 1.0.21 (QU1): "UP NEXT  <title>  ☰", one pill the width of the column; tap = the queue list. */
-    private void drawUpNextPill(Canvas c, String next, float x, float y, float w) {
+    /**
+     * 1.0.24-beta.4 (QU3, Michael 12/23): {label, text} of the queue button, null = none. It is the only way into the queue
+     * list, so it stays on the last song too. pos/total: -1 = not known right now.
+     */
+    static String[] queuePill(boolean hasQueue, String next, int pos, int total) {
+        if (!hasQueue) return null;
+        if (next != null) return new String[]{"UP NEXT", next};
+        if (total == 0) return null;
+        return new String[]{"QUEUE", total > 0 && pos >= total ? "Last song" : "Show all songs"};
+    }
+
+    private void drawUpNextPill(Canvas c, String label, String next, float x, float y, float w) {
         roundRect(c, x, y, w, UP_PILL_H, UP_PILL_H / 2, 0x1FF4F1EC);
         strokeRect(c, x + 0.5f, y + 0.5f, w - 1, UP_PILL_H - 1, UP_PILL_H / 2, 0x33F4F1EC, 1);
         float lx = x + 16;
         // Q-A1 (Michael 12/12): pill centred on the big song title; label + title share one baseline
-        labelV4(c, "UP NEXT", lx, y + 27.5f, 0.12f);
+        labelV4(c, label, lx, y + 27.5f, 0.12f);
         // Q-A2: the label is letter-spaced, so measure() undercounts it; a real gap before the title
-        float lw = measure("UP NEXT", 13, hanken600) * 1.12f + 14;
+        float lw = measure(label, 13, hanken600) * 1.12f + 14;
         float iconX = x + w - 34;
         fitText(c, next, lx + lw, y + 27.5f, 18, hanken500, LIGHT, iconX - 8 - (lx + lw));
         // list icon: three short lines = "there's a list behind this"
@@ -887,7 +913,8 @@ public final class ScreenView extends View {
         hit(CX, CY, CS, CS, actions::openViewer);
         boolean meterOn = showMeter();
         if (meterOn) drawMeterSimple(c, RX, RW);
-        if (t.hasQueue && sn.nextTitle != null) drawUpNextPill(c, sn.nextTitle, RX, UP_PILL_Y, RW);
+        String[] pill = queuePill(t.hasQueue, sn.nextTitle, sn.queuePos, sn.queueTotal);
+        if (pill != null) drawUpNextPill(c, pill[0], pill[1], RX, UP_PILL_Y, RW);
         // 1.0.13.1: the update pill gets the whole cover width and the credit steps aside while it shows; with the
         // credit's room reserved the label cut to "Updat..." (Michael 2026-11-22). The credit returns after updating.
         if (update != null) drawUpdateV4(c, RX, 416, RW);
@@ -1312,7 +1339,7 @@ public final class ScreenView extends View {
     /** v4 badge colours: green clean (incl. DSD native), amber changed, violet MQA, blue Checking, neutral Paused. */
     private int badgeColorV4(Track.Badge b) {
         switch (b) {
-            case BIT_PERFECT: case DSD_NATIVE: return GREEN;
+            case BIT_PERFECT: case DSD_NATIVE: case DSD_DOP: return GREEN;
             case EQ_ACTIVE: case RESAMPLED: case DSD_TO_PCM: case VOLUME: return AMBER;
             case MQA: return VIOLET;
             case CHECKING: case HIRES_STREAM: case EXTERNAL_APP: case INPUT: case UNVERIFIED: return BLUE;
@@ -1417,7 +1444,7 @@ public final class ScreenView extends View {
         }
         String out, o1;
         if (t.outCodec == null) { out = "…"; o1 = ""; }
-        else if (Track.isDsdCodec(t.outCodec)) { out = t.outCodec.replace(" ", ""); o1 = Track.rateText(t.outRateHz, true); }
+        else if (Track.carriesDsd(t.outCodec)) { out = Track.dsdOutName(t.outCodec); o1 = Track.rateText(t.outRateHz, true); }
         else { out = t.outCodec; o1 = t.outRateHz == null ? "" : Track.rateText(t.outRateHz, false); }
         return new String[][]{
             {"SOURCE", src, s1, s2},
@@ -1650,7 +1677,7 @@ public final class ScreenView extends View {
         }
         String out, o1;
         if (t.outCodec == null) { out = "…"; o1 = ""; }
-        else if (Track.isDsdCodec(t.outCodec)) { out = t.outCodec.replace(" ", ""); o1 = Track.rateText(t.outRateHz, true); }
+        else if (Track.carriesDsd(t.outCodec)) { out = Track.dsdOutName(t.outCodec); o1 = Track.rateText(t.outRateHz, true); }
         else { out = t.outCodec; o1 = t.outRateHz == null ? "" : Track.rateText(t.outRateHz, false); }
         return new String[][]{
             {"SOURCE", src, s1, s2},
@@ -1694,7 +1721,7 @@ public final class ScreenView extends View {
 
     private int badgeColor(Track.Badge b) {
         switch (b) {
-            case DSD_NATIVE: case DSD_TO_PCM: return AMBER;
+            case DSD_NATIVE: case DSD_DOP: case DSD_TO_PCM: return AMBER;
             case MQA: return VIOLET;
             case BIT_PERFECT: return GREEN;
             case HIRES_STREAM: case EXTERNAL_APP: case INPUT: case UNVERIFIED: return BLUE;
@@ -2262,7 +2289,7 @@ public final class ScreenView extends View {
         // 1.0.16-beta.8: never "No" for an app; the player's MQA flag drops out mid-track there (2026-11-29)
         ry = row1(c, "MQA", t.externalApp ? (t.mqaOut ? "Flagged by the player" : t.outCodec == null ? null : "Not reported")
             : t.mqaOut ? "Yes" : (t.outCodec == null ? null : "No"), ix, ry, iw);
-        ry = row1(c, "DSD", t.dsd ? (t.outCodec == null ? null : Track.isDsdCodec(t.outCodec) ? "Native" : "Converted") : null, ix, ry, iw);
+        ry = row1(c, "DSD", t.dsd ? (t.outCodec == null ? null : Track.isDsdCodec(t.outCodec) ? "Native" : Track.isDopCodec(t.outCodec) ? "Via DoP" : "Converted") : null, ix, ry, iw);
         ry = row1(c, "SACD area", t.sacdArea, ix, ry, iw);
         ry = row1(c, "EOS", !t.externalApp ? "Not in this path" : t.eosOn() ? "On (from the output rate)" : t.eosOffMaybe() ? Track.EOS_192_SHORT : "Can't be read", ix, ry, iw);
         ry = divider(c, ix, ry, iw);
@@ -4671,6 +4698,7 @@ public final class ScreenView extends View {
                 break;
             case 1:   // Playback & app
                 y = switchRow(c, "Stay in front", "Comes back a moment after you start music from the Eversolo phone app or AirPlay.", x, y, w, stayOn, actions::toggleStay, false);
+                y = switchRow(c, "Reopen on last screen", "Opens on the screen you last used, instead of Simple.", x, y, w, reopen, actions::toggleReopen, true);
                 rowDivider(c, x, y, w);
                 if (filesAllowed) {   // 1.0.12-5: a real On/Off switch once Android has granted it
                     String fdesc = filesOn ? "Needed for DR, album art and lyrics files. Never changes your music."

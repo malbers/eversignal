@@ -109,7 +109,7 @@ final class LevelStats {
 
     /** The note under FROM THE FILE, or null. */
     static String fileNote(boolean dsdSource, String outCodec, boolean hasResult) {
-        return dsdSource && hasResult && Track.isDsdCodec(outCodec) ? DSD_FILE_NOTE : null;
+        return dsdSource && hasResult && Track.carriesDsd(outCodec) ? DSD_FILE_NOTE : null;
     }
 
     // ---------------------------------------------------------------- the BARS | NUMBERS switch (remembered)

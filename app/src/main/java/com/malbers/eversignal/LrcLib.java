@@ -75,6 +75,11 @@ final class LrcLib {
     private static final Pattern CHANNELS = Pattern.compile("_(?:5\\.1|7\\.1|4\\.0|2\\.0)$");
     /** "01 ", "01.", "01-", "01 - ", "1-03 ": the Eversolo's CD ripper puts the track number in every file name. */
     private static final Pattern NUMBER = Pattern.compile("^(?:\\d{1,2}[-.](?=\\d{2}\\b))?\\d{1,3}(?:\\s*[.\\-_]\\s*|\\s+)(?=\\S)");
+    /** One first word with a digit in it, then " - ". */
+    private static final Pattern CODE = Pattern.compile("^(?=\\S*\\d)\\S+\\s+-\\s+(?=\\S)");
+    /** "V23_14 - Artist - Title": the code has a letter AND a digit, so "03 - Overture - Part 2" is not read this way. */
+    private static final Pattern CODED_NAME =
+        Pattern.compile("^(?=\\S*\\p{L})(?=\\S*\\d)\\S+\\s+-\\s+(\\S.*?)\\s+-\\s+\\S.*$");
     private static final Pattern LEAD_SEP = Pattern.compile("^\\s*-\\s*(?=\\S)");
     private static final Pattern TRAIL_SEP = Pattern.compile("(?<=\\S)\\s*-\\s*$");
     /** Folder names that are storage or sorting, never an artist. */
@@ -91,6 +96,12 @@ final class LrcLib {
         String raw = title.trim(), a = artist.trim();
         String t = CHANNELS.matcher(raw).replaceFirst("").trim();
         t = NUMBER.matcher(t).replaceFirst("").trim();
+        // 1.0.24-beta.4 (LR1, Pierre C.): "V23_14 - Belouis Some - Imagination": a code, then the artist itself
+        Matcher code = CODE.matcher(t);
+        if (!a.isEmpty() && code.find()) {
+            String rest = t.substring(code.end());
+            if (rest.regionMatches(true, 0, a, 0, a.length()) && LEAD_SEP.matcher(rest.substring(a.length())).find()) t = rest;
+        }
         if (!a.isEmpty() && t.regionMatches(true, 0, a, 0, a.length())) {
             Matcher m = LEAD_SEP.matcher(t.substring(a.length()));
             if (m.find()) t = t.substring(a.length() + m.end());
@@ -107,7 +118,27 @@ final class LrcLib {
 
     /** The player's artist, else (a local file without one) the artist folder: Artist/Album[/Disc 1]/track. Null = unknown. */
     static String artistFor(String artist, String path) {
-        if (!blank(artist) && !artist.trim().toLowerCase(Locale.ROOT).matches("<?unknown( artist)?>?")) return artist.trim();
+        if (known(artist)) return artist.trim();
+        String named = fileNameArtist(path);
+        return named != null ? named : folderArtist(path);
+    }
+
+    private static boolean known(String artist) {
+        return !blank(artist) && !artist.trim().toLowerCase(Locale.ROOT).matches("<?unknown( artist)?>?");
+    }
+
+    /** 1.0.24-beta.4 (LR1): the artist in an untagged "V23_14 - Artist - Title.flac", or null. */
+    static String fileNameArtist(String path) {
+        if (path == null || !path.startsWith("/")) return null;
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        int dot = name.lastIndexOf('.');
+        Matcher m = CODED_NAME.matcher(dot > 0 ? name.substring(0, dot) : name);
+        if (!m.matches()) return null;
+        String folder = folderArtist(path);   // "UB40 - Album - Title" in UB40's own folder: the first word is the artist
+        return folder != null && name.regionMatches(true, 0, folder + " ", 0, folder.length() + 1) ? null : m.group(1).trim();
+    }
+
+    private static String folderArtist(String path) {
         if (path == null || !path.startsWith("/")) return null;
         String[] p = path.split("/");
         int album = p.length - 2;
@@ -133,6 +164,11 @@ final class LrcLib {
         String clean = cleanTitle(a, title);
         add(out, a, local ? clean : title);
         add(out, a, local ? title : clean);
+        if (local && !known(artist) && fileNameArtist(path) != null) {   // the file name may have fooled us: the folder too
+            String f = folderArtist(path);
+            add(out, f, cleanTitle(f, title));
+            add(out, f, title);
+        }
         return out;
     }
 

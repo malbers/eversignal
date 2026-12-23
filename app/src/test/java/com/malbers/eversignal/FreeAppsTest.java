@@ -44,7 +44,7 @@ public class FreeAppsTest {
     /** Michael-approved wording 12/15, captions rewritten during his device pass. */
     @Test public void approvedWording() {
         assertEquals("Free apps I made for the Eversolo", FreeApps.LABEL);
-        assertEquals("Turns your hearing test into an EQ made for your ears, and puts it on your player. Import and export EQs too, even across your network!",
+        assertEquals("Tunes your Eversolo to your headphones or your hearing test. New in beta: a tinnitus filter. Import and export EQs too, even across your network!",
             FreeApps.APPS[0].caption);
         assertEquals("Fills in missing covers on your rips, plus back covers, booklets and disc art from MusicBrainz and the Cover Art Archive.",
             FreeApps.APPS[1].caption);

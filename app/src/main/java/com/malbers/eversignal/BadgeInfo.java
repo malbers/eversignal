@@ -19,7 +19,7 @@ final class BadgeInfo {
 
     /** 1.0.11, from the Eversolo's own EQ screen. */
     static final String EQ_BYPASS = "EQ is switched on, but the Eversolo bypasses it here: it only applies to its own "
-        + "player, stereo PCM below 192 kHz. DSD, multichannel, higher rates and AirPlay/casts go through untouched.";
+        + "player and Roon, stereo PCM below 192 kHz. DSD, multichannel, higher rates and AirPlay/casts go through untouched.";
 
     static List<String> lines(Track t) {
         List<String> l = new ArrayList<>();
@@ -65,7 +65,10 @@ final class BadgeInfo {
                 checklist(l, t);
                 break;
             case DSD_NATIVE:
-                l.add("DSD native: the DSD file goes out as DSD, untouched.");
+            case DSD_DOP:
+                l.add(t.badge == Track.Badge.DSD_DOP
+                    ? "DSD via DoP: the DSD goes out untouched, packed in PCM-shaped frames (DoP). Your DAC unpacks it and plays DSD."
+                    : "DSD native: the DSD file goes out as DSD, untouched.");
                 if (note != null) l.add(note);
                 l.add("This is DSD's version of Bit-perfect.");
                 if (t.dstName() != null) l.add(t.dstName() + ": the disc stores DSD with lossless (DST) compression. The player unpacks it, nothing is lost.");

@@ -306,6 +306,14 @@ public final class Poller implements Runnable {
 
     /** "Up next" plus file details for the current local track. Small, bounded reads only. */
     private void readQueue(Map<String, String> s, Track t) {
+        final String before = playingFrom;
+        final boolean same = t.key != null && t.key.equals(pathKey);
+        readQueueNow(s, t);
+        if (t.ownPlayer && t.service == null) playingFrom = keepPath(playingFrom, before, same, filesOn);
+        pathKey = t.key;
+    }
+
+    private void readQueueNow(Map<String, String> s, Track t) {
         nextTitle = null; fileName = null; genre = null; disc = null; sizeBytes = null;
         queueItem = null; queuePos = -1; queueTotal = -1; queueDurationMs = -1; queueCodec = null;
         upNext = new ArrayList<>();
@@ -346,6 +354,18 @@ public final class Poller implements Runnable {
     }
 
     private int lastQueueIdx = 0;
+
+    /** 1.0.24-beta.4 (LR1): the track playingFrom belongs to. */
+    private String pathKey;
+
+    /**
+     * 1.0.24-beta.4 (LR1, Pierre C.): a queue read can fail, or miss the track for a moment while the player swaps queues
+     * (seen 2026-12-23). The same track is still the same file, so its path stays; a new track never inherits it.
+     */
+    static String keepPath(String fresh, String previous, boolean sameTrack, boolean filesOn) {
+        if (fresh != null) return fresh;
+        return sameTrack && filesOn && previous != null && previous.startsWith("/") ? previous : null;
+    }
 
     /**
      * Index of the current track in one queue window, or -1. byId: only an exact id match; else only a title (+ artist)
