@@ -515,7 +515,7 @@ final class DrScan {
             boolean iso = dir.isFile();
             List<String> names = new ArrayList<>();
             for (File f : fs) names.add(nameOf(f));
-            foo = FoobarLog.find(iso ? dir.getParentFile() : dir, names, iso);
+            foo = FoobarLog.find(iso ? dir.getParentFile() : dir, names, iso, k -> lengthSecs(fs[k]));
         }
         for (int k = 0; k < fs.length; k++) {
             File f = fs[k];
@@ -530,6 +530,27 @@ final class DrScan {
         }
         a.tookMs = tookFor(a.folder);   // 1.0.24 (OW18): the album's measuring time, kept with the album, shows on every visit
         return a;
+    }
+
+    /** FL3: a file's length in seconds from its header, or -1. Read only when a foobar log's titles don't settle it. */
+    static int lengthSecs(File f) {
+        if (f == null || isIsoTrack(f)) return -1;
+        if (isDsdFile(f.getName())) {
+            try {
+                DsdDecoder.Info i = DsdDecoder.readHeader(f);
+                return (int) Math.round(i.bytesPerChannel * 8.0 / i.dsdRate);
+            } catch (Exception e) { return -1; }
+        }
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        try {
+            r.setDataSource(f.getPath());
+            String ms = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            return ms == null ? -1 : (int) Math.round(Long.parseLong(ms) / 1000.0);
+        } catch (Exception e) {
+            return -1;
+        } finally {
+            try { r.release(); } catch (Exception ignored) { }
+        }
     }
 
     /** 1.0.20-beta.5 (F6, Michael: "This track" said "not measured"): the track's row from the album's foobar log, or null. */

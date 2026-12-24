@@ -24,6 +24,7 @@ public final class ReleaseNotes {
             "DSD over DoP, read right! A USB DAC that takes DSD as DoP now shows \"DSD via DoP\", in green, instead of \"DSD → PCM\".",
             "Pick up where you left off! Turn on \"Reopen on last screen\" in Settings › Playback & app to open on the screen you last used, art and lyrics too. Thanks to Luigi L.!",
             "The queue button stays put! On the last song it now says \"QUEUE · Last song\", so you can still open the list and jump back.",
+            "foobar DR logs, found far more often! EverSignal now reads your foo_dr.txt when file names are cut short, have no track numbers, or the files have no tags.",
             "Lyrics for more songs! Files with no tags, named like \"V23_14 - Artist - Title\", can now find their lyrics.",
             "Streaming buffer! A blue-gray band on the seek bar shows how much of a Tidal or Qobuz track is loaded ahead. It follows Eversolo's caching for online music. Thanks to Dave M. for the idea!",
             "Meter trim! Bars stuck in the red? On the Level page, swipe right to left on the bars to lower them. Tap the TRIM badge to switch it off. Display only: audio and PEAK never change.",
