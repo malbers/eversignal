@@ -127,7 +127,7 @@ That's what it's for: the player knows what it's doing to your music, it just do
 - **Stats row:** bitrate, file size and input.
 - **Source:** TIDAL, Apple Music, Amazon Music, AirPlay, or Library for your own files.
 - **Controls:** play/pause, next, previous, **VU** for the Eversolo's own meters, and **EQ** to open the Eversolo's EQ app (lit like the EQ active badge when EQ is on).
-- **Up next and the queue** (from 1.0.21): **UP NEXT** sits above the cover. Tap it for the whole queue, with the playing track marked, and tap any track to play it, albums and SACD ISOs alike. No more going to the stock player for jumping the queue.
+- **Up next and the queue** (from 1.0.21): **UP NEXT** sits above the cover. Tap it for the whole queue, with the playing track marked, and tap any track to play it, albums and SACD ISOs alike. No more going to the stock player for jumping the queue. From 1.0.24 both show the artist, and the queue the album too, so you can see who's next in a mix.
 - **Level meter** (firmware 1.6.40 or newer, or 1.2.15 or newer on the DMP-A8 Gen 2 and T10): left and right levels under the cover, the peak, and **HOT** when the output hits the top of the scale. Tap the meter for the Level page; tap the HOT light to start the HOT count over.
 - **made by @malbers:** opens my YouTube channel.
 
@@ -278,7 +278,7 @@ If a track has an `.lrc` file with the same name next to it, a **LYRICS** button
 ![Settings & about](docs/screenshots/3-settings-v1023.jpg)
 
 - **Display**: **Frame covers**, **Large lyrics** (on by default, for reading from the couch) and **Slideshow speed** (5 to 60 seconds) for Full-Screen Album Mode.
-- **Playback & app**: **Stay in front** (see [How to use it](#how-to-use-it)); **File access**, where off means EverSignal reads no files at all (no folder art, lyrics or DR, just the player's own cover); and **Today's listening stats**, where Reset clears the Session panel on Detail page 1 (tap Reset, then tap again to confirm; they also clear on their own at midnight).
+- **Playback & app**: **Stay in front** (see [How to use it](#how-to-use-it)); **Reopen on last screen** (from 1.0.24, off by default), which opens EverSignal on the screen you last used instead of Simple; **File access**, where off means EverSignal reads no files at all (no folder art, lyrics or DR, just the player's own cover); and **Today's listening stats**, where Reset clears the Session panel on Detail page 1 (tap Reset, then tap again to confirm; they also clear on their own at midnight).
 - **Updates**: your **Version**, **Check for updates** (installs the new version right there), **Release notes** (what changed in every version, right on the player) and **Beta updates**. On, the Update pill also offers [beta builds](#beta-builds).
 - **Help & feedback**: **Help** opens a QR code to the help page on your phone. **Send feedback** opens a QR code for a bug, an idea, or "it works on my model". If EverSignal ever closed by itself, the crash report is already filled in. Nothing is sent on its own. **Donate** is here too.
 - **My free apps**: the other free apps from me, each with a QR code.
@@ -446,6 +446,22 @@ Betas are real releases, signed with the same key, but newer and less tested. If
 Want to see what your Eversolo is really doing, or help test a beta on a model I don't own? The [test sounds](test-sounds/) are the tone files I built while developing EverSignal: a quick meter check, a full meter calibration, peak vs average, and a spectrum ladder. Each set comes with a README on what it tests and what to look for. All generated tones, no commercial music.
 
 ## What's new
+
+**1.0.24** (24 December 2026)
+- **Happy Holidays!** Thank you all for your support and your feedback.
+- **Streaming buffer!** On a stream, a blue-gray band on the seek bar shows how much is already loaded ahead of the playhead. It follows Eversolo's own caching for online music: turn that on and the band shows. Thanks to Dave M. for the idea!
+- **Meter trim!** Level bars sitting in the red on a loud track? On the Level page, swipe right to left on the L/R bars to draw them lower, up to 12 dB. Only the bars change: the audio, PEAK, the HOT count and the numbers stay the same.
+- **A prettier art page!** The cover sits on a soft, blurred glow of its own colours, and it holds still while the slideshow flips. Thanks to Pierre C. for the idea!
+- **Pick up where you left off!** Turn on "Reopen on last screen" in Settings › Playback & app, and EverSignal opens on the screen you last used, Album art and Lyrics included. It's off by default. Thanks to Luigi L. for the idea!
+- **EQ with Roon, read right!** With Roon Ready playing and your Eversolo's EQ on, EverSignal now says "EQ active". Thanks to Dave M.!
+- **DSD over DoP, read right!** A USB DAC that takes DSD as DoP now shows "DSD via DoP", in green, instead of "DSD → PCM".
+- **foobar DR logs, found far more often!** EverSignal now reads your foo_dr.txt when file names are cut short, have no track numbers, or the files have no tags.
+- **Lyrics for more songs!** Files with no tags, named like "V23_14 - Artist - Title", can now find their lyrics.
+- **Tidier when there are no lyrics!** A clear message and the Fetch lyrics and Auto-fetch buttons sit in the middle, well clear of the seek bar.
+- **See who's next!** The queue now shows the artist and album next to every song, and UP NEXT shows the artist too, so you can follow a mix. Lines too long to fit scroll by themselves.
+- **The queue button stays put!** On the last song it now says "QUEUE · Last song", so you can still open the list and jump back.
+- **The album's measuring time stays!** The "took 10:13" on the Level page is kept with the album, and Save to Download writes it into the log. Thanks to Pierre C.!
+- **A glow on the bar!** The Simple screen's seek bar glows softly at the playhead while a track plays.
 
 **1.0.23** (18 December 2026)
 - **How was this CD ripped? Now EverSignal tells you!** If EAC or the Eversolo's own CD Ripper left its log in the album folder, Detail › Track & file shows a new Rip section: whether the track matches other rips in AccurateRip or the CUETools database, whether EAC's two reads matched, EAC's own track quality, and any read trouble. EverSignal only reads the log, and only shows it when every track it lists is in the folder. Works with EAC logs in any language, and with whole-CD rips. Thanks to Václav H. and Pierre C. for asking.

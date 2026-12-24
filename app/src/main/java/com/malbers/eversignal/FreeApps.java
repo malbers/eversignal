@@ -31,7 +31,7 @@ final class FreeApps {
      */
     static final App[] APPS = {
         new App("EverEQ",
-            "Turns your hearing test into an EQ made for your ears, and puts it on your player. Import and export EQs too, even across your network!",
+            "Tunes your Eversolo to your headphones or your hearing test. New in beta: a tinnitus filter. Import and export EQs too, even across your network!",
             "https://github.com/malbers/evereq#readme"),
         new App("AddMyCoverArt",
             "Fills in missing covers on your rips, plus back covers, booklets and disc art from MusicBrainz and the Cover Art Archive.",

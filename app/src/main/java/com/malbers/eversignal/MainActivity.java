@@ -53,14 +53,23 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         // fix9 (Michael 2026-11-23): a fresh open always starts on Simple. Landing in Detail was jarring, and opening
         // Settings saves "detail" too, so a peek at the gear decided the next launch. Switching back to the app (no
         // new onCreate) or Android recreating it (b != null) keeps the screen you were on.
-        if (b == null) prefs().edit().putBoolean("detail", false).apply();
+        // 1.0.24-beta.4 (LS1): "Reopen on last screen" (off by default) opens on the saved screen instead.
+        int startPage = StartScreen.pageFor(reopenOn(), prefs().getInt("last_screen", StartScreen.SIMPLE));
+        if (b == null) prefs().edit().putBoolean("detail", startPage != StartScreen.SIMPLE).apply();
         view.setDetail(prefs().getBoolean("detail", false));
+        if (b == null && startPage != StartScreen.SIMPLE) view.showPage(startPage);
+        view.setReopen(reopenOn());
+        if (b == null) restoreView = StartScreen.viewerFor(reopenOn(), prefs().getInt("last_screen", StartScreen.SIMPLE));
+        restoreFrom = android.os.SystemClock.elapsedRealtime();
+        view.setRestoring(restoreView != StartScreen.NO_VIEWER);
+        view.setScreenSaver(prefs().getInt("last_screen", StartScreen.SIMPLE), v -> prefs().edit().putInt("last_screen", v).apply());
         view.setStayOn(stayOn());
         view.setFrame(prefs().getBoolean("frame", true));
         view.setBeta(prefs().getBoolean("beta", false));
         view.setLyricsLarge(prefs().getBoolean("lyrics_large", true));
         view.setHolidaySwitch(prefs().getBoolean("holiday_deco", true));
         view.setLevelNumbers(LevelStats.numbers(levelStore()));   // 1.0.21 (R1): BARS unless NUMBERS was chosen
+        view.setMeterTrim(prefs().getInt("meter_trim", 0), v -> prefs().edit().putInt("meter_trim", v).apply());   // 1.0.24 (RZ1): meter trim, display only
         view.setSlideSecs(prefs().getInt("slide_s", 10));
         view.setFilesAllowed(hasFilePermission(), filesOn());
         DrScan.init(getFilesDir());
@@ -1125,10 +1134,32 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         });
     }
 
+    // ---- 1.0.24-beta.4 (F1, Michael 12/23): "Reopen on last screen" also comes back to Album art and Lyrics
+    private int restoreView = StartScreen.NO_VIEWER;
+    private long restoreFrom;
+
+    private void stopRestore() {
+        if (restoreView == StartScreen.NO_VIEWER) return;
+        restoreView = StartScreen.NO_VIEWER;
+        view.setRestoring(false);
+    }
+
+    /** On each poll after a fresh start, until the cover or lyrics are there, a touch, or RESTORE_MS. */
+    private void restoreViewer() {
+        if (view.viewerOpen() || StartScreen.gaveUp(android.os.SystemClock.elapsedRealtime() - restoreFrom)) { stopRestore(); return; }
+        if (last == null || last.track == null) return;
+        if (restoreView == StartScreen.LYRICS) loadLyrics(last.playingFrom);   // looked up once per track; opens nothing itself
+        if (!StartScreen.ready(restoreView, true, view.dialogOpen(), last.cover != null, view.hasLyrics())) return;
+        view.setLyricsOn(restoreView == StartScreen.LYRICS);
+        stopRestore();
+        loadViewer(last, false);
+    }
+
     /** The viewer follows the music: a track from another album folder reloads its pictures; every track its lyrics. */
     private void followAlbum() {
         followDr();
         countArt();
+        if (restoreView != StartScreen.NO_VIEWER) { restoreViewer(); if (restoreView != StartScreen.NO_VIEWER) return; }   // F1
         if (!view.viewerOpen() || last == null) { lyricsFor = null; return; }
         String f = folderOf(last.playingFrom);
         String shown = view.viewerFolder();
@@ -1180,6 +1211,10 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         });
     }
 
+    private static String lyricsNamePath(Poller.Snapshot s, Track t) {   // 1.0.24-beta.4 (LR1): both name the file alike
+        return LrcExport.namePath(t.ownPlayer, t.service, s.playingFrom, s.fileName, s.queueItem == null ? null : s.queueItem.get("uri"));
+    }
+
     /**
      * 1.0.20-beta.5 (C2-A, Pierre C. 12/12): is the song's lyrics file already in Download/EverSignal/Lyrics? Then SAVE
      * LYRICS reads LYRICS SAVED. Same name and folder saveLyrics() would use; checked off the screen thread.
@@ -1190,14 +1225,16 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         if (t == null || t.title == null) return;
         final String path = s.playingFrom, artist = LrcLib.artistFor(t.artist, path), title = t.title, album = t.album;
         if (artist == null) return;
+        final String named = lyricsNamePath(s, t);
         artExec.execute(() -> {
             String text = LrcLib.cachedText(getFilesDir(), artist, title);
             if (text == null) return;
             String cue = LrcExport.cuePathFor(path);
-            boolean oneFile = LrcExport.oneFileAlbum(path, cue != null && new java.io.File(cue).isFile());
+            if (named == null && LrcExport.nameUnknown(t.ownPlayer, t.service, path)) return;   // 1.0.24-beta.4 (LR1)
+            boolean oneFile = LrcExport.oneFileAlbum(named, cue != null && new java.io.File(cue).isFile());
             Lrc parsed = Lrc.parse(text);
             boolean timed = parsed != null && parsed.synced;
-            String name = LrcExport.fileName(path, artist, title, oneFile, timed), folder = LrcExport.folder(artist, album);
+            String name = LrcExport.fileName(named, artist, title, oneFile, timed), folder = LrcExport.folder(artist, album);
             boolean saved = savedAlready(Environment.DIRECTORY_DOWNLOADS + "/EverSignal/Lyrics/" + folder, name);
             ui.post(() -> { if (key != null && key.equals(lyricsFor)) view.setLyricsSaved(saved); });
         });
@@ -1318,6 +1355,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         final String key = lyricsFor, artist = LrcLib.artistFor(t.artist, path), title = t.title, album = t.album;
         if (artist == null) return;
         final long dur = t.durationMs;
+        final String playerArtist = t.artist;   // as the player gives it: candidates() works out the rest
         final boolean readTags = canReadFiles() && ArtLoader.isLocal(path);
         view.setLyricsFetch(ScreenView.FETCH_BUSY);
         artExec.execute(() -> {
@@ -1325,7 +1363,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
             boolean failed = false;
             try {
                 SongTags tags = readTags ? SongTags.read(new java.io.File(path)) : SongTags.NONE;
-                text = LrcLib.fetch(new UpdateCheck.UrlHttp(USER_AGENT), LrcLib.candidates(artist, title, tags, path), album, dur);
+                text = LrcLib.fetch(new UpdateCheck.UrlHttp(USER_AGENT), LrcLib.candidates(playerArtist, title, tags, path), album, dur);
             } catch (Exception e) { failed = true; }
             Lrc l = text == null ? null : Lrc.parse(text);
             if (l != null) LrcLib.store(getFilesDir(), artist, title, text);
@@ -1381,16 +1419,21 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         if (t == null || t.title == null) return;
         final String path = s.playingFrom, artist = LrcLib.artistFor(t.artist, path), title = t.title, album = t.album;
         if (artist == null) return;
+        final String named = lyricsNamePath(s, t);
         artExec.execute(() -> {
             // 1.0.18-beta.3 (B7) / beta.4 (B8): an SACD ISO or a CUE album is one file for many songs, so name the file
             // after the song there; an ordinary track keeps the song file's name, so it matches when copied beside it
             String cue = LrcExport.cuePathFor(path);
-            final boolean oneFile = LrcExport.oneFileAlbum(path, cue != null && new java.io.File(cue).isFile());
+            if (named == null && LrcExport.nameUnknown(t.ownPlayer, t.service, path)) {   // 1.0.24-beta.4 (LR1): never a second name
+                ui.post(() -> view.showMessage("Couldn't read this song's file name yet. Try again in a moment."));
+                return;
+            }
+            final boolean oneFile = LrcExport.oneFileAlbum(named, cue != null && new java.io.File(cue).isFile());
             final String songFolder = oneFile ? null : LrcExport.albumFolder(path);
             String text = LrcLib.cachedText(getFilesDir(), artist, title);
             Lrc parsed = text == null ? null : Lrc.parse(text);
             final boolean timed = parsed != null && parsed.synced;   // 1.0.18-beta.4 (B10): untimed → .txt
-            String name = LrcExport.fileName(path, artist, title, oneFile, timed), folder = LrcExport.folder(artist, album);
+            String name = LrcExport.fileName(named, artist, title, oneFile, timed), folder = LrcExport.folder(artist, album);
             String where = null, msg = null;
             boolean already = false;
             String sub0 = Environment.DIRECTORY_DOWNLOADS + "/EverSignal/Lyrics/" + folder;
@@ -1495,6 +1538,14 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         view.setHolidaySwitch(on);
     }
 
+    /** 1.0.24-beta.4 (LS1): Settings > Playback & app > Reopen on last screen. */
+    private boolean reopenOn() { return prefs().getBoolean("reopen_last", false); }
+    @Override public void toggleReopen() {
+        boolean on = !reopenOn();
+        prefs().edit().putBoolean("reopen_last", on).apply();
+        view.setReopen(on);
+    }
+
     @Override public void toggleFrame() {
         boolean on = !prefs().getBoolean("frame", true);
         prefs().edit().putBoolean("frame", on).apply();
@@ -1586,7 +1637,8 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                         if (q == null) continue;
                         String title = q.optString("title", "");
                         if (title.isEmpty()) title = q.optString("fileName", "Track " + (i + 1));
-                        rows.add(new String[]{q.optString("id", ""), title, queueFormat(q), q.optString("type", "")});
+                        rows.add(new String[]{q.optString("id", ""), title, queueFormat(q), q.optString("type", ""),
+                            Poller.words(q, "artist"), Poller.words(q, "album")});   // QU4
                     }
                 }
                 final int act = active;
@@ -1689,6 +1741,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
      * first, so a malformed event is dropped instead of taking the app down. Only that one exception type is caught.
      */
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        stopRestore();   // F1: they are using the screen, don't open anything over it
         try {
             return super.dispatchTouchEvent(ev);
         } catch (IllegalArgumentException e) {

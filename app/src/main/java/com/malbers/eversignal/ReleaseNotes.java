@@ -18,6 +18,22 @@ public final class ReleaseNotes {
 
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
+        // 1.0.24: BG1 / LC1 / LY4. Short, exciting first (RN1).
+        {"1.0.24", "2026-12-24",
+            "Happy Holidays! Thank you all for your support and your feedback.",
+            "EQ with Roon, read right! With Roon Ready playing and your Eversolo's EQ on, EverSignal now says \"EQ active\", not \"EQ skipped\". Thanks to Dave M.!",
+            "DSD over DoP, read right! A USB DAC that takes DSD as DoP now shows \"DSD via DoP\", in green, instead of \"DSD → PCM\".",
+            "Pick up where you left off! Turn on \"Reopen on last screen\" in Settings › Playback & app to open on the screen you last used, art and lyrics too. Thanks to Luigi L.!",
+            "The queue button stays put! On the last song it now says \"QUEUE · Last song\", so you can still open the list and jump back.",
+            "See who's next! The queue now shows the artist and album next to every song, and UP NEXT shows the artist too. Long lines scroll by themselves.",
+            "foobar DR logs, found far more often! EverSignal now reads your foo_dr.txt when file names are cut short, have no track numbers, or the files have no tags.",
+            "Lyrics for more songs! Files with no tags, named like \"V23_14 - Artist - Title\", can now find their lyrics.",
+            "Streaming buffer! A blue-gray band on the seek bar shows how much of a Tidal or Qobuz track is loaded ahead. It follows Eversolo's caching for online music. Thanks to Dave M. for the idea!",
+            "Meter trim! Bars stuck in the red? On the Level page, swipe right to left on the bars to lower them. Tap the TRIM badge to switch it off. Display only: audio and PEAK never change.",
+            "A prettier art page! The cover now sits on a soft, blurred glow of its own colours, the same look as the lyrics page. Thanks to Pierre C.",
+            "Tidier when there are no lyrics! The big cover is gone and the message and buttons sit in the middle, well clear of the seek bar, so no more skipping ahead by accident.",
+            "The album's measuring time stays! The \"took 10:13\" on the Level page is now kept with the album and shows every time you come back, and it is in Save to Download too. Thanks to Pierre C.",
+            "A glow on the bar! The Simple screen's seek bar now has a soft glow at the playhead while a track plays."},
         // RN1 (Michael 12/15): from 1.0.23 the app shows SHORT bullets, headline + 2.5 sentences max ("a lot to parse
         // on a small screen"); the fuller text for the release page lives in LONG below.
         // 1.0.22 shipped only as betas and is folded into 1.0.23 (Michael 12/16: "let's combine them both").

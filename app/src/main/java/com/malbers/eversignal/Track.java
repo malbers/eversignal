@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  */
 public final class Track {
 
-    public enum Badge { DSD_NATIVE, DSD_TO_PCM, MQA, LOSSY, BIT_PERFECT, VOLUME, HIRES_STREAM, RESAMPLED, EQ_ACTIVE, EXTERNAL_APP, INPUT, UNVERIFIED, PAUSED, CHECKING, NONE }
+    public enum Badge { DSD_NATIVE, DSD_DOP, DSD_TO_PCM, MQA, LOSSY, BIT_PERFECT, VOLUME, HIRES_STREAM, RESAMPLED, EQ_ACTIVE, EXTERNAL_APP, INPUT, UNVERIFIED, PAUSED, CHECKING, NONE }
 
     /** Volume can't alter the samples: locked (fixed output), at 0 dB, or at its maximum step. */
     public boolean volumeOk = true;
@@ -36,6 +36,8 @@ public final class Track {
     // playback
     public int state;          // 3 playing, 4 paused, 0 stopped
     public long positionMs, durationMs;
+    /** How far the player has loaded ahead (ms) on a stream; 0 on local files, where it is never filled. 1.0.24-beta.3. */
+    public long bufferMs;
     // source
     public boolean ownPlayer;
     /**
@@ -132,6 +134,9 @@ public final class Track {
         if (dur == null || dur <= 0) dur = Flat.num(Flat.str(s, info + "duration"));
         t.positionMs = pos == null ? 0 : pos.longValue();
         t.durationMs = dur == null ? 0 : dur.longValue();
+        Double buf = Flat.num(Flat.str(s, "bufferPosition"));
+        if (buf == null) buf = Flat.num(Flat.str(s, info + "bufferPosition"));
+        t.bufferMs = buf == null || buf < 0 ? 0 : buf.longValue();
 
         String label = Flat.str(s, info + "playTypeSubtitle");
         t.input = !t.ownPlayer && !t.externalApp && isInput(pt == null ? -1 : pt.intValue(), label);
@@ -404,12 +409,19 @@ public final class Track {
      */
     static final double EQ_MAX_HZ = 192000;
     boolean eqApplied() {
-        if (!eq || !ownPlayer) return false;
-        if (outCodec == null || isDsdCodec(outCodec)) return false;
+        if (!eq || !(ownPlayer || isRoon())) return false;
+        if (outCodec == null || carriesDsd(outCodec)) return false;
         if (outRateHz != null && outRateHz > EQ_MAX_HZ + 1) return false;
         if (channels != null && channels > 2) return false;
         return true;
     }
+
+    /**
+     * 1.0.24-beta.4 (EQ2, Dave M.): the EQ does apply to Roon, whatever the EQ screen's text says. Measured on the Gen 1
+     * (1.6.40, 2026-12-23): 1 kHz at -10 dB lowered the meter by about 10 dB over Roon Ready. AirPlay has the same playType (6)
+     * and is not measured, so this goes by the name.
+     */
+    boolean isRoon() { return !ownPlayer && !externalApp && playerLabel != null && "Roon Ready".equalsIgnoreCase(playerLabel.trim()); }
 
     /** EQ switched on, but bypassed for this stream. */
     boolean eqSkipped() { return eq && !eqApplied(); }
@@ -457,12 +469,16 @@ public final class Track {
         boolean eq = eqApplied();   // from here on, "eq" means the EQ really changes the samples
         boolean rg = replayGainApplied();   // 1.0.18-beta.3 (B4): ReplayGain changes the samples like a sound style
         String in = rateCompact(rateHz);
-        String out = outCodec == null ? null : (isDsdCodec(outCodec) ? outCodec.replace(" ", "") : outCodec + " " + rateCompact(outRateHz));
+        String out = outCodec == null ? null : (carriesDsd(outCodec) ? dsdOutName(outCodec) : outCodec + " " + rateCompact(outRateHz));
         if (dsd && outCodec != null && isDsdCodec(outCodec)) {
             badge = Badge.DSD_NATIVE; badgeText = "DSD native";
             badgeNote = dsdName(rateHz) + " in → " + outCodec.replace(" ", "") + " out";
             // EQ lit + "DSD native" read as a bug (Pierre C.); the player bypasses EQ for DSD, so say so
             if (eqSkipped()) badgeNote += " · EQ skipped";
+        } else if (dsd && isDopCodec(outCodec)) {
+            // 1.0.24-beta.4 (DP1, a T8 owner): DoP carries the same DSD in PCM-shaped frames; nothing is converted
+            badge = Badge.DSD_DOP; badgeText = "DSD via DoP";
+            badgeNote = dsdName(rateHz) + " in → " + out + " out" + (eqSkipped() ? " · EQ skipped" : "");
         } else if (dsd && outCodec != null) {
             badge = Badge.DSD_TO_PCM; badgeText = "DSD → PCM";
             badgeNote = dsdName(rateHz) + " in → " + out + " out";
@@ -503,11 +519,11 @@ public final class Track {
             } else if (same && !eq && !dsp && !style && !rg) {
                 badge = Badge.BIT_PERFECT; badgeText = "Bit-perfect";
                 badgeNote = in + " in = " + rateCompact(outRateHz) + " out" + (eqSkipped() ? " · EQ skipped" : "") + analogVolumeNote();
-            } else if (!same && !dsd && isDsdCodec(outCodec)) {
+            } else if (!same && !dsd && carriesDsd(outCodec)) {
                 // 1.0.14: PCM in, DSD out (the player's DSD Conversion setting; DSD128 measured on 1.6.40, 2026-11-24).
                 // Same verdict as Resampled (the samples change), but say what actually happened.
                 badge = Badge.RESAMPLED; badgeText = "Converted to DSD";
-                badgeNote = in + " in → " + outCodec.replace(" ", "") + " out";
+                badgeNote = in + " in → " + dsdOutName(outCodec) + " out";
             } else if (!same) {
                 badge = Badge.RESAMPLED; badgeText = "Resampled";
                 badgeNote = in + " in → " + rateCompact(outRateHz) + " out";
@@ -528,13 +544,23 @@ public final class Track {
 
     // ---------------------------------------------------------------- formatting helpers (shared with the view)
 
+    /** 1.0.24-beta.4 (DP1): DSD sent as DoP. The Gen 1 reports "DOP64" (USB to an SU-9, which showed DSD 64, 2026-12-23). */
+    static boolean isDopCodec(String c) { return c != null && c.toUpperCase(Locale.US).startsWith("DOP"); }
+    /** DSD leaves the player as DSD, native or inside DoP. */
+    static boolean carriesDsd(String c) { return isDsdCodec(c) || isDopCodec(c); }
+    /** "DSD 64" → "DSD64", "DOP64" → "DoP64". */
+    static String dsdOutName(String c) {
+        String n = c.replace(" ", "");
+        return isDopCodec(n) ? "DoP" + n.substring(3) : n;
+    }
+
     static boolean isDsdCodec(String c) { return c != null && c.toUpperCase(Locale.US).startsWith("DSD"); }
 
     /**
      * 1.0.22-beta.1-3: DSD in and DSD out, the same test as the "DSD native" badge. NOT volumeData.isDsdOut: every
      * capture (DSD64/DSD128 out on XLR/RCA and USB) reads that flag false, which hid the DSD HOT note in beta.1-2.
      */
-    boolean dsdOutNative() { return dsd && isDsdCodec(outCodec); }
+    boolean dsdOutNative() { return dsd && carriesDsd(outCodec); }
 
     static String dsdName(Double hz) {
         if (hz == null) return "DSD";
@@ -733,7 +759,7 @@ public final class Track {
     public String pcmFormats;
 
     static PcmWhy pcmWhy(boolean dsdIn, String outCodec, String ifaceRaw, Boolean connected, String formats, List<String[]> settings) {
-        if (!dsdIn || outCodec == null || isDsdCodec(outCodec) || !"HDMI".equalsIgnoreCase(ifaceRaw)) return PcmWhy.NONE;
+        if (!dsdIn || outCodec == null || carriesDsd(outCodec) || !"HDMI".equalsIgnoreCase(ifaceRaw)) return PcmWhy.NONE;
         if (settings != null) for (String[] s : settings) {
             // the HDMI page's own setting; "PCM" is the value read as "convert on purpose" (Auto was measured, PCM not yet)
             if (s != null && s.length > 1 && s[0] != null && s[0].trim().equalsIgnoreCase("DSD audio")

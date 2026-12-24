@@ -9,7 +9,7 @@ import org.junit.Test;
 public class ReleaseNotesTest {
     @Test public void bundledNotesStartAtNewestAndReachBack() {
         List<String> all = ReleaseNotes.all();
-        assertTrue(all.get(0).startsWith("# 1.0.23"));
+        assertTrue(all.get(0).startsWith("# 1.0.24"));
         assertTrue(all.stream().anyMatch(l -> l.startsWith("# 1.0.2 ")));
         assertTrue(all.stream().allMatch(l -> l.startsWith("# ") || l.startsWith("## ") || l.startsWith("• ")));
     }
@@ -26,6 +26,11 @@ public class ReleaseNotesTest {
             + "  - **DSD!** Measured.\n  - ALAC too.\n- **Lyrics**\n  - **Big lyrics!** Couch.\n";
         assertEquals(List.of("• Big release! Thanks.", "## Dynamic range", "• DSD! Measured.", "• ALAC too.",
             "## Lyrics", "• Big lyrics! Couch."), ReleaseNotes.fromMarkdown(md));
+    }
+
+    /** 1.0.24 (Michael 12/24): the holiday greeting, with a thank-you, is the first line of the notes. */
+    @Test public void holidayGreetingTops124() {
+        assertEquals("• Happy Holidays! Thank you all for your support and your feedback.", ReleaseNotes.all().get(1));
     }
 
     @Test public void bundledVersionsAreNewestFirst() {

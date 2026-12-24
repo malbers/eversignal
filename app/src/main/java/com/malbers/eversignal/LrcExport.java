@@ -10,6 +10,23 @@ package com.malbers.eversignal;
 final class LrcExport {
     static final int MAX = 120;
 
+    /**
+     * 1.0.24-beta.4 (LR1, Pierre C.: two .lrc for one song): a song from the player's own library or files whose path
+     * isn't known right now. Saving it as "Artist - Title" made a second, differently named file.
+     */
+    static boolean nameUnknown(boolean ownPlayer, String service, String path) {
+        return ownPlayer && blank(service) && blank(path);
+    }
+
+    /** The path to name the file after: the real one, else the queue's own file name. Null with nameUnknown = don't save. */
+    static String namePath(boolean ownPlayer, String service, String path, String queueFile, String queueUri) {
+        if (!nameUnknown(ownPlayer, service, path)) return path;
+        String f = !blank(queueFile) ? queueFile : queueUri;
+        if (blank(f)) return null;
+        String name = f.substring(f.lastIndexOf('/') + 1);
+        return blank(name) ? null : "/" + name;
+    }
+
     private LrcExport() { }
 
     /** "<song file name>.lrc" for a local file, "<Artist> - <Title>.lrc" for a stream or app. */

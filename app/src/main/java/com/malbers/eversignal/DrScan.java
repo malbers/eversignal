@@ -149,6 +149,7 @@ final class DrScan {
         b.append("Number of tracks:  ").append(a.items.size() + a.failedNames.size()).append('\n');
         Integer v = a.value();
         b.append("Official DR value: ").append(v == null ? "incomplete (measure the whole album)" : "DR" + v).append('\n');
+        if (a.tookMs > 0) b.append("Measuring time:    ").append(ScreenView.clock(a.tookMs)).append('\n');   // 1.0.24 (OW18)
         return b.toString();
     }
 
@@ -305,6 +306,7 @@ final class DrScan {
     static synchronized void init(File filesDir) {
         if (cache != null) return;
         cacheFile = new File(filesDir, "dr-cache.json");
+        initTook(filesDir);
         cache = new HashMap<>();
         try {
             if (cacheFile.isFile()) cache.putAll(parse(new String(Files.readAllBytes(cacheFile.toPath()), StandardCharsets.UTF_8)));
@@ -312,7 +314,42 @@ final class DrScan {
     }
 
     /** Tests only: forget the in-memory cache so init() reads again. */
-    static synchronized void resetForTest() { cache = null; cacheFile = null; dirty = false; }
+    static synchronized void resetForTest() { cache = null; cacheFile = null; dirty = false; took = null; tookFile = null; }
+
+    // 1.0.24 (OW18, Pierre C. 12/15): the album's total measuring time is kept with the album, so "took 10:13" shows on
+    // every later visit, not only until the next track plays. Folder -> milliseconds, one small app-private file.
+    private static Map<String, Long> took;
+    private static File tookFile;
+
+    private static synchronized void initTook(File filesDir) {
+        if (took != null || filesDir == null) return;
+        tookFile = new File(filesDir, "dr-took.json");
+        took = new HashMap<>();
+        try {
+            if (tookFile.isFile()) {
+                JSONObject j = new JSONObject(new String(Files.readAllBytes(tookFile.toPath()), StandardCharsets.UTF_8));
+                for (Iterator<String> it = j.keys(); it.hasNext(); ) { String k = it.next(); took.put(k, j.getLong(k)); }
+            }
+        } catch (Exception ignored) { took.clear(); }
+    }
+
+    /** The stored total measuring time for a folder, 0 = none recorded. */
+    static synchronized long tookFor(String folder) {
+        return took == null || folder == null ? 0 : took.getOrDefault(folder, 0L);
+    }
+
+    /** Records one finished pass: a fresh re-measure replaces the stored time, a top-up adds to it. Returns the new total. */
+    static synchronized long addTook(String folder, long runMs, boolean fresh) {
+        if (took == null || folder == null || runMs <= 0) return runMs;
+        long total = (fresh ? 0 : tookFor(folder)) + runMs;
+        took.put(folder, total);
+        try {
+            JSONObject j = new JSONObject();
+            for (Map.Entry<String, Long> e : took.entrySet()) j.put(e.getKey(), e.getValue());
+            Files.write(tookFile.toPath(), j.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) { }
+        return total;
+    }
 
     static Map<String, double[]> parse(String json) throws Exception {
         Map<String, double[]> out = new HashMap<>();
@@ -478,7 +515,7 @@ final class DrScan {
             boolean iso = dir.isFile();
             List<String> names = new ArrayList<>();
             for (File f : fs) names.add(nameOf(f));
-            foo = FoobarLog.find(iso ? dir.getParentFile() : dir, names, iso);
+            foo = FoobarLog.find(iso ? dir.getParentFile() : dir, names, iso, k -> lengthSecs(fs[k]));
         }
         for (int k = 0; k < fs.length; k++) {
             File f = fs[k];
@@ -491,7 +528,29 @@ final class DrScan {
             }
             else if (knownUnreadable(f)) { a.addFailed(f); a.done++; }
         }
+        a.tookMs = tookFor(a.folder);   // 1.0.24 (OW18): the album's measuring time, kept with the album, shows on every visit
         return a;
+    }
+
+    /** FL3: a file's length in seconds from its header, or -1. Read only when a foobar log's titles don't settle it. */
+    static int lengthSecs(File f) {
+        if (f == null || isIsoTrack(f)) return -1;
+        if (isDsdFile(f.getName())) {
+            try {
+                DsdDecoder.Info i = DsdDecoder.readHeader(f);
+                return (int) Math.round(i.bytesPerChannel * 8.0 / i.dsdRate);
+            } catch (Exception e) { return -1; }
+        }
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        try {
+            r.setDataSource(f.getPath());
+            String ms = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            return ms == null ? -1 : (int) Math.round(Long.parseLong(ms) / 1000.0);
+        } catch (Exception e) {
+            return -1;
+        } finally {
+            try { r.release(); } catch (Exception ignored) { }
+        }
     }
 
     /** 1.0.20-beta.5 (F6, Michael: "This track" said "not measured"): the track's row from the album's foobar log, or null. */
@@ -555,7 +614,10 @@ final class DrScan {
             a.done++;
             p.update(a);
         }
-        if (!todo.isEmpty() && !cancel.get()) a.tookMs = System.currentTimeMillis() - a.startedAt;   // F7
+        if (!cancel.get()) {   // F7 + 1.0.24 (OW18): this pass's time, added to what the album already has; all cached = the stored total
+            if (!todo.isEmpty()) a.tookMs = addTook(a.folder, System.currentTimeMillis() - a.startedAt, fresh);
+            else a.tookMs = tookFor(a.folder);
+        }
         a.running = false;
         p.update(a);
         return a;

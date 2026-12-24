@@ -306,6 +306,14 @@ public final class Poller implements Runnable {
 
     /** "Up next" plus file details for the current local track. Small, bounded reads only. */
     private void readQueue(Map<String, String> s, Track t) {
+        final String before = playingFrom;
+        final boolean same = t.key != null && t.key.equals(pathKey);
+        readQueueNow(s, t);
+        if (t.ownPlayer && t.service == null) playingFrom = keepPath(playingFrom, before, same, filesOn);
+        pathKey = t.key;
+    }
+
+    private void readQueueNow(Map<String, String> s, Track t) {
         nextTitle = null; fileName = null; genre = null; disc = null; sizeBytes = null;
         queueItem = null; queuePos = -1; queueTotal = -1; queueDurationMs = -1; queueCodec = null;
         upNext = new ArrayList<>();
@@ -346,6 +354,18 @@ public final class Poller implements Runnable {
     }
 
     private int lastQueueIdx = 0;
+
+    /** 1.0.24-beta.4 (LR1): the track playingFrom belongs to. */
+    private String pathKey;
+
+    /**
+     * 1.0.24-beta.4 (LR1, Pierre C.): a queue read can fail, or miss the track for a moment while the player swaps queues
+     * (seen 2026-12-23). The same track is still the same file, so its path stays; a new track never inherits it.
+     */
+    static String keepPath(String fresh, String previous, boolean sameTrack, boolean filesOn) {
+        if (fresh != null) return fresh;
+        return sameTrack && filesOn && previous != null && previous.startsWith("/") ? previous : null;
+    }
 
     /**
      * Index of the current track in one queue window, or -1. byId: only an exact id match; else only a title (+ artist)
@@ -408,7 +428,7 @@ public final class Poller implements Runnable {
                     int bits = nx.optInt("bits", 0);
                     String fmt = ext.toUpperCase(java.util.Locale.US)
                         + (sr > 0 ? " · " + Track.rateText(sr, false) : "") + (bits > 1 ? " · " + bits + "-bit" : "");
-                    upNext.add(new String[]{nx.optString("title"), nx.optString("artist"), fmt});
+                    upNext.add(new String[]{words(nx, "title"), words(nx, "artist"), fmt});
                 }
                 if (!upNext.isEmpty()) nextTitle = blank(upNext.get(0)[0]);
             }
@@ -433,6 +453,9 @@ public final class Poller implements Runnable {
             return null;
         }
     }
+
+    /** 1.0.24-beta.5 (QU4): a queue item's text, "" when missing. org.json reads a JSON null as the word "null". */
+    static String words(JSONObject o, String key) { return o.isNull(key) ? "" : o.optString(key, "").trim(); }
 
     private static String blank(String v) { return v == null || v.trim().isEmpty() ? null : v.trim(); }
 
