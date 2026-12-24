@@ -715,9 +715,12 @@ public final class ScreenView extends View {
         boolean animate = (sn != null && sn.track != null && sn.track.state == 3) || (toast != null && now < toastUntil)
             || (info != null && now < infoUntil);
         boolean simpleTitle = !detail && sn != null && sn.track != null;
-        if (simpleTitle && sAnim) postInvalidateOnAnimation();          // fix4: the Simple title is scrolling
+        boolean queueUp = queueRows != null;
+        long wakeAt = sooner(simpleTitle ? sooner(sWakeAt, pWakeAt) : 0, queueUp ? qWakeAt : 0);
+        // fix4: the Simple title is scrolling; QU4: so can the UP NEXT pill and the queue's rows
+        if ((simpleTitle && (sAnim || pAnim)) || (queueUp && qAnim)) postInvalidateOnAnimation();
         else if (animate) redrawIn(200);
-        else if (simpleTitle && sWakeAt > now) redrawIn(Math.min(sWakeAt - now + 16, 10000));   // paused: wake for the next scroll
+        else if (wakeAt > now) redrawIn(Math.min(wakeAt - now + 16, 10000));   // paused: wake for the next scroll
     }
 
     // 1.0.19-beta.10: every delayed redraw goes through ONE booked Runnable (see RedrawClock): they used to pile up
@@ -801,7 +804,23 @@ public final class ScreenView extends View {
         return new String[]{"QUEUE", total > 0 && pos >= total ? "Last song" : "Show all songs"};
     }
 
-    private void drawUpNextPill(Canvas c, String label, String next, float x, float y, float w) {
+    /**
+     * 1.0.24-beta.5 (QU4, Michael 12/24: in a mix "I have no idea which artist is playing next"): one line,
+     * "Song  ·  Artist  ·  Album", as parts for marquee(). Missing parts leave no separator behind.
+     */
+    static String[] queueParts(String title, String artist, String album) {
+        return new String[]{title == null ? "" : title, dotted(artist), dotted(album)};
+    }
+    private static String dotted(String v) { return v == null || v.trim().isEmpty() ? "" : "  ·  " + v.trim(); }
+
+    /** The sooner of two wake times; 0 = none. */
+    static long sooner(long a, long b) { return a == 0 ? b : b == 0 ? a : Math.min(a, b); }
+
+    private final Marquee pMarquee = new Marquee();
+    private boolean pAnim;      // the UP NEXT pill's text is moving
+    private long pWakeAt;
+
+    private void drawUpNextPill(Canvas c, String label, String next, String artist, float x, float y, float w) {
         roundRect(c, x, y, w, UP_PILL_H, UP_PILL_H / 2, 0x1FF4F1EC);
         strokeRect(c, x + 0.5f, y + 0.5f, w - 1, UP_PILL_H - 1, UP_PILL_H / 2, 0x33F4F1EC, 1);
         float lx = x + 16;
@@ -810,7 +829,10 @@ public final class ScreenView extends View {
         // Q-A2: the label is letter-spaced, so measure() undercounts it; a real gap before the title
         float lw = measure(label, 13, hanken600) * 1.12f + 14;
         float iconX = x + w - 34;
-        fitText(c, next, lx + lw, y + 27.5f, 18, hanken500, LIGHT, iconX - 8 - (lx + lw));
+        lastWake = 0;
+        pAnim = marquee(c, pMarquee, queueParts(next, artist, null), new int[]{LIGHT, 0xB3F4F1EC, 0}, hanken500, 17, 0,
+            lx + lw, iconX - 8, y + 27.5f);
+        pWakeAt = lastWake;
         // list icon: three short lines = "there's a list behind this"
         p.reset(); p.setAntiAlias(true); p.setColor(ORANGE); p.setStrokeWidth(2.4f * s); p.setStrokeCap(Paint.Cap.ROUND);
         for (int i = 0; i < 3; i++) c.drawLine(X(iconX), Y(y + 14 + i * 7), X(iconX + 18), Y(y + 14 + i * 7), p);
@@ -818,16 +840,20 @@ public final class ScreenView extends View {
     }
 
     // ---------------------------------------------------------------- 1.0.21 (QU1): the queue list
-    /** {musicId, title, format, musicType}; null = closed. */
+    /** {musicId, title, format, musicType, artist, album}; null = closed. */
     private java.util.List<String[]> queueRows;
     private int queueActive = -1;
     private boolean queueScrolledToActive;
+    /** QU4: one scrolling slot per visible row whose line doesn't fit. */
+    private final java.util.Map<Integer, Marquee> qMarquees = new java.util.HashMap<>();
+    private boolean qAnim;
+    private long qWakeAt;
 
     public void showQueue(java.util.List<String[]> rows, int active) {
-        queueRows = rows; queueActive = active; notesScroll = 0; queueScrolledToActive = false; invalidate();
+        queueRows = rows; queueActive = active; notesScroll = 0; queueScrolledToActive = false; qMarquees.clear(); invalidate();
     }
     public boolean queueOpen() { return queueRows != null; }
-    private void closeQueue() { queueRows = null; invalidate(); }
+    private void closeQueue() { queueRows = null; qMarquees.clear(); invalidate(); }
 
     static final float Q_ROW = 46;
 
@@ -841,6 +867,7 @@ public final class ScreenView extends View {
         roundRect(c, x, y, w, h, 14, 0xFF1B1A19);
         strokeRect(c, x + 0.5f, y + 0.5f, w - 1, h - 1, 14, 0x24FFFFFF, 1);
         int n = queueRows.size();
+        qAnim = false; qWakeAt = 0;
         fitText(c, "Queue", x + padX, y + 38, 22, hanken600, Color.WHITE, 200);
         String sub = n + (n == 1 ? " track" : " tracks") + " · tap one to play it";
         fitText(c, sub, x + padX + 90, y + 37, 15, hanken400, 0x99FFFFFF, w - 2 * padX - 90);
@@ -859,7 +886,7 @@ public final class ScreenView extends View {
         float numW = measure(String.valueOf(n), 15, mono500) + 18;
         for (int i = 0; i < n; i++) {
             float ry = bodyTop + i * Q_ROW - notesScroll;
-            if (ry + Q_ROW < bodyTop || ry > bodyBottom) continue;
+            if (ry + Q_ROW < bodyTop || ry > bodyBottom) { qMarquees.remove(i); continue; }
             String[] r = queueRows.get(i);
             boolean on = i == queueActive;
             if (on) roundRect(c, x + 10, ry + 3, w - 20, Q_ROW - 6, 10, 0x2EF29A4A);
@@ -867,7 +894,12 @@ public final class ScreenView extends View {
             text(c, String.valueOf(i + 1), x + padX, ry + 29, 15, mono500, on ? ORANGE : 0x80FFFFFF, numW);
             float fw = r[2] == null || r[2].isEmpty() ? 0 : Math.min(230, measure(r[2], 14, mono400) + 4);
             float tx = x + padX + numW, tw = w - 2 * padX - numW - fw - (on ? 92 : 16);
-            fitText(c, r[1], tx, ry + 29, 18, on ? hanken600 : hanken500, on ? Color.WHITE : 0xD9FFFFFF, tw);
+            Marquee qm = qMarquees.computeIfAbsent(i, k -> new Marquee());
+            lastWake = 0;
+            if (marquee(c, qm, queueParts(r[1], r.length > 4 ? r[4] : null, r.length > 5 ? r[5] : null),
+                new int[]{on ? Color.WHITE : 0xE6FFFFFF, on ? 0xCCFFFFFF : 0xA6FFFFFF, 0x80FFFFFF},
+                on ? hanken600 : hanken500, 18, 0, tx, tx + tw, ry + 29)) qAnim = true;
+            qWakeAt = sooner(qWakeAt, lastWake);
             if (on) text(c, "PLAYING", tx + tw + 10, ry + 28, 12, hanken600, ORANGE, 80);
             if (fw > 0) text(c, r[2], x + w - padX - fw, ry + 28, 14, mono400, 0x99FFFFFF, fw);
             final String id = r[0], type = r.length > 3 ? r[3] : "";
@@ -922,7 +954,9 @@ public final class ScreenView extends View {
         boolean meterOn = showMeter();
         if (meterOn) drawMeterSimple(c, RX, RW);
         String[] pill = queuePill(t.hasQueue, sn.nextTitle, sn.queuePos, sn.queueTotal);
-        if (pill != null) drawUpNextPill(c, pill[0], pill[1], RX, UP_PILL_Y, RW);
+        pAnim = false; pWakeAt = 0;
+        if (pill != null) drawUpNextPill(c, pill[0], pill[1], sn.nextTitle == null || sn.upNext.isEmpty() ? null : sn.upNext.get(0)[1],
+            RX, UP_PILL_Y, RW);
         // 1.0.13.1: the update pill gets the whole cover width and the credit steps aside while it shows; with the
         // credit's room reserved the label cut to "Updat..." (Michael 2026-11-22). The credit returns after updating.
         if (update != null) drawUpdateV4(c, RX, 416, RW);

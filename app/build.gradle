@@ -10,14 +10,14 @@ android {
         applicationId 'com.malbers.eversignal'
         minSdk 26
         targetSdk 29
-        versionCode 2130
-        versionName '1.0.24-beta.4'
+        versionCode 2134
+        versionName '1.0.24'
         // Test builds only, never for a release (a plain assembleRelease sets none of these):
         //   -PholidayForce=true  opens the holiday date window whatever the date (BuildConfig.HOLIDAY_FORCE)
         //   -PtestTag=name       a distinct, newer test APK named 1.0.24-beta.5-name
         def holidayForce = project.hasProperty('holidayForce') && project.property('holidayForce') == 'true'
         buildConfigField 'boolean', 'HOLIDAY_FORCE', holidayForce ? 'true' : 'false'
-        if (project.hasProperty('testTag')) { versionCode 2132; versionName '1.0.24-beta.5-' + project.property('testTag') }
+        if (project.hasProperty('testTag')) { versionCode 2133; versionName '1.0.24-beta.5-' + project.property('testTag') }
         else if (holidayForce) { versionCode 2132; versionName '1.0.24-beta.5-holiday-test' }
     }
 

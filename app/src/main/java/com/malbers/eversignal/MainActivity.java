@@ -1637,7 +1637,8 @@ public class MainActivity extends Activity implements ScreenView.Actions {
                         if (q == null) continue;
                         String title = q.optString("title", "");
                         if (title.isEmpty()) title = q.optString("fileName", "Track " + (i + 1));
-                        rows.add(new String[]{q.optString("id", ""), title, queueFormat(q), q.optString("type", "")});
+                        rows.add(new String[]{q.optString("id", ""), title, queueFormat(q), q.optString("type", ""),
+                            Poller.words(q, "artist"), Poller.words(q, "album")});   // QU4
                     }
                 }
                 final int act = active;

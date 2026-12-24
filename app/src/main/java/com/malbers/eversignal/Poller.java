@@ -428,7 +428,7 @@ public final class Poller implements Runnable {
                     int bits = nx.optInt("bits", 0);
                     String fmt = ext.toUpperCase(java.util.Locale.US)
                         + (sr > 0 ? " · " + Track.rateText(sr, false) : "") + (bits > 1 ? " · " + bits + "-bit" : "");
-                    upNext.add(new String[]{nx.optString("title"), nx.optString("artist"), fmt});
+                    upNext.add(new String[]{words(nx, "title"), words(nx, "artist"), fmt});
                 }
                 if (!upNext.isEmpty()) nextTitle = blank(upNext.get(0)[0]);
             }
@@ -453,6 +453,9 @@ public final class Poller implements Runnable {
             return null;
         }
     }
+
+    /** 1.0.24-beta.5 (QU4): a queue item's text, "" when missing. org.json reads a JSON null as the word "null". */
+    static String words(JSONObject o, String key) { return o.isNull(key) ? "" : o.optString(key, "").trim(); }
 
     private static String blank(String v) { return v == null || v.trim().isEmpty() ? null : v.trim(); }
 
