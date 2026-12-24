@@ -28,6 +28,11 @@ public class ReleaseNotesTest {
             "## Lyrics", "• Big lyrics! Couch."), ReleaseNotes.fromMarkdown(md));
     }
 
+    /** 1.0.24 (Michael 12/24): the holiday greeting, with a thank-you, is the first line of the notes. */
+    @Test public void holidayGreetingTops124() {
+        assertEquals("• Happy Holidays! Thank you all for your support and your feedback.", ReleaseNotes.all().get(1));
+    }
+
     @Test public void bundledVersionsAreNewestFirst() {
         for (int i = 1; i < ReleaseNotes.NOTES.length; i++)
             assertTrue(UpdateCheck.isNewer(ReleaseNotes.NOTES[i - 1][0], ReleaseNotes.NOTES[i][0]));

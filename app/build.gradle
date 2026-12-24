@@ -17,8 +17,8 @@ android {
         //   -PtestTag=name       a distinct, newer test APK named 1.0.24-beta.5-name
         def holidayForce = project.hasProperty('holidayForce') && project.property('holidayForce') == 'true'
         buildConfigField 'boolean', 'HOLIDAY_FORCE', holidayForce ? 'true' : 'false'
-        if (project.hasProperty('testTag')) { versionCode 2131; versionName '1.0.24-beta.5-' + project.property('testTag') }
-        else if (holidayForce) { versionCode 2131; versionName '1.0.24-beta.5-holiday-test' }
+        if (project.hasProperty('testTag')) { versionCode 2132; versionName '1.0.24-beta.5-' + project.property('testTag') }
+        else if (holidayForce) { versionCode 2132; versionName '1.0.24-beta.5-holiday-test' }
     }
 
     buildFeatures { buildConfig true }

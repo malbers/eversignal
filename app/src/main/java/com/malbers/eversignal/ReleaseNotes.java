@@ -19,7 +19,8 @@ public final class ReleaseNotes {
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
         // 1.0.24 (in progress, beta): BG1 / LC1 / LY4. Short, exciting first (RN1).
-        {"1.0.24", "2026-12-23",
+        {"1.0.24", "2026-12-24",
+            "Happy Holidays! Thank you all for your support and your feedback.",
             "EQ with Roon, read right! With Roon Ready playing and your Eversolo's EQ on, EverSignal now says \"EQ active\", not \"EQ skipped\". Thanks to Dave M.!",
             "DSD over DoP, read right! A USB DAC that takes DSD as DoP now shows \"DSD via DoP\", in green, instead of \"DSD → PCM\".",
             "Pick up where you left off! Turn on \"Reopen on last screen\" in Settings › Playback & app to open on the screen you last used, art and lyrics too. Thanks to Luigi L.!",
