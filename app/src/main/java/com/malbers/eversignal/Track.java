@@ -562,6 +562,19 @@ public final class Track {
      */
     boolean dsdOutNative() { return dsd && carriesDsd(outCodec); }
 
+    /**
+     * 1.0.25 (CV1, Michael's multimeter, 2026-12-28, A6 Gen 1, fw 1.6.40, RCA, 1 kHz at -12 and -3 dBFS): the player's
+     * PCM to DSD conversion comes out 1.7-1.8 dB quieter than Off (DSD64 and DSD128; PCM 2x: no change), and the
+     * player's own meter does not show it. True only where that was measured: an A6 on its analog outputs.
+     */
+    boolean conversionQuieter() {
+        return "Converted to DSD".equals(badgeText) && analogPort()
+                && model != null && model.toUpperCase(Locale.US).matches("(?s).*\\bA6\\b.*");
+    }
+    static final String CONVERSION_LEVEL_LINE = "On the DMP-A6's own outputs it plays about 1.7 dB quieter than with the setting off "
+        + "(measured on a Gen 1, RCA). Match the volume before you compare.";
+    static final String CONVERSION_METER_NOTE = "DSD conversion is on: this output plays about 1.7 dB quieter than the meter shows.";
+
     static String dsdName(Double hz) {
         if (hz == null) return "DSD";
         long m = Math.round(hz / 44100.0);

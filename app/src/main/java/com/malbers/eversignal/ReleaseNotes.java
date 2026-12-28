@@ -18,6 +18,11 @@ public final class ReleaseNotes {
 
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
+        // 1.0.25: MZ1 (test build).
+        {"1.0.25", "2026-12-28",
+            "Happy New Year! Thank you all for your support and your feedback.",
+            "Meter trim, truer than before! Swipe left on the L/R bars: numbers and colors now move with them, and an estimated average (AVG est.) moves on loud tracks. Audio, PEAK and HOT never change.",
+            "Converting to DSD? Know what changes! On a DMP-A6's own outputs it plays about 1.7 dB quieter. Tap the badge to see it, so you can match the volume before you compare."},
         // 1.0.24: BG1 / LC1 / LY4. Short, exciting first (RN1).
         {"1.0.24", "2026-12-24",
             "Happy Holidays! Thank you all for your support and your feedback.",
