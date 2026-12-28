@@ -426,14 +426,14 @@ public final class Track {
     /** EQ switched on, but bypassed for this stream. */
     boolean eqSkipped() { return eq && !eqApplied(); }
 
-    private static final java.util.regex.Pattern RG_DB = java.util.regex.Pattern.compile("(-?\\d+(?:\\.\\d+)?)\\s*dB");
+    private static final java.util.regex.Pattern RG_DB = java.util.regex.Pattern.compile("(-?\\d+(?:[.,]\\d+)?)\\s*dB");
 
-    /** "Gain: -6.00 dB" → -6.0; empty or unreadable → null. */
+    /** "Gain: -6.00 dB" → -6.0, and "Gain: -6,00 dB" too (a player set to a comma-decimal language); empty or unreadable → null. */
     static Double replayGainDb(String s) {
         if (s == null) return null;
         java.util.regex.Matcher m = RG_DB.matcher(s);
         if (!m.find()) return null;
-        try { return Double.parseDouble(m.group(1)); } catch (NumberFormatException e) { return null; }
+        try { return Double.parseDouble(m.group(1).replace(',', '.')); } catch (NumberFormatException e) { return null; }
     }
 
     /**
