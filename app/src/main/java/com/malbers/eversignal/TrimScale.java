@@ -54,13 +54,17 @@ final class TrimScale {
      * The average level, ESTIMATED from the 20 spectrum bands (LEFT channel only: the player sends no more), added as
      * power. Not from getVuData: that is a peak reading, and an average of it was squashed (see LevelStats, E1).
      * raw = 64 + 1.1 x dBFS is the A6's 1 kHz calibration (2026-11-30), assumed alike for every band. NaN: no signal.
+     * AVG_FIX_DB: against the true left-channel RMS of 8 songs on a Gen 1 the sum reads 0.8 dB low on average (-2.0 to
+     * +0.5; tones 0.6-0.9 low), so 1 dB is added. Pink noise still reads about 2.7 low. Plain RMS: the DR page's RMS
+     * follows foobar and reads 3 dB higher.
      */
+    static final double AVG_FIX_DB = 1;
     static double power(int[] spec) {
         double sum = 0;
         for (int v : spec) if (v > 0) sum += Math.pow(10, (v - 64) / 1.1 / 10);
         return sum;
     }
-    static double db(double power) { return power <= 0 ? Double.NaN : 10 * Math.log10(power); }
+    static double db(double power) { return power <= 0 ? Double.NaN : 10 * Math.log10(power) + AVG_FIX_DB; }
 
     /** Smoothing, in power. 300 ms (VU) read as "jumping" on the A6 (Michael 12/28); 1 s hardly moved on a loud track. */
     static final double TAU_MS = 600;

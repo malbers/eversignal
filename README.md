@@ -197,6 +197,10 @@ It's a debugging meter: it shows what the player itself reports, and it only ask
 
 **Why does DSD light HOT so often?** The player meters DSD about 6 dB hot, so a loud SACD reaches the top of the meter. From 1.0.23, when the output is DSD, the Level page adds a note saying so: the music reaches your DAC as DSD, untouched, and nothing is clipped.
 
+**Bars stuck at the top? Stretch the scale (Meter trim, from 1.0.25).** Drag the L/R bars to the left on the Level page: the right end of the scale grows from −1 up to +6 dB, and the numbers and colors move with the bars, so every level still sits at its own dB. The room above 0 stays dark, because digital audio ends at 0. Tap **RESET** or the bars to go back. It only changes how the bars are drawn: the audio, PEAK and the HOT count stay the same.
+
+**The white line is the average (AVG est.).** On a very loud master the peaks hardly move, but the average does, so the line shows up while the scale is stretched. It's an estimate: the player doesn't report an average, so EverSignal adds up its 20 spectrum bands, left channel only. I checked it against the real level of eight songs on my DMP-A6 Gen 1: over a whole passage it came within about 1.5 dB on all eight, and from moment to moment it's usually within 2 dB. Noise-like sounds read a few dB lower. It's plain RMS, so expect it about 3 dB below the **RMS** on the Dynamic range page, which follows foobar's convention. Not shown on the DMP-A8 and A10, whose spectrum works differently, and not checked yet on other models.
+
 **▶ The meter in action (12 seconds):**
 
 https://github.com/user-attachments/assets/f04539bb-cf4d-48de-9194-b0146bf42087
@@ -335,6 +339,7 @@ If one of these is not true, the badge says which one (Resampled, EQ active, Vol
 - **2 ch · downmix:** a 5.1 or 7.1 file playing out XLR/RCA, optical or coax leaves as stereo. Shown in the OUTPUT box. From 1.0.18.
 - **DSD native:** DSD goes out as DSD, untouched.
 - **DSD → PCM:** DSD is converted to PCM. Check that output's DSD setting.
+- **Converted to DSD:** PCM is converted to DSD on the way out. On a DMP-A6's own outputs that also plays about 1.7 dB quieter than with the setting off (measured on a Gen 1, RCA), so match the volume before you compare. The note is there from 1.0.25.
 - **MQA to DAC:** MQA goes to your DAC, for the DAC to unfold.
 - **MQA unfolded ×2 / ×4:** the player unfolds MQA itself.
 - **Lossy (MP3, AAC, …):** the source itself is compressed with loss. Nothing downstream brings it back.
@@ -446,6 +451,14 @@ Betas are real releases, signed with the same key, but newer and less tested. If
 Want to see what your Eversolo is really doing, or help test a beta on a model I don't own? The [test sounds](test-sounds/) are the tone files I built while developing EverSignal: a quick meter check, a full meter calibration, peak vs average, and a spectrum ladder. Each set comes with a README on what it tests and what to look for. All generated tones, no commercial music.
 
 ## What's new
+
+**1.0.25** (31 December 2026)
+- **Happy New Year!** Thank you all for your support and your feedback.
+- **Meter trim, truer than before!** On the Level page, drag the L/R bars to the left and the scale stretches with your finger, from -1 up to +6 dB. The numbers and the colors now move with the bars, so every level still sits at its own dB. Tap RESET or the bars to go back. Audio, PEAK and HOT never change. Thanks to Volodymyr!
+- **See loud tracks move!** On very loud masters the L/R peaks hardly change, so the bars just sit there. Stretch the scale and a white line shows an estimated average level (AVG est., left channel), which does move with the music. On the DMP-A8 and A10 the line isn't shown yet.
+- **Converting to DSD? Know what changes!** On a DMP-A6's own outputs, PCM converted to DSD plays about 1.7 dB quieter than with the setting off (measured on a Gen 1, RCA). Tap the "Converted to DSD" badge to see it, so you can match the volume before you compare.
+- **ReplayGain in your language!** If your Eversolo writes decimals with a comma ("-7,36 dB"), EverSignal now reads the ReplayGain value right. Thanks to Luigi L.!
+- **The holiday theme is packed away!** The snow, the lights and the switch in Settings are gone.
 
 **1.0.24** (24 December 2026)
 - **Happy Holidays!** Thank you all for your support and your feedback.

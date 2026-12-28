@@ -21,8 +21,11 @@ public final class ReleaseNotes {
         // 1.0.25: MZ1 (test build).
         {"1.0.25", "2026-12-28",
             "Happy New Year! Thank you all for your support and your feedback.",
-            "Meter trim, truer than before! Swipe left on the L/R bars: numbers and colors now move with them, and an estimated average (AVG est.) moves on loud tracks. Audio, PEAK and HOT never change.",
-            "Converting to DSD? Know what changes! On a DMP-A6's own outputs it plays about 1.7 dB quieter. Tap the badge to see it, so you can match the volume before you compare."},
+            "Meter trim, truer than before! Drag the L/R bars left: the numbers and colors now move with them. Audio, PEAK and HOT never change. Thanks to Volodymyr!",
+            "See loud tracks move! Stretch the scale and a white line shows an estimated average (AVG est., left channel). Not on the DMP-A8 and A10 yet.",
+            "Converting to DSD? Know what changes! On a DMP-A6's own outputs it plays about 1.7 dB quieter. Tap the badge to see it, so you can match the volume before you compare.",
+            "ReplayGain in your language! If your player writes decimals with a comma (\"-7,36 dB\"), EverSignal now reads the value right. Thanks to Luigi L.!",
+            "The holiday theme is packed away! The snow, the lights and the switch are gone."},
         // 1.0.24: BG1 / LC1 / LY4. Short, exciting first (RN1).
         {"1.0.24", "2026-12-24",
             "Happy Holidays! Thank you all for your support and your feedback.",
@@ -240,6 +243,13 @@ public final class ReleaseNotes {
      * version without an entry here uses its NOTES text on the release page too.
      */
     static final String[][] LONG = {
+        {"1.0.25",
+            "Happy New Year! Thank you all for your support and your feedback.",
+            "Meter trim, truer than before! On the Level page, drag the L/R bars to the left and the scale stretches with your finger, from -1 up to +6 dB. The numbers and the colors now move with the bars, so every level still sits at its own dB. Tap RESET or the bars to go back. Audio, PEAK and HOT never change. Thanks to Volodymyr!",
+            "See loud tracks move! On very loud masters the L/R peaks hardly change, so the bars just sit there. Stretch the scale and a white line shows an estimated average level (AVG est., left channel), which does move with the music. On the DMP-A8 and A10 the line isn't shown yet.",
+            "Converting to DSD? Know what changes! On a DMP-A6's own outputs, PCM converted to DSD plays about 1.7 dB quieter than with the setting off (measured on a Gen 1, RCA). Tap the \"Converted to DSD\" badge to see it, so you can match the volume before you compare.",
+            "ReplayGain in your language! If your Eversolo writes decimals with a comma (\"-7,36 dB\"), EverSignal now reads the ReplayGain value right. Thanks to Luigi L.!",
+            "The holiday theme is packed away! The snow, the lights and the switch in Settings are gone."},
         {"1.0.23",
             "How was this CD ripped? Now EverSignal tells you! If EAC or the Eversolo's own CD Ripper left its log in the album folder, Detail › Track & file shows a new Rip section: whether the track matches other rips in AccurateRip or the CUETools database, whether EAC's two reads matched, EAC's own track quality, and any read trouble. EverSignal only reads the log, and only shows it when every track it lists is in the folder. Works with EAC logs in any language, and with whole-CD rips. Thanks to Václav H. and Pierre C. for asking.",
             "A tidier Settings! Sections run down the left, one screen each, so everything is easy to find: Display, Playback & app, Updates, Help & feedback and My free apps. Tap a QR code to enlarge it for scanning.",

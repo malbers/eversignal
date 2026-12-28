@@ -54,12 +54,12 @@ public class TrimScaleTest {
         assertEquals("0 dB", TrimScale.topText(1));
         assertEquals("−1 dB", TrimScale.topText(0.2));
     }
-    @Test public void oneBandReadsItsCalibratedLevelAndTwoEqualBandsAddThreeDb() {
+    @Test public void oneBandReadsItsCalibratedLevelPlusTheMusicFixAndTwoEqualBandsAddThreeDb() {
         int[] s = new int[20];
         s[10] = 53;   // 64 + 1.1 x -10
-        assertEquals(-10, TrimScale.db(TrimScale.power(s)), 0.01);
+        assertEquals(-9, TrimScale.db(TrimScale.power(s)), 0.01);   // +1 dB, checked on 8 songs
         s[4] = 53;
-        assertEquals(-7, TrimScale.db(TrimScale.power(s)), 0.02);
+        assertEquals(-6, TrimScale.db(TrimScale.power(s)), 0.02);
     }
     @Test public void silenceHasNoAverage() {
         assertTrue(Double.isNaN(TrimScale.db(TrimScale.power(new int[20]))));
@@ -86,7 +86,7 @@ public class TrimScaleTest {
         int[] s = new int[20]; s[10] = 53;
         MeterState m = new MeterState();
         m.update(0, "a", false, 100, 100, s);
-        assertEquals(-10, m.avgDb(), 0.01);
+        assertEquals(-9, m.avgDb(), 0.01);
         m.update(40, "a", true, null, null, null);
         assertTrue(Double.isNaN(m.avgDb()));
         m.update(80, "a", false, 100, 100, s);

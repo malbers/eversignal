@@ -10,11 +10,11 @@ android {
         applicationId 'com.malbers.eversignal'
         minSdk 26
         targetSdk 29
-        versionCode 2140
-        versionName '1.0.25-beta.1'
+        versionCode 2145
+        versionName '1.0.25-beta.2'
         // Test builds only, never for a release (a plain assembleRelease sets none of these):
         //   -PtestTag=name       a distinct, newer test APK named 1.0.25-beta.2-name
-        if (project.hasProperty('testTag')) { versionCode 2141; versionName '1.0.25-beta.2-' + project.property('testTag') }
+        if (project.hasProperty('testTag')) { versionCode 2146; versionName '1.0.25-beta.3-' + project.property('testTag') }
     }
 
     buildFeatures { buildConfig true }
