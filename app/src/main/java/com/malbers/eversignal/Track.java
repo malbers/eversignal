@@ -426,14 +426,14 @@ public final class Track {
     /** EQ switched on, but bypassed for this stream. */
     boolean eqSkipped() { return eq && !eqApplied(); }
 
-    private static final java.util.regex.Pattern RG_DB = java.util.regex.Pattern.compile("(-?\\d+(?:\\.\\d+)?)\\s*dB");
+    private static final java.util.regex.Pattern RG_DB = java.util.regex.Pattern.compile("(-?\\d+(?:[.,]\\d+)?)\\s*dB");
 
-    /** "Gain: -6.00 dB" → -6.0; empty or unreadable → null. */
+    /** "Gain: -6.00 dB" → -6.0, and "Gain: -6,00 dB" too (a player set to a comma-decimal language); empty or unreadable → null. */
     static Double replayGainDb(String s) {
         if (s == null) return null;
         java.util.regex.Matcher m = RG_DB.matcher(s);
         if (!m.find()) return null;
-        try { return Double.parseDouble(m.group(1)); } catch (NumberFormatException e) { return null; }
+        try { return Double.parseDouble(m.group(1).replace(',', '.')); } catch (NumberFormatException e) { return null; }
     }
 
     /**
@@ -561,6 +561,19 @@ public final class Track {
      * capture (DSD64/DSD128 out on XLR/RCA and USB) reads that flag false, which hid the DSD HOT note in beta.1-2.
      */
     boolean dsdOutNative() { return dsd && carriesDsd(outCodec); }
+
+    /**
+     * 1.0.25 (CV1, Michael's multimeter, 2026-12-28, A6 Gen 1, fw 1.6.40, RCA, 1 kHz at -12 and -3 dBFS): the player's
+     * PCM to DSD conversion comes out 1.7-1.8 dB quieter than Off (DSD64 and DSD128; PCM 2x: no change), and the
+     * player's own meter does not show it. True only where that was measured: an A6 on its analog outputs.
+     */
+    boolean conversionQuieter() {
+        return "Converted to DSD".equals(badgeText) && analogPort()
+                && model != null && model.toUpperCase(Locale.US).matches("(?s).*\\bA6\\b.*");
+    }
+    static final String CONVERSION_LEVEL_LINE = "On the DMP-A6's own outputs it plays about 1.7 dB quieter than with the setting off "
+        + "(measured on a Gen 1, RCA). Match the volume before you compare.";
+    static final String CONVERSION_METER_NOTE = "DSD conversion is on: this output plays about 1.7 dB quieter than the meter shows.";
 
     static String dsdName(Double hz) {
         if (hz == null) return "DSD";

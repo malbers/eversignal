@@ -69,6 +69,8 @@ final class MeterState {
     /** S1: what is drawn, which chases the readings at screen rate (rise at once, smooth fall). */
     private final double[] specShown = new double[20];
     private double shownL = OFF, shownR = OFF;
+    /** 1.0.25 (MZ1): the smoothed spectrum power behind AVG est.; -1 = nothing yet. */
+    private double avgPower = -1;
     private long frameAt = -1;
     /** F1: per value, where the drawn bar is heading (the reading, or lower during the player's slow fall). */
     private final Tail[] specTail = new Tail[20];
@@ -124,6 +126,7 @@ final class MeterState {
             Arrays.fill(spec, 0); Arrays.fill(specHold, 0); Arrays.fill(specTimer, 0);
             silentLSince = silentRSince = -1;
             levelMisses = specMisses = 0;
+            avgPower = -1;
             stats.read(now, true, 0, 0, scale);
             readTails();
             return;
@@ -150,8 +153,9 @@ final class MeterState {
         holdL = hold(holdL, barL, t, dt, HOLD_MS, barPeakFall); timerL = t[0];
         t[0] = timerR;
         holdR = hold(holdR, barR, t, dt, HOLD_MS, barPeakFall); timerR = t[0];
-        if (spectrum == null || spectrum.length != 20) { if (++specMisses > MISS_GRACE) Arrays.fill(spec, 0); }   // E1
-        else { specMisses = 0; for (int i = 0; i < 20; i++) spec[i] = scale.spectrum(spectrum[i]); }   // 1.0.19-beta.11: A8 heights
+        if (spectrum == null || spectrum.length != 20) { if (++specMisses > MISS_GRACE) { Arrays.fill(spec, 0); avgPower = -1; } }   // E1
+        else { specMisses = 0; for (int i = 0; i < 20; i++) spec[i] = scale.spectrum(spectrum[i]);   // 1.0.19-beta.11: A8 heights
+            avgPower = TrimScale.smooth(avgPower, TrimScale.power(spec), dt); }
         for (int i = 0; i < 20; i++) {
             t[0] = specTimer[i];
             specHold[i] = hold(specHold[i], spec[i], t, dt, SPEC_HOLD_MS, SPEC_PEAK_FALL_PER_MS);
@@ -192,7 +196,7 @@ final class MeterState {
         armedL = armedR = true;
         levelMisses = specMisses = 0;
         Arrays.fill(spec, 0); Arrays.fill(specHold, 0); Arrays.fill(specTimer, 0);
-        Arrays.fill(specShown, 0); shownL = shownR = OFF; frameAt = -1;
+        Arrays.fill(specShown, 0); shownL = shownR = OFF; frameAt = -1; avgPower = -1;
         for (Tail tl : specTail) tl.reset();
         tailL.reset(); tailR.reset();
         sumL = sumR = 0; balanceN = 0;
@@ -250,6 +254,13 @@ final class MeterState {
     LevelScale scale() { return scale; }
 
     LevelStats stats() { return stats; }
+
+    /** 1.0.25 (MZ1): the estimated average level in dBFS (left channel), NaN with none. A6 spectrum only: the A8's
+     *  bands stop near 1 kHz and the A10's heights are unmeasured, so an average there would be a guess. */
+    double avgDb() { return scale != LevelScale.A6 || avgPower < 0 ? Double.NaN : TrimScale.db(avgPower); }
+
+    /** 1.0.25 (AV1): whether this model has an average at all (see avgDb), so the PEAK / AVG switch can show. */
+    boolean hasAvg() { return scale == LevelScale.A6; }
 
     int barL() { return barL; }
     int barR() { return barR; }
@@ -326,8 +337,18 @@ final class MeterState {
         return dsdOut ? HOT_DSD_NOTE : null;
     }
 
-    /** True when the HOT note is the reassuring DSD one, drawn quieter than the amber EQ warning. */
-    static boolean isDsdNote(String note) { return HOT_DSD_NOTE.equals(note); }
+    /** 1.0.25 (AV1): the average reads high on DSD too (Gen 1 log 12/23, "Gouge Away": about 8 dB over PCM, rough). */
+    static final String AVG_DSD_NOTE = "DSD reads about 6 dB hot on this meter, so the average reads high too. It goes to your DAC as DSD, untouched.";
+
+    /** The Level page's note: the HOT ones first; in AVG on DSD, that the average reads high even with HOT dark. */
+    String levelNote(boolean eqApplied, boolean dsdOut, boolean avgMode) {
+        String n = hotNote(eqApplied, dsdOut);
+        if (avgMode && dsdOut && (n == null || HOT_DSD_NOTE.equals(n))) return AVG_DSD_NOTE;
+        return n;
+    }
+
+    /** True when the note is a reassuring DSD one, drawn quieter than the amber EQ warning. */
+    static boolean isDsdNote(String note) { return HOT_DSD_NOTE.equals(note) || AVG_DSD_NOTE.equals(note); }
 
     /** -6..+6, positive = R louder; one segment per dB, 0 when centred or unknown. */
     int balanceSegments() {

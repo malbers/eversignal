@@ -67,9 +67,9 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         view.setFrame(prefs().getBoolean("frame", true));
         view.setBeta(prefs().getBoolean("beta", false));
         view.setLyricsLarge(prefs().getBoolean("lyrics_large", true));
-        view.setHolidaySwitch(prefs().getBoolean("holiday_deco", true));
         view.setLevelNumbers(LevelStats.numbers(levelStore()));   // 1.0.21 (R1): BARS unless NUMBERS was chosen
-        view.setMeterTrim(prefs().getInt("meter_trim", 0), v -> prefs().edit().putInt("meter_trim", v).apply());   // 1.0.24 (RZ1): meter trim, display only
+        view.setMeterTrim(prefs().getInt("meter_scale_extra", 0), v -> prefs().edit().putInt("meter_scale_extra", v).apply());   // 1.0.24 (RZ1): meter trim, display only
+        view.setMeterAvg(prefs().getBoolean("meter_avg", false), v -> prefs().edit().putBoolean("meter_avg", v).apply());   // 1.0.25 (AV1): PEAK unless AVG was chosen
         view.setSlideSecs(prefs().getInt("slide_s", 10));
         view.setFilesAllowed(hasFilePermission(), filesOn());
         DrScan.init(getFilesDir());
@@ -1529,13 +1529,6 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         boolean on = !prefs().getBoolean("lyrics_large", true);
         prefs().edit().putBoolean("lyrics_large", on).apply();
         view.setLyricsLarge(on);
-    }
-
-    /** 1.0.23: Settings > Seasonal decoration. Default on; the switch is only shown while HolidayTheme's window is open. */
-    @Override public void toggleHoliday() {
-        boolean on = !prefs().getBoolean("holiday_deco", true);
-        prefs().edit().putBoolean("holiday_deco", on).apply();
-        view.setHolidaySwitch(on);
     }
 
     /** 1.0.24-beta.4 (LS1): Settings > Playback & app > Reopen on last screen. */

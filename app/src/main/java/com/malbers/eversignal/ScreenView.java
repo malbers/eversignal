@@ -55,8 +55,6 @@ public final class ScreenView extends View {
         void toggleFrame();
         /** 1.0.19 (Pierre C.): Settings › Large lyrics, on = 2x for the couch, off = the old size for a PC / iPad mirror. */
         void toggleLyricsSize();
-        /** 1.0.23: Settings > Seasonal decoration (the switch only shows while the holiday window is open). */
-        void toggleHoliday();
         void toggleBeta();
         /** 1.0.12-3: Settings, slideshow speed for Full-Screen Album Mode (5/10/20/30/60 s). */
         void setSlideSecs(int secs);
@@ -246,24 +244,6 @@ public final class ScreenView extends View {
     private boolean betaOn;
     public void setBeta(boolean on) { betaOn = on; invalidate(); }
     public void setLyricsLarge(boolean on) { LyricSize.setLarge(on); invalidate(); }
-
-    // 1.0.23 (Michael 12/18): the holiday decoration. HolidayTheme is the one gate; this is only its view-side state.
-    private final HolidayArt holArt = new HolidayArt();
-    private boolean holSwitch = true;          // Settings > Seasonal decoration
-    private long holMinute = -1; private boolean holWindow;   // the date window, re-read once a minute (an overnight run rolls over)
-    private boolean holNow;                    // set at the top of drawSimple: draw the theme this frame
-    private boolean holShadow;                 // legibility guard: a soft shadow under title, artist, album
-    public void setHolidaySwitch(boolean on) { holSwitch = on; invalidate(); }
-    /** The window is open (or a preview build forces it): the only time Settings shows the switch. */
-    boolean holidayWindowOpen() {
-        long n = System.currentTimeMillis();
-        if (n / 60000 != holMinute) { holMinute = n / 60000; holWindow = HolidayTheme.windowOpen(n, BuildConfig.HOLIDAY_FORCE); }
-        return holWindow;
-    }
-    private boolean holidayActive() { return holSwitch && holidayWindowOpen(); }
-    /** No snow frames while the view is not on screen: the clock stops and the GPU rests. */
-    private boolean holidayVisible() { return isShown() && getWindowVisibility() == VISIBLE; }
-    private void holBegin(Canvas c) { c.save(); c.translate(ox, oy); c.scale(s, s); }
 
     /** 1.0.12: lyrics for the playing track (null = none). The LYRICS button only appears when there are some. */
     private Lrc lyrics;
@@ -479,48 +459,121 @@ public final class ScreenView extends View {
     private boolean levelNumbers;
     public void setLevelNumbers(boolean on) { levelNumbers = on; invalidate(); }
 
-    // 1.0.24 (RZ1, Michael 12/20 "meter trim"): swipe right to left on the L/R level bars to draw them lower, DISPLAY ONLY.
-    // PEAK, HOT, the numbers and the audio never change. A notch marks the new top, a TRIM badge shows the value while it
-    // is active, a tap on the bars or the badge puts it back to 0 (like tapping PEAK).
-    static final int METER_TRIM_MAX = 12;
-    private int meterTrim;
+    // 1.0.24 (RZ1, Michael 12/20 "meter trim"), reworked 1.0.25 (MZ1, Michael 12/28 "feels like a natural slider"): drag
+    // the L/R bars right to left and their end follows the finger while the scale grows from -1 to +6 dB (TrimScale);
+    // numbers and colors glide along and AVG est. fades in. DISPLAY ONLY: PEAK, HOT and the audio never change. A tap
+    // on the bars or the badge puts today's scale back.
+    private double trimExtra;                    // dB the scale runs past -1; 0 = off
     private java.util.function.IntConsumer trimSaver;
     private RectF trimRegion;                    // this frame's L/R bar area (set while drawing, cleared with the hits)
     private boolean trimDown, trimDrag;
-    private int trimStart;
-    private long trimResetAt;
-    // Michael 12/20: the notch is crisp white while you drag and for 5 s after, then a light gray (still there, quieter)
-    static final long TRIM_BRIGHT_MS = 5000;
-    private long trimTouchAt;
-    static boolean trimNotchBright(long now, long touchAt) { return now - touchAt < TRIM_BRIGHT_MS; }
-    public void setMeterTrim(int db, java.util.function.IntConsumer saver) { meterTrim = clampTrim(db); trimSaver = saver; invalidate(); }
-    static int clampTrim(int v) { return Math.max(0, Math.min(METER_TRIM_MAX, v)); }
-    /** How many LED segments a trim of trimDb lowers a bar by, on an n-segment bar spanning the -20..-1 dB window. */
-    static int trimSegments(int trimDb, int n) { return (int) Math.round(trimDb * (n - 1) / (MeterScale.TOP_DB - MeterScale.MIN_DB)); }
-    static int trimmedLit(int lit, int shift) { return Math.max(0, lit - shift); }
-    static int trimmedHold(int hold, int shift) { return hold < 0 ? -1 : Math.max(0, hold - shift); }
-    private void resetTrim() {
-        meterTrim = 0; trimResetAt = System.currentTimeMillis();
-        if (trimSaver != null) trimSaver.accept(0);
-        invalidate(); postInvalidateDelayed(1100);
+    private double trimStart;
+    private float trimW = 1;                     // the scale's drawn width, for the drag
+    private String avgShown;                     // AVG text, refreshed once a second so it can be read
+    private long avgShownAt;
+    // 1.0.25 (AV1, Volodymyr 12/29, Michael 12/30): PEAK | AVG on the Level page. AVG = ONE bar (the player's spectrum is
+    // the left channel only, so two would invent the right one) that follows AVG est., with a thin line per channel for
+    // the peaks. PEAK is the default and unchanged. Display only.
+    private boolean meterAvg;
+    private java.util.function.Consumer<Boolean> avgSaver;
+    public void setMeterAvg(boolean on, java.util.function.Consumer<Boolean> saver) { meterAvg = on; avgSaver = saver; invalidate(); }
+    private void pickAvg(boolean on) {
+        if (meterAvg == on) return;
+        meterAvg = on; avgShown = null;
+        if (avgSaver != null) avgSaver.accept(on);
+        invalidate();
     }
-    /** The TRIM badge, right-aligned at xr: "TRIM -6 dB" while active, "TRIM 0" for a second after a reset. */
+    private static final float ASW_X = 84, ASW_Y = 74, ASW_W = 144, ASW_H = 26;
+    private void drawAvgSwitch(Canvas c) {
+        float x = ASW_X, y = ASW_Y, half = ASW_W / 2;
+        roundRect(c, x, y, ASW_W, ASW_H, ASW_H / 2, 0xFF1D1C1B);
+        roundRect(c, meterAvg ? x + half : x + 2, y + 2, half - 2, ASW_H - 4, (ASW_H - 4) / 2, LIGHT);
+        spacedCentered(c, "PEAK", x + half / 2 + 1, y + 18, 12, hanken600, meterAvg ? 0x99F4F1EC : DARK_TEXT, 0.08f);
+        spacedCentered(c, "AVG", x + half + half / 2 - 1, y + 18, 12, hanken600, meterAvg ? DARK_TEXT : 0x99F4F1EC, 0.08f);
+        // Michael 12/30: easy to hit, and nothing else near: LEVEL and the pill flip it, 46 tall, 12 clear above and below
+        hit(0, y - 10, x + ASW_W + 16, 46, () -> pickAvg(!meterAvg));
+    }
+    /** AVG: the one bar, and each channel's peak as a thin line, L across the upper half and R across the lower. */
+    private void drawAvgBar(Canvas c, MeterState m, float x0, float bw, float scaleW, int n) {
+        drawTrimmedLed(c, x0, 123, bw, 32, n, 3, TrimScale.litAvg(m.avgDb(), n, trimExtra), -1);
+        drawPeakLine(c, "L", TrimScale.peakPos(m.scale(), m.holdL(), trimExtra), x0, scaleW, 118);
+        drawPeakLine(c, "R", TrimScale.peakPos(m.scale(), m.holdR(), trimExtra), x0, scaleW, 140);
+    }
+    private void drawPeakLine(Canvas c, String ch, double pos, float x0, float scaleW, float y) {
+        if (pos < 0) return;
+        float x = x0 + (float) pos * scaleW;
+        roundRect(c, x - 3, y, 6, 20, 0, 0xFF0B0A0A);
+        roundRect(c, x - 1.5f, y, 3, 20, 0, 0xFFFFFFFF);
+        if (x - x0 < 22) return;   // no room for the letter
+        roundRect(c, x - 19, y + 2, 14, 16, 3, 0xD90B0A0A);
+        text(c, ch, x - 16, y + 15, 13, mono500, 0xFFFFFFFF, 12);
+    }
+    /** Saved in tenths of a dB. */
+    public void setMeterTrim(int tenths, java.util.function.IntConsumer saver) { trimExtra = TrimScale.clamp(tenths / 10.0); trimSaver = saver; invalidate(); }
+    private void saveTrim() { if (trimSaver != null) trimSaver.accept((int) Math.round(trimExtra * 10)); }
+    private void resetTrim() {
+        trimExtra = 0;
+        saveTrim(); invalidate();
+    }
+    /**
+     * RESET, under the HOT lamps while the scale is stretched. No number: the axis already ends in it, and a wider
+     * badge ran into it (Michael 12/28). The lamps' width, so it always clears the axis.
+     */
     private void drawTrimBadge(Canvas c, float xr, float y) {
-        String t = meterTrim > 0 ? "TRIM \u2212" + meterTrim + " dB"
-                : System.currentTimeMillis() - trimResetAt < 1000 ? "TRIM 0" : null;
-        if (t == null) return;
-        float w = measure(t, 12, hanken600) + 20, x = xr - w;
+        if (trimExtra <= 0) return;
+        float w = 64, x = xr - w;
         roundRect(c, x, y, w, 22, 11, 0x33FFFFFF);
         strokeRect(c, x, y, w, 22, 11, 0x80FFFFFF, 1);
-        drawCentered(c, t, x, y, w, 22, 12, hanken600, LIGHT);
-        if (meterTrim > 0) hit(x - 6, y - 6, w + 12, 34, this::resetTrim);
+        drawCentered(c, "RESET", x, y, w, 22, 12, hanken600, LIGHT);
+        hit(x - 6, y - 6, w + 12, 34, this::resetTrim);
     }
-    /** The notch: a thin vertical mark where the trimmed bars now top out, across both bars. */
-    private void drawTrimNotch(Canvas c, float bx, float bw, float top, float h, int n, float gap, int shift) {
-        if (shift <= 0) return;
-        float sw = (bw - gap * (n - 1)) / n, x = bx + (n - shift) * (sw + gap) - gap / 2;
-        roundRect(c, x - 1.5f, top - 3, 3, h + 6, 1, trimNotchBright(System.currentTimeMillis(), trimTouchAt) ? LIGHT : 0x99F4F1EC);
+    /** One trimmed bar: TrimScale's segments, colored by dB; the room above 0 dB stays a neutral dark. */
+    private void drawTrimmedLed(Canvas c, float x, float y, float w, float h, int n, float gap, int lit, int holdSeg) {
+        float sw = (w - gap * (n - 1)) / n;
+        for (int k = 0; k < n; k++) {
+            int z = TrimScale.zone(k, n, trimExtra);
+            if (z == 3) roundRect(c, x + k * (sw + gap), y, sw, h, 1, 0xFF161819);
+            else ledSegment(c, x + k * (sw + gap), y, sw, h, z, k < lit || k == holdSeg);
+        }
     }
+    /** The trimmed numbers: each at its own dB; one that would touch its left neighbour waits until there is room. */
+    private void drawTrimmedMarks(Canvas c, float x0, float scaleW) {
+        double[] marks = {-20, -15, -10, -6, -3, -1, 0};
+        String[] txt = {"−20", "−15", "−10", "−6", "−3", "−1", "0"};
+        float right = x0 + scaleW, last = 0;
+        for (int i = 0; i < marks.length; i++) {
+            if (marks[i] > TrimScale.TOP_DB + trimExtra) break;
+            boolean zero = marks[i] == 0;   // where digital audio ends
+            float x = x0 + (float) TrimScale.pos(marks[i], trimExtra) * scaleW, tw = measure(txt[i], 13, mono400);
+            roundRect(c, x, 170, 1, 6, 0, zero ? LIGHT : 0x66F4F1EC);
+            float tx = i == 0 ? x : Math.min(x - tw / 2, right - tw);
+            if (i > 0 && tx < last + 5) continue;
+            text(c, txt[i], tx, 190, 13, mono400, zero ? LIGHT : 0x99F4F1EC, tw + 2);
+            last = tx + tw;
+        }
+        String top = TrimScale.topText(trimExtra);
+        float tw = measure(top, 13, mono400);
+        if (trimExtra >= 1.5 && right - tw > last + 8) {
+            roundRect(c, right, 170, 1, 6, 0, 0x66F4F1EC);
+            text(c, top, right - tw, 190, 13, mono400, 0x99F4F1EC, tw + 2);
+        }
+    }
+    /** AVG est.: a white line across both bars at its dB, fading in over the first dB of the slide; its text stays put beside LEVEL. */
+    private void drawAvg(Canvas c, MeterState m, float x0, float scaleW, boolean line) {
+        double d = m.avgDb();
+        String t = TrimScale.avgText(d);
+        if (t == null) { avgShown = null; return; }
+        long now = System.currentTimeMillis();
+        if (avgShown == null || now - avgShownAt >= 1000) { avgShown = t; avgShownAt = now; }
+        int a = line ? (int) Math.round(255 * Math.min(1, trimExtra)) : 255;   // AV1: in AVG the bar itself is the average
+        if (line) {
+            float x = x0 + (float) TrimScale.pos(Math.min(0, d), trimExtra) * scaleW;
+            roundRect(c, x - 3, 109, 6, 60, 0, (a << 24) | 0x0B0A0A);
+            roundRect(c, x - 1.5f, 109, 3, 60, 0, (a << 24) | 0xFFFFFF);
+        }
+        text(c, avgShown, AVG_X, 92, AVG_SIZE, hanken600, (a << 24) | (LIGHT & 0xFFFFFF), measure(avgShown, AVG_SIZE, hanken600) + 2);
+    }
+    private static final float AVG_X = 244, AVG_SIZE = 16;
     /** Whether the meter would be on screen now, so MeterPoller asks the player only then. */
     public boolean meterVisible(boolean foreground) {
         return meterVisible(meterSupported, detail, page, viewerOpen(), onSettings(), foreground);
@@ -698,7 +751,6 @@ public final class ScreenView extends View {
             return;
         }
 
-        holNow = false;   // only drawSimple turns the holiday theme on, and only for its own frame
         c.save();
         c.clipRect(X(0), Y(0), X(vw), Y(480));
         rememberScreen();
@@ -925,31 +977,15 @@ public final class ScreenView extends View {
         boolean paused = t.badge == Track.Badge.PAUSED;
         boolean checking = t.badge == Track.Badge.CHECKING;
 
-        // 1.0.23: holiday backdrop, snow and string lights go first so every piece of text and every control draws over them
-        holNow = holidayActive();
-        final boolean hol = holNow, holMove = hol && !reducedMotion();
-        if (hol) {
-            long up = android.os.SystemClock.uptimeMillis();
-            holBegin(c);
-            holArt.backdrop(c, vw);
-            holArt.snow(c, vw, up, HolidayArt.SNOW_COZY, holMove);
-            holArt.snowbank(c, vw);
-            holArt.lights(c, vw, up, holMove);
-            c.restore();
-            if (holMove && holidayVisible()) redrawIn(33);   // one clock, ~30 a second, like the meters
-        }
-
         // ---- right column: up next, cover, picture count, meter, update pill, credit
         // 1.0.21 (QU1/QU2, Michael 12/12: "The next is so tiny and a click clears peak accidentally"): Up Next is a
         // tappable pill ABOVE the cover (opens the queue list), away from the meter's HOT clear. The cover gives up
         // 48 so the meter stays where it was. Absolute positions: no queue = no pill, nothing moves.
         final float CS = UP_COVER, CX = RX + (RW - CS) / 2, CY = UP_COVER_Y;
-        if (hol) { holBegin(c); holArt.coverGlow(c, CX, CY, CS); c.restore(); }
         if (sn.cover != null) {
             drawCover(c, sn.cover, CX, CY, CS, 12, true);
             if (artCount > 1) drawCountChip(c, CX + CS - 10, CY + CS - 10, "1/" + artCount);
         } else drawNoCover(c, CX, CY, CS);
-        if (hol) { holBegin(c); holArt.coverCap(c, CX, CY, CS); c.restore(); }
         hit(CX, CY, CS, CS, actions::openViewer);
         boolean meterOn = showMeter();
         if (meterOn) drawMeterSimple(c, RX, RW);
@@ -961,51 +997,27 @@ public final class ScreenView extends View {
         // credit's room reserved the label cut to "Updat..." (Michael 2026-11-22). The credit returns after updating.
         if (update != null) drawUpdateV4(c, RX, 416, RW);
         else {
-            String credit = "made by @malbers";
-            if (hol) {   // 1.0.23 holiday (Michael 12/18): "Happy holidays from @malbers"; tap the greeting = theme off
-                String g1 = "Happy holidays from ", g2 = "@malbers";
-                float w1 = measure(g1, 13, hanken400), w2 = measure(g2, 13, hanken400), gx = vw - 16 - w1 - w2;
-                text(c, g1, gx, 443, 13, hanken400, 0xFFE8C9A0, w1 + 2);
-                text(c, g2, gx + w1, 443, 13, hanken400, 0xFFE8C9A0, w2 + 2);
-                hit(gx - 8, 416, w1 + 8, 44, actions::toggleHoliday);
-                hit(gx + w1, 416, w2 + 8, 44, actions::openChannel);
-            } else {
-                float cw = measure(credit, 13, hanken400);
-                text(c, credit, vw - 16 - cw, 443, 13, hanken400, 0x80F4F1EC, cw + 2);
-                hit(vw - 16 - cw - 8, 416, cw + 16, 44, actions::openChannel);
-                if (holidayWindowOpen()) {   // theme is off: a quiet snowflake turns it back on
-                    holBegin(c); holArt.snowflake(c, vw - 16 - cw - 20, 439, 13, 0x80CFE3F2); c.restore();
-                    hit(vw - 16 - cw - 36, 416, 30, 44, actions::toggleHoliday);
-                }
-            }
+            // 1.0.25 (Michael 12/28): the credit says Happy New Year on Dec 31 and Jan 1, in warm gold; nothing else changes
+            boolean ny = NewYear.greeting(System.currentTimeMillis());
+            String credit = ny ? NewYear.TEXT : "made by @malbers";
+            float cw = measure(credit, 13, hanken400);
+            text(c, credit, vw - 16 - cw, 443, 13, hanken400, ny ? 0xFFE8C9A0 : 0x80F4F1EC, cw + 2);
+            hit(vw - 16 - cw - 8, 416, cw + 16, 44, actions::openChannel);
         }
 
         // 1.0.23 (Michael 12/18): the version on Simple too, mirroring Detail's VN1 line (12 dp, Hanken 400, 35% white,
-        // bottom right) so a tester's photo of either screen shows what they run. On the holiday snowbank white ink would
-        // vanish, so that one frame uses dark ink.
+        // bottom right) so a tester's photo of either screen shows what they run.
         String simVer = "EverSignal " + BuildConfig.VERSION_NAME;
-        text(c, simVer, vw - 16 - measure(simVer, 12, hanken400), 477, 12, hanken400, hol ? 0x99111111 : 0x59FFFFFF, 260);
+        text(c, simVer, vw - 16 - measure(simVer, 12, hanken400), 477, 12, hanken400, 0x59FFFFFF, 260);
 
         // ---- top bar
         drawNav(c, t);
-        if (hol) {   // icy chip with a 13 dp snowflake before the word
-            String chip = sourceChip(t).toUpperCase(Locale.US);
-            tp.setTypeface(hanken600); tp.setTextSize(13 * s); tp.setLetterSpacing(0.12f);
-            float tw = tp.measureText(chip) / s, ch = 13 + 12.5f, pad = 12, ic = 13 + 6;
-            tp.setLetterSpacing(0);
-            roundRect(c, L0, 17 + 3, tw + 2 * pad + ic, ch, ch / 2, 0x24CFE3F2);
-            holBegin(c); holArt.snowflake(c, L0 + pad + 6.5f, 17 + 3 + ch / 2, 13, 0xFFCFE3F2); c.restore();
-            tp.setTypeface(hanken600); tp.setTextSize(13 * s); tp.setLetterSpacing(0.12f); tp.setColor(LIGHT);
-            c.drawText(chip, X(L0 + pad + ic), Y(17 + 3 + ch / 2 + 13 * 0.35f), tp);
-            tp.setLetterSpacing(0);
-        } else drawPill(c, sourceChip(t).toUpperCase(Locale.US), L0, 17, 13, hanken600, 0x1AF4F1EC, LIGHT, 12, 0.12f);   // top at 20
+        drawPill(c, sourceChip(t).toUpperCase(Locale.US), L0, 17, 13, hanken600, 0x1AF4F1EC, LIGHT, 12, 0.12f);   // top at 20
 
         // ---- title / artist / album
-        holShadow = hol;   // legibility guard: snow passing behind never lowers contrast
         fitTitleV4(c, t.title == null ? "" : t.title, L0, 98, LW);
         if (t.artist != null) fitText(c, t.artist, L0, 128, 20, hanken500, 0xD9F4F1EC, LW);
         if (t.album != null) fitText(c, t.album, L0, 151, 16, hanken400, 0x94F4F1EC, LW);
-        holShadow = false;
 
         // ---- status row: badge, then the quality block
         float qx = L0 + drawBadgeV4(c, t, L0, 168, paused) + 18;
@@ -1023,7 +1035,6 @@ public final class ScreenView extends View {
         drawProgressV4(c, sn, L0, 394, LW, paused);
         float midX = L0 + LW / 2, rowY = 410;
         drawRoundButton(c, midX - 28 - 20 - 48, rowY + 4, 48, false, "prev"); hit(midX - 28 - 20 - 48, rowY + 4, 48, 48, actions::previous);
-        if (hol) { holBegin(c); holArt.playGlow(c, midX - 28, rowY, 56); c.restore(); }
         drawRoundButton(c, midX - 28, rowY, 56, true, t.state == 3 ? "pause" : "play"); hit(midX - 28, rowY, 56, 56, actions::playPause);
         drawRoundButton(c, midX + 28 + 20, rowY + 4, 48, false, "next"); hit(midX + 28 + 20, rowY + 4, 48, 48, actions::next);
         int tcol = 0xB8F4F1EC;
@@ -1060,9 +1071,7 @@ public final class ScreenView extends View {
         tp.setLetterSpacing(0);
         // fix4 (Michael 2026-11-23): still too long at 28 = the same gentle scroll as the full-screen view, not an ellipsis
         lastWake = 0;
-        if (holShadow) tp.setShadowLayer(8 * s, 0, s, 0x99000000);
         sAnim = marquee(c, sMarquee, new String[]{title}, new int[]{LIGHT}, hanken600, sz, -0.01f, x, x + w, baseline);
-        if (holShadow) tp.clearShadowLayer();
         sWakeAt = lastWake;
     }
     private long sWakeAt;
@@ -1097,12 +1106,16 @@ public final class ScreenView extends View {
         Track t = sn.track;
         MeterState m = meter;
         boolean paused = t.badge == Track.Badge.PAUSED;
-        labelV4(c, "LEVEL", 16, 80, 0.1f);
+        labelV4(c, "LEVEL", 16, 92, 0.1f);
         String right = paused ? "Paused · meters resume on play"
                 : t.input ? t.inputName   // IN2: no track on an input
                 : (t.title == null ? "" : t.title) + (t.artist == null ? "" : " · " + t.artist);
-        float rw = Math.min(vw - 140, measure(right, 14, hanken400));
-        text(c, right, vw - 16 - rw, 80, 14, hanken400, 0x99F4F1EC, rw + 2);
+        boolean avgOk = m != null && m.hasAvg() && !t.input, avg = avgOk && meterAvg;   // AV1: an input has no spectrum, so no average
+        // AV1 (Michael 12/30, "crammed"): with the switch here the title goes (the header has it); paused still says so
+        if (!avgOk || paused) {
+            float rw = Math.min(vw - 16 - (avgOk ? AVG_X : 124), measure(right, 14, hanken400));
+            text(c, right, vw - 16 - rw, 92, 14, hanken400, 0x99F4F1EC, rw + 2);
+        }
         if (m == null) {
             text(c, "Waiting for the player's level…", 48, 120, 15, hanken400, 0x99F4F1EC, vw - 96);
             return;
@@ -1111,31 +1124,45 @@ public final class ScreenView extends View {
         // L / R bars, HOT lamps, scale
         final int n = 48;
         float bw = vw - 140;
-        text(c, "L", 16, 112, 18, mono500, 0xBFF4F1EC, 24);
-        text(c, "R", 16, 148, 18, mono500, 0xBFF4F1EC, 24);
+        if (avg) text(c, "AVG", 16, 144, 13, mono500, 0xBFF4F1EC, 28);
+        else {
+            text(c, "L", 16, 130, 18, mono500, 0xBFF4F1EC, 24);
+            text(c, "R", 16, 160, 18, mono500, 0xBFF4F1EC, 24);
+        }
+        if (avgOk) drawAvgSwitch(c);
         if (m.frame(System.currentTimeMillis())) meterFrame();   // 1.0.19-beta.2 (S1): smooth fall; beta.10: at most 30 a second
-        final int tsh = trimSegments(meterTrim, n);   // 1.0.24 (RZ1): meter trim lowers the drawn bars only
-        drawLed(c, 48, 92, bw, 28, n, 3, trimmedLit(m.scale().barLit(m.shownBarL(), n), tsh), trimmedHold(holdSeg(m.scale(), m.holdL(), m.shownBarL(), n), tsh));
-        drawLed(c, 48, 128, bw, 28, n, 3, trimmedLit(m.scale().barLit(m.shownBarR(), n), tsh), trimmedHold(holdSeg(m.scale(), m.holdR(), m.shownBarR(), n), tsh));
-        drawTrimNotch(c, 48, bw, 92, 64, n, 3, tsh);
-        trimRegion = new RectF(X(48), Y(88), X(48 + bw), Y(160));
-        if (meterTrim > 0) hit(48, 88, bw, 72, this::resetTrim);
+        if (avg) drawAvgBar(c, m, 48, bw, bw * (n - 1) / n, n);
+        else if (trimExtra > 0) {   // 1.0.25 (MZ1)
+            drawTrimmedLed(c, 48, 112, bw, 24, n, 3, TrimScale.lit(m.scale(), m.shownBarL(), n, trimExtra), TrimScale.hold(m.scale(), m.holdL(), m.shownBarL(), n, trimExtra));
+            drawTrimmedLed(c, 48, 142, bw, 24, n, 3, TrimScale.lit(m.scale(), m.shownBarR(), n, trimExtra), TrimScale.hold(m.scale(), m.holdR(), m.shownBarR(), n, trimExtra));
+        } else {
+            drawLed(c, 48, 112, bw, 24, n, 3, m.scale().barLit(m.shownBarL(), n), holdSeg(m.scale(), m.holdL(), m.shownBarL(), n));
+            drawLed(c, 48, 142, bw, 24, n, 3, m.scale().barLit(m.shownBarR(), n), holdSeg(m.scale(), m.holdR(), m.shownBarR(), n));
+        }
+        trimRegion = new RectF(X(48), Y(110), X(48 + bw), Y(168));
+        if (trimExtra > 0) hit(48, 110, bw, 58, this::resetTrim);
         boolean hasHot = m.scale().hasHot();   // 1.0.22-beta.1: no HOT on the A10 (it tops out at about -8 dBFS)
         if (hasHot) {
-            drawHotLamp(c, vw - 16 - 64, 92, 64, 28, 14, m.hotL());
-            drawHotLamp(c, vw - 16 - 64, 128, 64, 28, 14, m.hotR());
+            drawHotLamp(c, vw - 16 - 64, 112, 64, 24, 14, m.hotL());
+            drawHotLamp(c, vw - 16 - 64, 142, 64, 24, 14, m.hotR());
             // 1.0.19-beta.2 (Michael): either HOT pill clears PEAK + HOT COUNT, like tapping PEAK
-            hit(vw - 16 - 64, 92, 64, 64, () -> { m.clearPeak(); invalidate(); });
+            hit(vw - 16 - 64, 112, 64, 54, () -> { m.clearPeak(); invalidate(); });
         }
-        drawTrimBadge(c, vw - 16, 160);
+        drawTrimBadge(c, vw - 16, 171);
         float scaleW = bw * (n - 1) / n;   // the HOT segment sits past the last mark
-        for (int i = 0; i < SCALE_MARKS.length; i++) {
+        trimW = scaleW;
+        if (trimExtra > 0) {
+            drawTrimmedMarks(c, 48, scaleW);
+            if (!avg && avgOk) drawAvg(c, m, 48, scaleW, true);
+        } else for (int i = 0; i < SCALE_MARKS.length; i++) {
             float x = 48 + (float) ((SCALE_MARKS[i] - MeterScale.MIN_DB) / (MeterScale.TOP_DB - MeterScale.MIN_DB)) * scaleW;
-            roundRect(c, x, 162, 1, 6, 0, 0x66F4F1EC);
+            roundRect(c, x, 170, 1, 6, 0, 0x66F4F1EC);
             float tw = measure(SCALE_TEXT[i], 13, mono400);
             float tx = i == 0 ? x : i == SCALE_MARKS.length - 1 ? x - tw : x - tw / 2;
-            text(c, SCALE_TEXT[i], tx, 183, 13, mono400, 0x99F4F1EC, tw + 2);
+            text(c, SCALE_TEXT[i], tx, 190, 13, mono400, 0x99F4F1EC, tw + 2);
         }
+
+        if (avg) drawAvg(c, m, 48, scaleW, false);
 
         // 1.0.21 (R1, Rich P.): the left panel is the spectrum (BARS) or the NUMBERS, switched top right
         float px = 16, pw = vw - 348;
@@ -1197,11 +1224,20 @@ public final class ScreenView extends View {
         }
         // 1.0.18-beta.1: HOT with the EQ really applied → point at EQ GAIN (the meter reads after the EQ)
         // 1.0.22-beta.1: HOT on a DSD-native track → why DSD reads hot here (no clipping), in a quieter colour
-        String hotEq = m.hotNote(t.eqApplied(), t.dsdOutNative());
+        String hotEq = m.levelNote(t.eqApplied(), t.dsdOutNative(), avg);
         if (hotEq != null) {
             int col = MeterState.isDsdNote(hotEq) ? 0xBFF4F1EC : AMBER;
             for (String line : wrap(hotEq, 14, hanken400, 288)) {
                 text(c, line, rx, y, 14, hanken400, col, 288);
+                y += 18;
+            }
+            y += 8;
+        }
+        // 1.0.25 (CV1): the meter doesn't show the conversion's drop; left out if the notes above fill the column
+        if (t.conversionQuieter()) {
+            List<String> cv = wrap(Track.CONVERSION_METER_NOTE, 14, hanken400, 288);
+            if (y + (cv.size() - 1) * 18 <= 440) for (String line : cv) {
+                text(c, line, rx, y, 14, hanken400, 0xBFF4F1EC, 288);
                 y += 18;
             }
         }
@@ -1419,7 +1455,7 @@ public final class ScreenView extends View {
      * and Port show "…" at 45% with no sub-lines (Source and Processing describe the file and stay).
      */
     private void drawPathV4(Canvas c, Track t, float x, float y, float w, float h, boolean paused, boolean checking) {
-        roundRect(c, x, y, w, h, 12, holNow ? 0x9E0B0A0A : 0x4D000000);   // 1.0.23 holiday: #0B0A0A at 62% so flakes behind it are muted
+        roundRect(c, x, y, w, h, 12, 0x4D000000);
         strokeRect(c, x + 0.5f, y + 0.5f, w - 1, h - 1, 12, 0x14F4F1EC, 1);
         String[][] n = nodesV4(t);
         int changed = t.badge == Track.Badge.EQ_ACTIVE || t.eosOffMaybe() ? 1   // 1.0.12.9: "EOS off?" in amber
@@ -1542,9 +1578,8 @@ public final class ScreenView extends View {
         float bf = bufferFrac(t.bufferMs, position(sn), t.durationMs);
         if (bf > 0) roundRect(c, x, y, w * bf, 4, 2, BUFFER_COLOUR);
         if (frac > 0) {
-            if (holNow && !paused) { holBegin(c); holArt.candyFill(c, x, y, w * frac, 4); c.restore(); }   // 1.0.23 holiday: candy cane
-            else roundRect(c, x, y, w * frac, 4, 2, paused ? 0x73F4F1EC : LIGHT);
-            if (!paused && !holNow) drawPlayheadGlow(c, x + w * frac, y + 2);   // 1.0.24-beta.3-4 (Michael: "let's see it"): a trial
+            roundRect(c, x, y, w * frac, 4, 2, paused ? 0x73F4F1EC : LIGHT);
+            if (!paused) drawPlayheadGlow(c, x + w * frac, y + 2);   // 1.0.24-beta.3-4 (Michael: "let's see it"): a trial
         }
         seekHit(sn, x, y, w);
     }
@@ -4732,8 +4767,6 @@ public final class ScreenView extends View {
                 y = switchRow(c, "Frame covers", "A thin border in a colour from the album art.", x, y, w, frame, actions::toggleFrame, false);
                 y = switchRow(c, "Large lyrics", LyricSize.large() ? "On: easy to read from across the room." : "Off: normal size, for a nearby screen.",
                     x, y, w, LyricSize.large(), actions::toggleLyricsSize, true);
-                // 1.0.23: the holiday switch only exists while the date window is open (no advance hint); Display has room for it
-                if (holidayWindowOpen()) y = switchRow(c, "Holiday theme", "Snow and lights on the Simple screen in December.", x, y, w, holSwitch, actions::toggleHoliday, true);
                 rowDivider(c, x, y, w);
                 rowText(c, "Slideshow speed", "Full-Screen Album Mode", x, y, 62, w - 148 - 14);
                 drawStepper(c, x + w - 148, y + 9, true);
@@ -5121,9 +5154,7 @@ public final class ScreenView extends View {
         float sz = size;
         tp.setTextSize(sz * s);
         while (tp.measureText(text) > maxW * s && sz > size * 0.65f) { sz -= 0.5f; tp.setTextSize(sz * s); }
-        if (holShadow) tp.setShadowLayer(8 * s, 0, s, 0x99000000);   // 0 1 8 black 60%
         c.drawText(TextUtils.ellipsize(text, tp, maxW * s, TextUtils.TruncateAt.END).toString(), X(x), Y(baseline), tp);
-        if (holShadow) tp.clearShadowLayer();
     }
 
     private void drawCentered(Canvas c, String text, float x, float y, float w, float h, float size, Typeface tf, int col) {
@@ -5228,7 +5259,7 @@ public final class ScreenView extends View {
                 downInfoScroll = infoScroll; infoDragged = false;
                 trimDown = viewer == null && info == null && notes == null && queueRows == null && trimRegion != null
                         && trimRegion.contains(e.getX(), e.getY());   // 1.0.24 (RZ1): a drag that starts on the L/R bars is the trim, not a page swipe
-                trimDrag = false; trimStart = meterTrim;
+                trimDrag = false; trimStart = trimExtra;
                 downX = e.getX(); downY = e.getY(); downScroll = notes != null || queueRows != null ? notesScroll : scroll[page]; dragging = false;
                 lyrDownMid = lyrBrowsing ? lyrViewY : lyrViewMid; lyrDragging = false;
                 zGesture = false; zPanning = false; zLastX = e.getX(); zLastY = e.getY();
@@ -5237,10 +5268,9 @@ public final class ScreenView extends View {
                 if (!gate.moving()) return true;   // B4: no touch-down seen, so downX/downY belong to an older touch
                 float dx = e.getX() - downX, dy = e.getY() - downY;
                 if (trimDown && (trimDrag || (Math.abs(dx) > 10 * s && Math.abs(dx) > Math.abs(dy) * 1.5f))) {
-                    trimDrag = true;   // right to left = lower, left to right = back up
-                    int v = clampTrim(trimStart + Math.round(-dx / (14 * s)));
-                    if (v != meterTrim) { meterTrim = v; invalidate(); }
-                    trimTouchAt = System.currentTimeMillis();
+                    trimDrag = true;   // the end of the bars follows the finger
+                    double v = TrimScale.drag(trimStart, dx / s, trimW);
+                    if (v != trimExtra) { trimExtra = v; invalidate(); }
                     return true;
                 }
                 if (info != null) {   // B3: a drag scrolls a tall badge panel; nothing behind it moves
@@ -5286,11 +5316,9 @@ public final class ScreenView extends View {
             }
             case MotionEvent.ACTION_UP: {
                 if (!gate.up()) return true;   // B4: a lift without its touch-down: never a swipe or a tap
-                if (trimDrag) {   // 1.0.24 (RZ1): the end of a trim drag; keep the value
+                if (trimDrag) {   // 1.0.24 (RZ1): the end of a trim swipe, never a tap or a page swipe
                     trimDrag = false; trimDown = false;
-                    if (trimSaver != null) trimSaver.accept(meterTrim);
-                    trimTouchAt = System.currentTimeMillis();
-                    invalidate(); postInvalidateDelayed(TRIM_BRIGHT_MS + 100);   // redraw once it has gone gray
+                    saveTrim();
                     return true;
                 }
                 trimDown = false;

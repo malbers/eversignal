@@ -44,6 +44,7 @@ final class BadgeInfo {
                     l.add("Converted to DSD: the player turns your PCM music into DSD on the way out.");
                     if (note != null) l.add(note);
                     l.add("Usually the PCM Upsampling / DSD Conversion setting. Some people like the sound; it is not Bit-perfect.");
+                    if (t.conversionQuieter()) l.add(Track.CONVERSION_LEVEL_LINE);   // 1.0.25 (CV1)
                 } else {
                     l.add("Resampled: the player changes the sample rate on the way out.");
                     if (note != null) l.add(note);

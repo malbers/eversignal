@@ -18,6 +18,14 @@ public final class ReleaseNotes {
 
     /** {version, date, bullet...}, newest first. Add the new release at the top on every version bump. */
     static final String[][] NOTES = {
+        // 1.0.25: MZ1, CV1, RG1.
+        {"1.0.25", "2026-12-30",
+            "Happy New Year! Thank you all for your support. What should EverSignal do in 2027? Send me your suggestions, wishes or dreams: Settings › Help & feedback.",
+            "See loud tracks move! Tap AVG on the Level page: the bar follows an estimated average, thin lines mark the peaks. Left channel only (all Eversolo's API shares). Not on DMP-A8/A10 yet.",
+            "Meter trim, truer than before! Drag the L/R bars left: the numbers and colors now move with them. Audio, PEAK and HOT never change. Thanks to Volodymyr!",
+            "Converting to DSD? Know what changes! On a DMP-A6's own outputs it plays about 1.7 dB quieter. Tap the badge to see it, so you can match the volume before you compare.",
+            "ReplayGain in your language! If your player writes decimals with a comma (\"-7,36 dB\"), EverSignal now reads the value right. Thanks to Luigi L.!",
+            "The holiday theme is packed away! The snow, the lights and the switch are gone."},
         // 1.0.24: BG1 / LC1 / LY4. Short, exciting first (RN1).
         {"1.0.24", "2026-12-24",
             "Happy Holidays! Thank you all for your support and your feedback.",
@@ -235,6 +243,13 @@ public final class ReleaseNotes {
      * version without an entry here uses its NOTES text on the release page too.
      */
     static final String[][] LONG = {
+        {"1.0.25",
+            "Happy New Year! Thank you all for your support and your feedback. What would you love EverSignal to do in 2027? Send me your suggestions, wishes or dreams: it's a short form, no account needed, and I read and reply to every one. In the app, it's the QR code under Settings › Help & feedback.",
+            "See loud tracks move! On very loud masters the L/R peaks hardly change, so the bars just sit there. Tap AVG at the top of the Level page: one colored bar now follows an estimated average level, which does move with the music, and thin white lines mark the L and R peaks. The average includes the left channel only: Eversolo's API doesn't share the right one. In PEAK, stretch the scale and the average shows as a white line. Display only, the audio never changes. Not on the DMP-A8 and A10 yet. Great idea, Volodymyr!",
+            "Meter trim, truer than before! On the Level page, drag the L/R bars to the left and the scale stretches with your finger, from -1 up to +6 dB. The numbers and the colors now move with the bars, so every level still sits at its own dB. Tap RESET or the bars to go back. Audio, PEAK and HOT never change. Thanks to Volodymyr!",
+            "Converting to DSD? Know what changes! On a DMP-A6's own outputs, PCM converted to DSD plays about 1.7 dB quieter than with the setting off (measured on a Gen 1, RCA). Tap the \"Converted to DSD\" badge to see it, so you can match the volume before you compare.",
+            "ReplayGain in your language! If your Eversolo writes decimals with a comma (\"-7,36 dB\"), EverSignal now reads the ReplayGain value right. Thanks to Luigi L.!",
+            "The holiday theme is packed away! The snow, the lights and the switch in Settings are gone."},
         {"1.0.23",
             "How was this CD ripped? Now EverSignal tells you! If EAC or the Eversolo's own CD Ripper left its log in the album folder, Detail › Track & file shows a new Rip section: whether the track matches other rips in AccurateRip or the CUETools database, whether EAC's two reads matched, EAC's own track quality, and any read trouble. EverSignal only reads the log, and only shows it when every track it lists is in the folder. Works with EAC logs in any language, and with whole-CD rips. Thanks to Václav H. and Pierre C. for asking.",
             "A tidier Settings! Sections run down the left, one screen each, so everything is easy to find: Display, Playback & app, Updates, Help & feedback and My free apps. Tap a QR code to enlarge it for scanning.",

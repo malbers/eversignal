@@ -54,6 +54,16 @@ public class Fixes118b3Test {
         assertEquals("Bit-perfect", t.badgeText);
     }
 
+    /** A comma decimal used to read "-7,36 dB" as +36 and "-6,00 dB" as 0, which let the track pass as Bit-perfect. */
+    @Test public void replayGainReadsCommaDecimals() {
+        assertEquals(-7.36, Track.replayGainDb("Gain: -7,36 dB"), 1e-9);
+        assertEquals(2.5, Track.replayGainDb("Gain: 2,50 dB"), 1e-9);
+        Track t = pcm();
+        t.replayGain = "Gain: -6,00 dB";
+        assertTrue(t.replayGainApplied());
+        assertEquals("ReplayGain −6 dB", t.replayGainText());
+    }
+
     @Test public void replayGainTextKeepsHalfDecibels() {
         Track t = pcm();
         t.replayGain = "Gain: -7.50 dB";

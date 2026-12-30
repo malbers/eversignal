@@ -63,7 +63,7 @@ public class ReleaseNotesShortTest {
                 assertTrue(lo.length() >= sh.length());
             }
         }
-        assertEquals("1.0.23", ReleaseNotes.LONG[0][0]);
+        assertEquals("1.0.25", ReleaseNotes.LONG[0][0]);
         assertEquals(7, ReleaseNotes.pageBullets("1.0.23").length);   // 1.0.22 folded in (Michael 12/16); + Settings, version, greeting (12/18)
         assertTrue(ReleaseNotes.pageBullets("1.0.23")[3].contains("−45"));   // the A10 bullet
         String[] v121 = null;
