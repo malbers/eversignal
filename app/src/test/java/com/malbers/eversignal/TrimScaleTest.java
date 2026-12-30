@@ -82,6 +82,38 @@ public class TrimScaleTest {
             assertEquals(sc == LevelScale.A6, !Double.isNaN(m.avgDb()));
         }
     }
+    /** AV1: the AVG bar sits on the same numbers as the peak bars, plain and stretched, and never lights above 0. */
+    @Test public void avgBarLandsOnItsOwnNumber() {
+        for (double x : new double[]{0, 0.2, 1, 4, 7}) {
+            for (double db : new double[]{-19, -15, -10, -6, -3, -1}) assertEquals(db, topOf(TrimScale.litAvg(db, N, x), x), 0.3);
+            assertNotEquals(3, TrimScale.zone(TrimScale.litAvg(3, N, x) - 1, N, x));
+            assertEquals(0, TrimScale.litAvg(Double.NaN, N, x));
+            assertEquals(0, TrimScale.litAvg(-20.5, N, x));
+        }
+    }
+    @Test public void peakLinesSitAtThePlayersReading() {
+        for (double x : new double[]{0, 7}) {
+            assertEquals(TrimScale.pos(-1, x), TrimScale.peakPos(LevelScale.A6, 127, x), 1e-9);
+            assertEquals(-1, TrimScale.peakPos(LevelScale.A6, 25, x), 1e-9);
+        }
+    }
+    @Test public void avgOnDsdSaysItReadsHighEvenWithHotDark() {
+        MeterState m = new MeterState();
+        assertEquals(MeterState.AVG_DSD_NOTE, m.levelNote(false, true, true));
+        assertTrue(MeterState.isDsdNote(MeterState.AVG_DSD_NOTE));
+        assertNull(m.levelNote(false, true, false));
+        assertNull(m.levelNote(false, false, true));
+        m.update(0, "k", false, 127, 127, new int[20]);
+        assertEquals(MeterState.AVG_DSD_NOTE, m.levelNote(false, true, true));
+        assertEquals(m.hotNote(false, true), m.levelNote(false, true, false));
+        assertEquals(m.hotNote(true, true), m.levelNote(true, true, true));   // the EQ warning still wins
+    }
+    @Test public void switchOnlyWhereThereIsAnAverage() {
+        for (LevelScale sc : new LevelScale[]{LevelScale.A6, LevelScale.A8, LevelScale.A10}) {
+            MeterState m = new MeterState(); m.setScale(sc);
+            assertEquals(sc == LevelScale.A6, m.hasAvg());
+        }
+    }
     @Test public void averageClearsOnPauseAndNewTrack() {
         int[] s = new int[20]; s[10] = 53;
         MeterState m = new MeterState();

@@ -69,6 +69,7 @@ public class MainActivity extends Activity implements ScreenView.Actions {
         view.setLyricsLarge(prefs().getBoolean("lyrics_large", true));
         view.setLevelNumbers(LevelStats.numbers(levelStore()));   // 1.0.21 (R1): BARS unless NUMBERS was chosen
         view.setMeterTrim(prefs().getInt("meter_scale_extra", 0), v -> prefs().edit().putInt("meter_scale_extra", v).apply());   // 1.0.24 (RZ1): meter trim, display only
+        view.setMeterAvg(prefs().getBoolean("meter_avg", false), v -> prefs().edit().putBoolean("meter_avg", v).apply());   // 1.0.25 (AV1): PEAK unless AVG was chosen
         view.setSlideSecs(prefs().getInt("slide_s", 10));
         view.setFilesAllowed(hasFilePermission(), filesOn());
         DrScan.init(getFilesDir());

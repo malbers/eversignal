@@ -30,6 +30,17 @@ final class TrimScale {
         return Math.max(1, (int) Math.round(pos(Math.min(0, s.db(raw)), extra) * (n - 1)));
     }
 
+    /** 1.0.25 (AV1): lit segments of the AVG bar, same scale as lit(). 0 with no average or below the window. */
+    static int litAvg(double db, int n, double extra) {
+        if (Double.isNaN(db) || db < MIN_DB) return 0;
+        return Math.max(1, (int) Math.round(pos(Math.min(0, db), extra) * (n - 1)));
+    }
+
+    /** AV1: where a channel's thin peak line sits on the scale, 0..1; -1 = below the window, no line. */
+    static double peakPos(LevelScale s, int hold, double extra) {
+        return s.belowBar(hold) ? -1 : pos(Math.min(0, s.db(hold)), extra);
+    }
+
     /** The peak mark's segment, or -1 when it would sit inside the lit bar. */
     static int hold(LevelScale s, int hold, int bar, int n, double extra) {
         int h = lit(s, hold, n, extra) - 1;

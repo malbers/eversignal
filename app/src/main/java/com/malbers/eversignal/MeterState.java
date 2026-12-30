@@ -259,6 +259,9 @@ final class MeterState {
      *  bands stop near 1 kHz and the A10's heights are unmeasured, so an average there would be a guess. */
     double avgDb() { return scale != LevelScale.A6 || avgPower < 0 ? Double.NaN : TrimScale.db(avgPower); }
 
+    /** 1.0.25 (AV1): whether this model has an average at all (see avgDb), so the PEAK / AVG switch can show. */
+    boolean hasAvg() { return scale == LevelScale.A6; }
+
     int barL() { return barL; }
     int barR() { return barR; }
     int holdL() { return (int) Math.round(holdL); }
@@ -334,8 +337,18 @@ final class MeterState {
         return dsdOut ? HOT_DSD_NOTE : null;
     }
 
-    /** True when the HOT note is the reassuring DSD one, drawn quieter than the amber EQ warning. */
-    static boolean isDsdNote(String note) { return HOT_DSD_NOTE.equals(note); }
+    /** 1.0.25 (AV1): the average reads high on DSD too (Gen 1 log 12/23, "Gouge Away": about 8 dB over PCM, rough). */
+    static final String AVG_DSD_NOTE = "DSD reads about 6 dB hot on this meter, so the average reads high too. It goes to your DAC as DSD, untouched.";
+
+    /** The Level page's note: the HOT ones first; in AVG on DSD, that the average reads high even with HOT dark. */
+    String levelNote(boolean eqApplied, boolean dsdOut, boolean avgMode) {
+        String n = hotNote(eqApplied, dsdOut);
+        if (avgMode && dsdOut && (n == null || HOT_DSD_NOTE.equals(n))) return AVG_DSD_NOTE;
+        return n;
+    }
+
+    /** True when the note is a reassuring DSD one, drawn quieter than the amber EQ warning. */
+    static boolean isDsdNote(String note) { return HOT_DSD_NOTE.equals(note) || AVG_DSD_NOTE.equals(note); }
 
     /** -6..+6, positive = R louder; one segment per dB, 0 when centred or unknown. */
     int balanceSegments() {

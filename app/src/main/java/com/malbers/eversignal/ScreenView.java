@@ -471,6 +471,43 @@ public final class ScreenView extends View {
     private float trimW = 1;                     // the scale's drawn width, for the drag
     private String avgShown;                     // AVG text, refreshed once a second so it can be read
     private long avgShownAt;
+    // 1.0.25 (AV1, Volodymyr 12/29, Michael 12/30): PEAK | AVG on the Level page. AVG = ONE bar (the player's spectrum is
+    // the left channel only, so two would invent the right one) that follows AVG est., with a thin line per channel for
+    // the peaks. PEAK is the default and unchanged. Display only.
+    private boolean meterAvg;
+    private java.util.function.Consumer<Boolean> avgSaver;
+    public void setMeterAvg(boolean on, java.util.function.Consumer<Boolean> saver) { meterAvg = on; avgSaver = saver; invalidate(); }
+    private void pickAvg(boolean on) {
+        if (meterAvg == on) return;
+        meterAvg = on; avgShown = null;
+        if (avgSaver != null) avgSaver.accept(on);
+        invalidate();
+    }
+    private static final float ASW_X = 84, ASW_Y = 74, ASW_W = 144, ASW_H = 26;
+    private void drawAvgSwitch(Canvas c) {
+        float x = ASW_X, y = ASW_Y, half = ASW_W / 2;
+        roundRect(c, x, y, ASW_W, ASW_H, ASW_H / 2, 0xFF1D1C1B);
+        roundRect(c, meterAvg ? x + half : x + 2, y + 2, half - 2, ASW_H - 4, (ASW_H - 4) / 2, LIGHT);
+        spacedCentered(c, "PEAK", x + half / 2 + 1, y + 18, 12, hanken600, meterAvg ? 0x99F4F1EC : DARK_TEXT, 0.08f);
+        spacedCentered(c, "AVG", x + half + half / 2 - 1, y + 18, 12, hanken600, meterAvg ? DARK_TEXT : 0x99F4F1EC, 0.08f);
+        // Michael 12/30: easy to hit, and nothing else near: LEVEL and the pill flip it, 46 tall, 12 clear above and below
+        hit(0, y - 10, x + ASW_W + 16, 46, () -> pickAvg(!meterAvg));
+    }
+    /** AVG: the one bar, and each channel's peak as a thin line, L across the upper half and R across the lower. */
+    private void drawAvgBar(Canvas c, MeterState m, float x0, float bw, float scaleW, int n) {
+        drawTrimmedLed(c, x0, 123, bw, 32, n, 3, TrimScale.litAvg(m.avgDb(), n, trimExtra), -1);
+        drawPeakLine(c, "L", TrimScale.peakPos(m.scale(), m.holdL(), trimExtra), x0, scaleW, 118);
+        drawPeakLine(c, "R", TrimScale.peakPos(m.scale(), m.holdR(), trimExtra), x0, scaleW, 140);
+    }
+    private void drawPeakLine(Canvas c, String ch, double pos, float x0, float scaleW, float y) {
+        if (pos < 0) return;
+        float x = x0 + (float) pos * scaleW;
+        roundRect(c, x - 3, y, 6, 20, 0, 0xFF0B0A0A);
+        roundRect(c, x - 1.5f, y, 3, 20, 0, 0xFFFFFFFF);
+        if (x - x0 < 22) return;   // no room for the letter
+        roundRect(c, x - 19, y + 2, 14, 16, 3, 0xD90B0A0A);
+        text(c, ch, x - 16, y + 15, 13, mono500, 0xFFFFFFFF, 12);
+    }
     /** Saved in tenths of a dB. */
     public void setMeterTrim(int tenths, java.util.function.IntConsumer saver) { trimExtra = TrimScale.clamp(tenths / 10.0); trimSaver = saver; invalidate(); }
     private void saveTrim() { if (trimSaver != null) trimSaver.accept((int) Math.round(trimExtra * 10)); }
@@ -508,33 +545,35 @@ public final class ScreenView extends View {
             if (marks[i] > TrimScale.TOP_DB + trimExtra) break;
             boolean zero = marks[i] == 0;   // where digital audio ends
             float x = x0 + (float) TrimScale.pos(marks[i], trimExtra) * scaleW, tw = measure(txt[i], 13, mono400);
-            roundRect(c, x, 162, 1, 6, 0, zero ? LIGHT : 0x66F4F1EC);
+            roundRect(c, x, 170, 1, 6, 0, zero ? LIGHT : 0x66F4F1EC);
             float tx = i == 0 ? x : Math.min(x - tw / 2, right - tw);
             if (i > 0 && tx < last + 5) continue;
-            text(c, txt[i], tx, 183, 13, mono400, zero ? LIGHT : 0x99F4F1EC, tw + 2);
+            text(c, txt[i], tx, 190, 13, mono400, zero ? LIGHT : 0x99F4F1EC, tw + 2);
             last = tx + tw;
         }
         String top = TrimScale.topText(trimExtra);
         float tw = measure(top, 13, mono400);
         if (trimExtra >= 1.5 && right - tw > last + 8) {
-            roundRect(c, right, 162, 1, 6, 0, 0x66F4F1EC);
-            text(c, top, right - tw, 183, 13, mono400, 0x99F4F1EC, tw + 2);
+            roundRect(c, right, 170, 1, 6, 0, 0x66F4F1EC);
+            text(c, top, right - tw, 190, 13, mono400, 0x99F4F1EC, tw + 2);
         }
     }
     /** AVG est.: a white line across both bars at its dB, fading in over the first dB of the slide; its text stays put beside LEVEL. */
-    private void drawAvg(Canvas c, MeterState m, float x0, float scaleW) {
+    private void drawAvg(Canvas c, MeterState m, float x0, float scaleW, boolean line) {
         double d = m.avgDb();
         String t = TrimScale.avgText(d);
         if (t == null) { avgShown = null; return; }
         long now = System.currentTimeMillis();
         if (avgShown == null || now - avgShownAt >= 1000) { avgShown = t; avgShownAt = now; }
-        int a = (int) Math.round(255 * Math.min(1, trimExtra));
-        float x = x0 + (float) TrimScale.pos(Math.min(0, d), trimExtra) * scaleW;
-        roundRect(c, x - 3, 88, 6, 72, 0, (a << 24) | 0x0B0A0A);
-        roundRect(c, x - 1.5f, 88, 3, 72, 0, (a << 24) | 0xFFFFFF);
-        text(c, avgShown, AVG_X, 80, AVG_SIZE, hanken600, (a << 24) | (LIGHT & 0xFFFFFF), measure(avgShown, AVG_SIZE, hanken600) + 2);
+        int a = line ? (int) Math.round(255 * Math.min(1, trimExtra)) : 255;   // AV1: in AVG the bar itself is the average
+        if (line) {
+            float x = x0 + (float) TrimScale.pos(Math.min(0, d), trimExtra) * scaleW;
+            roundRect(c, x - 3, 109, 6, 60, 0, (a << 24) | 0x0B0A0A);
+            roundRect(c, x - 1.5f, 109, 3, 60, 0, (a << 24) | 0xFFFFFF);
+        }
+        text(c, avgShown, AVG_X, 92, AVG_SIZE, hanken600, (a << 24) | (LIGHT & 0xFFFFFF), measure(avgShown, AVG_SIZE, hanken600) + 2);
     }
-    private static final float AVG_X = 84, AVG_SIZE = 16;
+    private static final float AVG_X = 244, AVG_SIZE = 16;
     /** Whether the meter would be on screen now, so MeterPoller asks the player only then. */
     public boolean meterVisible(boolean foreground) {
         return meterVisible(meterSupported, detail, page, viewerOpen(), onSettings(), foreground);
@@ -1067,12 +1106,16 @@ public final class ScreenView extends View {
         Track t = sn.track;
         MeterState m = meter;
         boolean paused = t.badge == Track.Badge.PAUSED;
-        labelV4(c, "LEVEL", 16, 80, 0.1f);
+        labelV4(c, "LEVEL", 16, 92, 0.1f);
         String right = paused ? "Paused · meters resume on play"
                 : t.input ? t.inputName   // IN2: no track on an input
                 : (t.title == null ? "" : t.title) + (t.artist == null ? "" : " · " + t.artist);
-        float rw = Math.min(trimExtra > 0 ? vw - 16 - AVG_X - measure("AVG est. (left) −10 dB", AVG_SIZE, hanken600) - 20 : vw - 140, measure(right, 14, hanken400));   // MZ1: room for AVG est.
-        text(c, right, vw - 16 - rw, 80, 14, hanken400, 0x99F4F1EC, rw + 2);
+        boolean avgOk = m != null && m.hasAvg() && !t.input, avg = avgOk && meterAvg;   // AV1: an input has no spectrum, so no average
+        // AV1 (Michael 12/30, "crammed"): with the switch here the title goes (the header has it); paused still says so
+        if (!avgOk || paused) {
+            float rw = Math.min(vw - 16 - (avgOk ? AVG_X : 124), measure(right, 14, hanken400));
+            text(c, right, vw - 16 - rw, 92, 14, hanken400, 0x99F4F1EC, rw + 2);
+        }
         if (m == null) {
             text(c, "Waiting for the player's level…", 48, 120, 15, hanken400, 0x99F4F1EC, vw - 96);
             return;
@@ -1081,38 +1124,45 @@ public final class ScreenView extends View {
         // L / R bars, HOT lamps, scale
         final int n = 48;
         float bw = vw - 140;
-        text(c, "L", 16, 112, 18, mono500, 0xBFF4F1EC, 24);
-        text(c, "R", 16, 148, 18, mono500, 0xBFF4F1EC, 24);
-        if (m.frame(System.currentTimeMillis())) meterFrame();   // 1.0.19-beta.2 (S1): smooth fall; beta.10: at most 30 a second
-        if (trimExtra > 0) {   // 1.0.25 (MZ1)
-            drawTrimmedLed(c, 48, 92, bw, 28, n, 3, TrimScale.lit(m.scale(), m.shownBarL(), n, trimExtra), TrimScale.hold(m.scale(), m.holdL(), m.shownBarL(), n, trimExtra));
-            drawTrimmedLed(c, 48, 128, bw, 28, n, 3, TrimScale.lit(m.scale(), m.shownBarR(), n, trimExtra), TrimScale.hold(m.scale(), m.holdR(), m.shownBarR(), n, trimExtra));
-        } else {
-            drawLed(c, 48, 92, bw, 28, n, 3, m.scale().barLit(m.shownBarL(), n), holdSeg(m.scale(), m.holdL(), m.shownBarL(), n));
-            drawLed(c, 48, 128, bw, 28, n, 3, m.scale().barLit(m.shownBarR(), n), holdSeg(m.scale(), m.holdR(), m.shownBarR(), n));
+        if (avg) text(c, "AVG", 16, 144, 13, mono500, 0xBFF4F1EC, 28);
+        else {
+            text(c, "L", 16, 130, 18, mono500, 0xBFF4F1EC, 24);
+            text(c, "R", 16, 160, 18, mono500, 0xBFF4F1EC, 24);
         }
-        trimRegion = new RectF(X(48), Y(88), X(48 + bw), Y(160));
-        if (trimExtra > 0) hit(48, 88, bw, 72, this::resetTrim);
+        if (avgOk) drawAvgSwitch(c);
+        if (m.frame(System.currentTimeMillis())) meterFrame();   // 1.0.19-beta.2 (S1): smooth fall; beta.10: at most 30 a second
+        if (avg) drawAvgBar(c, m, 48, bw, bw * (n - 1) / n, n);
+        else if (trimExtra > 0) {   // 1.0.25 (MZ1)
+            drawTrimmedLed(c, 48, 112, bw, 24, n, 3, TrimScale.lit(m.scale(), m.shownBarL(), n, trimExtra), TrimScale.hold(m.scale(), m.holdL(), m.shownBarL(), n, trimExtra));
+            drawTrimmedLed(c, 48, 142, bw, 24, n, 3, TrimScale.lit(m.scale(), m.shownBarR(), n, trimExtra), TrimScale.hold(m.scale(), m.holdR(), m.shownBarR(), n, trimExtra));
+        } else {
+            drawLed(c, 48, 112, bw, 24, n, 3, m.scale().barLit(m.shownBarL(), n), holdSeg(m.scale(), m.holdL(), m.shownBarL(), n));
+            drawLed(c, 48, 142, bw, 24, n, 3, m.scale().barLit(m.shownBarR(), n), holdSeg(m.scale(), m.holdR(), m.shownBarR(), n));
+        }
+        trimRegion = new RectF(X(48), Y(110), X(48 + bw), Y(168));
+        if (trimExtra > 0) hit(48, 110, bw, 58, this::resetTrim);
         boolean hasHot = m.scale().hasHot();   // 1.0.22-beta.1: no HOT on the A10 (it tops out at about -8 dBFS)
         if (hasHot) {
-            drawHotLamp(c, vw - 16 - 64, 92, 64, 28, 14, m.hotL());
-            drawHotLamp(c, vw - 16 - 64, 128, 64, 28, 14, m.hotR());
+            drawHotLamp(c, vw - 16 - 64, 112, 64, 24, 14, m.hotL());
+            drawHotLamp(c, vw - 16 - 64, 142, 64, 24, 14, m.hotR());
             // 1.0.19-beta.2 (Michael): either HOT pill clears PEAK + HOT COUNT, like tapping PEAK
-            hit(vw - 16 - 64, 92, 64, 64, () -> { m.clearPeak(); invalidate(); });
+            hit(vw - 16 - 64, 112, 64, 54, () -> { m.clearPeak(); invalidate(); });
         }
-        drawTrimBadge(c, vw - 16, 162);
+        drawTrimBadge(c, vw - 16, 171);
         float scaleW = bw * (n - 1) / n;   // the HOT segment sits past the last mark
         trimW = scaleW;
         if (trimExtra > 0) {
             drawTrimmedMarks(c, 48, scaleW);
-            drawAvg(c, m, 48, scaleW);
+            if (!avg && avgOk) drawAvg(c, m, 48, scaleW, true);
         } else for (int i = 0; i < SCALE_MARKS.length; i++) {
             float x = 48 + (float) ((SCALE_MARKS[i] - MeterScale.MIN_DB) / (MeterScale.TOP_DB - MeterScale.MIN_DB)) * scaleW;
-            roundRect(c, x, 162, 1, 6, 0, 0x66F4F1EC);
+            roundRect(c, x, 170, 1, 6, 0, 0x66F4F1EC);
             float tw = measure(SCALE_TEXT[i], 13, mono400);
             float tx = i == 0 ? x : i == SCALE_MARKS.length - 1 ? x - tw : x - tw / 2;
-            text(c, SCALE_TEXT[i], tx, 183, 13, mono400, 0x99F4F1EC, tw + 2);
+            text(c, SCALE_TEXT[i], tx, 190, 13, mono400, 0x99F4F1EC, tw + 2);
         }
+
+        if (avg) drawAvg(c, m, 48, scaleW, false);
 
         // 1.0.21 (R1, Rich P.): the left panel is the spectrum (BARS) or the NUMBERS, switched top right
         float px = 16, pw = vw - 348;
@@ -1174,7 +1224,7 @@ public final class ScreenView extends View {
         }
         // 1.0.18-beta.1: HOT with the EQ really applied → point at EQ GAIN (the meter reads after the EQ)
         // 1.0.22-beta.1: HOT on a DSD-native track → why DSD reads hot here (no clipping), in a quieter colour
-        String hotEq = m.hotNote(t.eqApplied(), t.dsdOutNative());
+        String hotEq = m.levelNote(t.eqApplied(), t.dsdOutNative(), avg);
         if (hotEq != null) {
             int col = MeterState.isDsdNote(hotEq) ? 0xBFF4F1EC : AMBER;
             for (String line : wrap(hotEq, 14, hanken400, 288)) {

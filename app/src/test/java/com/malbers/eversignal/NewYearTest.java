@@ -17,6 +17,6 @@ public class NewYearTest {
         assertFalse(NewYear.greeting(at(2027, Calendar.JULY, 31, 12, 0)));
     }
     @Test public void theNotesOpenWithIt() {
-        assertEquals("Happy New Year! Thank you all for your support and your feedback.", ReleaseNotes.NOTES[0][2]);
+        assertEquals("Happy New Year! Thank you all for your support. What should EverSignal do in 2027? Send me your suggestions, wishes or dreams: Settings › Help & feedback.", ReleaseNotes.NOTES[0][2]);
     }
 }
